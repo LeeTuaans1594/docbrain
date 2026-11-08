@@ -2,6 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { env } from "@/server/env";
 
 /**
@@ -22,6 +23,17 @@ export async function createSupabaseServerClient() {
         }
       },
     },
+  });
+}
+
+/**
+ * Server-only Supabase admin client (uses SUPABASE_SECRET_KEY).
+ * Used strictly in signUpAction to create pre-confirmed accounts without hitting
+ * Supabase's 2-emails/hour free SMTP rate limit.
+ */
+export function createSupabaseAdminClient() {
+  return createClient(env.NEXT_PUBLIC_SUPABASE_URL!, env.SUPABASE_SECRET_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
   });
 }
 

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 
-export const TEST_USER = { email: "e2e-bot@docbrain.test", password: "e2e-Docbrain-2026!" };
+export const TEST_USER = { email: "admin123@gmail.com", password: "12345678" };
 
 /** Loads web/.env.local into process.env (Playwright doesn't do it). */
 function loadEnv() {
@@ -13,7 +13,11 @@ function loadEnv() {
   }
 }
 
-/** Ensures a confirmed test user exists and wipes its documents (cascade deletes chunks). */
+/**
+ * Removes any previous test account before running smoke.spec.ts so the test
+ * exercises the REAL /signup web UI from scratch and leaves admin123@gmail.com
+ * (+ its uploaded document) in the database afterward for the user to test.
+ */
 export default async function globalSetup() {
   loadEnv();
   const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
@@ -21,13 +25,12 @@ export default async function globalSetup() {
   });
   const { data: list, error: listErr } = await admin.auth.admin.listUsers({ perPage: 200 });
   if (listErr) throw listErr;
-  let user = list.users.find((u) => u.email === TEST_USER.email);
-  if (!user) {
-    const { data, error } = await admin.auth.admin.createUser({ ...TEST_USER, email_confirm: true });
-    if (error) throw error;
-    user = data.user;
+  for (const email of ["e2e-bot@docbrain.test", TEST_USER.email]) {
+    const u = list.users.find((x) => x.email === email);
+    if (u) {
+      await admin.from("documents").delete().eq("user_id", u.id);
+      await admin.auth.admin.deleteUser(u.id);
+    }
   }
-  const { error: delErr } = await admin.from("documents").delete().eq("user_id", user.id);
-  if (delErr) throw delErr;
 }
 

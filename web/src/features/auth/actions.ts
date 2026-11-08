@@ -3,6 +3,8 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDeps } from "@/server/container";
+import { env } from "@/server/env";
+import { createSupabaseAdminClient } from "@/server/adapters/supabase/server-client";
 import { log } from "@/server/logger";
 
 export type AuthState = { error?: string; info?: string; email?: string } | undefined;
@@ -21,7 +23,8 @@ function safeNext(raw: FormDataEntryValue | null): string {
 const AUTH_ERRORS: Record<string, string> = {
   invalid_credentials: "Email hoặc mật khẩu không đúng.",
   email_not_confirmed: "Bạn cần xác nhận email trước khi đăng nhập.",
-  user_already_exists: "Email này đã được đăng ký.",
+  user_already_exists: "Email này đã được đăng ký. Hãy chuyển sang trang Đăng nhập.",
+  email_exists: "Email này đã được đăng ký. Hãy chuyển sang trang Đăng nhập.",
   weak_password: "Mật khẩu quá yếu.",
   over_email_send_rate_limit: "Gửi email quá nhiều lần, hãy thử lại sau ít phút.",
 };
@@ -50,6 +53,25 @@ export async function signUpAction(_prev: AuthState, form: FormData): Promise<Au
   if (!parsed.success) return { error: parsed.error.issues[0].message, email };
   const deps = await getDeps();
   if (deps.mode === "mock") redirect("/app");
+
+  if (env.SUPABASE_SECRET_KEY) {
+    const admin = createSupabaseAdminClient();
+    const { error: createErr } = await admin.auth.admin.createUser({
+      ...parsed.data,
+      email_confirm: true,
+    });
+    if (createErr) {
+      log("warn", "auth.sign_up_failed", { code: createErr.code, msg: createErr.message });
+      return { error: message(createErr.code, "Đăng ký thất bại, hãy thử lại."), email };
+    }
+    const { error: signInErr } = await deps.supabase!.auth.signInWithPassword(parsed.data);
+    if (signInErr) {
+      log("warn", "auth.sign_in_after_signup_failed", { code: signInErr.code });
+      return { error: message(signInErr.code, "Tài khoản đã tạo, hãy đăng nhập."), email };
+    }
+    redirect("/app");
+  }
+
   const { data, error } = await deps.supabase!.auth.signUp(parsed.data);
   if (error) {
     log("warn", "auth.sign_up_failed", { code: error.code });

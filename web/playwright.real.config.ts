@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
  * Smoke E2E against REAL services (Supabase + Gemini) using web/.env.local.
  * Not part of CI (consumes free-tier quota). Run: npx playwright test -c playwright.real.config.ts
  */
-const PORT = 3200;
+const PORT = Number(process.env.E2E_REAL_PORT ?? 3000);
 
 export default defineConfig({
   testDir: "./tests/e2e-real",
@@ -18,7 +18,7 @@ export default defineConfig({
   webServer: {
     command: `npm run dev -- --port ${PORT}`,
     url: `http://localhost:${PORT}/api/health`,
-    reuseExistingServer: false,
+    reuseExistingServer: true,
     timeout: 120_000,
     env: { DOCBRAIN_MOCK: "0" },
   },

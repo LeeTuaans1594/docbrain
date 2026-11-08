@@ -5,29 +5,62 @@ import { TEST_USER } from "./global-setup";
 const FIX = path.resolve(__dirname, "../fixtures");
 const IMG = path.resolve(__dirname, "../../../docs/images");
 
-test("REAL: chưa đăng nhập bị chuyển về /login; đăng nhập → upload → hỏi đáp Gemini có trích dẫn", async ({ page }) => {
+test("REAL: đăng ký /signup (admin123@gmail.com) → đăng xuất → đăng nhập /login → upload → hỏi đáp Gemini (giữ dữ liệu lại DB)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
   await page.screenshot({ path: path.join(IMG, "03-landing.png") });
 
-  // protected route redirects
+  // 1. Protected route redirects unauthenticated user to /login
   await page.goto("/app/documents");
   await expect(page).toHaveURL(/\/login\?next=/);
-  await page.screenshot({ path: path.join(IMG, "04-login.png") });
 
-  // wrong password
-  await page.getByLabel("Email").fill(TEST_USER.email);
-  await page.getByLabel("Mật khẩu").fill("sai-mat-khau-123");
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
-  await expect(page.getByTestId("auth-error")).toContainText("không đúng");
+  // 2. Switch to /signup and verify button cursor: pointer + real registration on web
+  await page.getByRole("link", { name: "Đăng ký" }).click();
+  await expect(page).toHaveURL(/\/signup/);
+  await expect(page.getByRole("heading", { name: "Tạo tài khoản" })).toBeVisible();
+  const form = page.locator("form:visible");
+  const signUpBtn = page.getByRole("button", { name: "Đăng ký" });
+  await expect(signUpBtn).toHaveCSS("cursor", "pointer");
+  await form.getByLabel("Email").fill(TEST_USER.email);
+  await form.getByLabel("Mật khẩu").fill(TEST_USER.password);
+  await signUpBtn.click();
 
-  // correct login → back to requested page
-  await page.getByLabel("Mật khẩu").fill(TEST_USER.password);
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
-  await expect(page).toHaveURL(/\/app\/documents$/);
+  // Signed up and immediately logged into /app
+  await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByTestId("user-email")).toHaveText(TEST_USER.email);
 
-  // upload → real Gemini embeddings → Supabase pgvector
+  // 3. Sign out → test duplicate signup message → test /login (wrong password then right password)
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await expect(page).toHaveURL(/\/login/);
+
+  await page.getByRole("link", { name: "Đăng ký" }).click();
+  await expect(page.getByRole("heading", { name: "Tạo tài khoản" })).toBeVisible();
+  await form.getByLabel("Email").fill(TEST_USER.email);
+  await form.getByLabel("Mật khẩu").fill(TEST_USER.password);
+  await page.getByRole("button", { name: "Đăng ký" }).click();
+  await expect(form.getByTestId("auth-error")).toContainText("đã được đăng ký");
+
+  await page.getByRole("link", { name: "Đăng nhập" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("heading", { name: "Đăng nhập" })).toBeVisible();
+  await page.screenshot({ path: path.join(IMG, "04-login.png") });
+
+  const loginBtn = page.getByRole("button", { name: "Đăng nhập" });
+  await expect(loginBtn).toHaveCSS("cursor", "pointer");
+  await form.getByLabel("Email").fill(TEST_USER.email);
+  await form.getByLabel("Mật khẩu").fill("sai-mat-khau-123");
+  await loginBtn.click();
+  await expect(form.getByTestId("auth-error")).toContainText("không đúng");
+
+  // Email stays filled; enter correct password → login succeeds
+  await form.getByLabel("Mật khẩu").fill(TEST_USER.password);
+  await loginBtn.click();
+  await expect(page).toHaveURL(/\/app$/);
+  await expect(page.getByTestId("user-email")).toHaveText(TEST_USER.email);
+
+  // 4. Go to Library → upload → real Gemini embeddings → Supabase pgvector
+  await page.getByRole("link", { name: "Thư viện" }).first().click();
+  await expect(page).toHaveURL(/\/app\/documents$/);
   await page.getByTestId("file-input").setInputFiles(path.join(FIX, "hoc-may-vi.pdf"));
   await expect(page.getByTestId("upload-status")).toContainText("Xong", { timeout: 90_000 });
   await page.getByRole("link", { name: "Bảng điều khiển" }).first().click();
@@ -37,24 +70,22 @@ test("REAL: chưa đăng nhập bị chuyển về /login; đăng nhập → upl
   await page.getByRole("link", { name: "Thư viện" }).first().click();
   await page.getByRole("link", { name: "Mở tài liệu" }).click();
 
-  // ask → real Gemini answer with a valid citation
+  // 5. Ask → real Gemini answer with a valid citation
   await page.getByRole("textbox", { name: "Câu hỏi" }).fill("MSE dùng để làm gì?");
   await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
   const answer = page.getByTestId("answer").last();
   const cite = answer.getByTestId("citation").first();
   await expect(cite).toBeVisible({ timeout: 60_000 });
   await expect(cite).toHaveText("Trang 2");
+  await expect(cite).toHaveCSS("cursor", "pointer");
   await cite.click();
   await page.screenshot({ path: path.join(IMG, "06-real-qa.png") });
   console.log("ANSWER:", (await answer.innerText()).replace(/\s+/g, " ").slice(0, 300));
 
-  // off-topic question → no hallucination
+  // 6. Off-topic question → no hallucination
   await page.getByRole("textbox", { name: "Câu hỏi" }).fill("Ai là tổng thống Mỹ năm 1990?");
   await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
   await expect(page.getByTestId("answer").last()).toContainText("không đề cập", { timeout: 60_000 });
-
-  // sign out
-  await page.getByRole("button", { name: "Đăng xuất" }).click();
-  await expect(page).toHaveURL(/\/login/);
+  // Account admin123@gmail.com + uploaded document remain in Supabase for user testing.
 });
 
