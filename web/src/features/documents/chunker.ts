@@ -1,0 +1,69 @@
+import { sha256Hex } from "@/lib/hash";
+import type { Chunk, ParsedUnit } from "./types";
+
+export const CHUNK_TARGET_CHARS = 1800; // ≈ 450–500 tokens for mixed VI/EN text
+export const CHUNK_OVERLAP_CHARS = 200; // ≈ 50–60 tokens
+
+/** Split text into sentences (VI/EN), keeping punctuation. */
+export function splitSentences(text: string): string[] {
+  return text
+    .split(/(?<=[.!?…])\s+(?=[\p{Lu}\d"“(])/u)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** Split one unit's text into pieces ≤ target, breaking at paragraph → sentence boundaries, with overlap. */
+export function splitText(text: string, target = CHUNK_TARGET_CHARS, overlap = CHUNK_OVERLAP_CHARS): string[] {
+  if (text.length <= target) return text.trim() ? [text.trim()] : [];
+  const pieces: string[] = [];
+  for (const para of text.split(/\n{2,}/)) {
+    if (para.length <= target) pieces.push(para);
+    else {
+      for (const s of splitSentences(para)) {
+        if (s.length <= target) pieces.push(s);
+        else for (let i = 0; i < s.length; i += target) pieces.push(s.slice(i, i + target)); // pathological
+      }
+    }
+  }
+  const chunks: string[] = [];
+  let current = "";
+  for (const p of pieces) {
+    if (current && current.length + p.length + 2 > target) {
+      chunks.push(current);
+      const tail = current.slice(-overlap);
+      const cut = tail.search(/\s/);
+      current = (cut >= 0 ? tail.slice(cut + 1) : tail) + "\n\n" + p;
+      if (current.length > target) current = p;
+    } else {
+      current = current ? `${current}\n\n${p}` : p;
+    }
+  }
+  if (current.trim()) chunks.push(current);
+  return chunks;
+}
+
+/**
+ * Chunk a batch of units. Chunks never cross unit (page/section) boundaries, so every
+ * citation points to exactly one page (decision D014: citation precision > fewer embeddings).
+ * Deterministic & idempotent: chunkIndex = unitIndex * 1000 + sequence.
+ */
+export async function chunkUnits(
+  units: ParsedUnit[],
+  ids: { documentId: string; userId: string },
+): Promise<Chunk[]> {
+  const chunks: Chunk[] = [];
+  for (const u of [...units].sort((a, b) => a.index - b.index)) {
+    const parts = splitText(u.text.trim());
+    for (let seq = 0; seq < parts.length; seq++) {
+      chunks.push({
+        ...ids,
+        chunkIndex: u.index * 1000 + seq,
+        unitStart: u.index,
+        unitEnd: u.index,
+        content: parts[seq],
+        contentHash: await sha256Hex(parts[seq]),
+      });
+    }
+  }
+  return chunks;
+}

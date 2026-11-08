@@ -1,0 +1,13 @@
+# Python virtual env (local smoke test)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Generated data / model artefacts (big, reproducible from scripts)
+data/
+outputs/
+*.parquet
+*.onnx
+*.safetensors
+*.bin

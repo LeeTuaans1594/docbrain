@@ -1,0 +1,53 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { createServerClient } from "@supabase/ssr";
+
+/**
+ * Optimistic auth layer (Next 16 proxy): refreshes the Supabase session cookie and
+ * redirects anonymous users away from /app. Real authorization happens in the DAL
+ * (requireUser) on every action/route. Reads process.env directly (no server-only import).
+ */
+const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const MOCK = process.env.DOCBRAIN_MOCK === "1" || !process.env.GEMINI_API_KEY || !URL_ || !KEY;
+
+const AUTH_PAGES = ["/login", "/signup"];
+
+export async function proxy(request: NextRequest) {
+  if (MOCK) return NextResponse.next();
+
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(URL_!, KEY!, {
+    cookies: {
+      getAll: () => request.cookies.getAll(),
+      setAll: (toSet, headers) => {
+        toSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        toSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        Object.entries(headers ?? {}).forEach(([k, v]) => response.headers.set(k, v));
+      },
+    },
+  });
+  const { data } = await supabase.auth.getClaims();
+  const signedIn = Boolean(data?.claims?.sub);
+  const { pathname, search } = request.nextUrl;
+
+  if (!signedIn && pathname.startsWith("/app")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = `?next=${encodeURIComponent(pathname + search)}`;
+    return NextResponse.redirect(url);
+  }
+  if (signedIn && AUTH_PAGES.includes(pathname)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/app";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+  return response;
+}
+
+export const config = {
+  // Skip static assets and API routes (APIs check auth themselves and return 401).
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+};
+

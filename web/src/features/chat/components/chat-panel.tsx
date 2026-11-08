@@ -1,0 +1,173 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Loader2, MessageCircleQuestion, Send } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+import { splitCitations, type Source } from "../citations";
+import { NOT_FOUND } from "../prompts";
+
+interface Message {
+  id: number;
+  role: "user" | "assistant";
+  text: string;
+  sources?: Source[];
+  pending?: boolean;
+  error?: string;
+}
+
+const ERRORS: Record<string, string> = {
+  document_not_ready: "Tài liệu chưa xử lý xong, hãy đợi một chút.",
+  invalid_question: "Câu hỏi cần từ 2 đến 1000 ký tự.",
+  not_found: "Không tìm thấy tài liệu.",
+  generation_failed: "AI gặp lỗi khi trả lời, hãy thử lại.",
+};
+
+/** F05: grounded Q&A with clickable [Trang N] citations that open the viewer at the quote. */
+export function ChatPanel() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const busy = messages.some((m) => m.pending);
+  const nextId = useRef(1);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const patch = (mid: number, fn: (m: Message) => Message) =>
+    setMessages((ms) => ms.map((m) => (m.id === mid ? fn(m) : m)));
+
+  async function ask(question: string) {
+    const uid = nextId.current++;
+    const aid = nextId.current++;
+    setMessages((ms) => [
+      ...ms,
+      { id: uid, role: "user", text: question },
+      { id: aid, role: "assistant", text: "", pending: true },
+    ]);
+    try {
+      const res = await fetch(`/api/documents/${id}/ask`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ question }),
+      });
+      if (!res.ok || !res.body) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? `http_${res.status}`);
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let nl: number;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl);
+          buf = buf.slice(nl + 1);
+          if (!line.trim()) continue;
+          const ev = JSON.parse(line) as
+            | { type: "sources"; sources: Source[] }
+            | { type: "delta"; text: string }
+            | { type: "done" }
+            | { type: "error"; error: string };
+          if (ev.type === "sources") patch(aid, (m) => ({ ...m, sources: ev.sources }));
+          else if (ev.type === "delta") patch(aid, (m) => ({ ...m, text: m.text + ev.text }));
+          else if (ev.type === "error") throw new Error(ev.error);
+        }
+        listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
+      }
+      patch(aid, (m) => ({ ...m, pending: false }));
+    } catch (err) {
+      const code = err instanceof Error ? err.message : "unknown";
+      patch(aid, (m) => ({ ...m, pending: false, error: ERRORS[code] ?? "Có lỗi xảy ra, hãy thử lại." }));
+    }
+  }
+
+  const openSource = (s: Source) =>
+    router.push(`/app/documents/${id}?u=${s.unitStart}&q=${encodeURIComponent(s.snippet)}`, { scroll: false });
+
+  return (
+    <Card className="flex h-[70vh] flex-col xl:sticky xl:top-20" data-testid="chat-panel">
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-3 p-3">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <MessageCircleQuestion className="size-5 text-primary" aria-hidden /> Hỏi đáp với tài liệu
+        </h2>
+        <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
+          {messages.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              Hỏi bất cứ điều gì về tài liệu. Câu trả lời luôn kèm trích dẫn trang. Bấm vào để xem đoạn gốc.
+            </p>
+          )}
+          {messages.map((m) => (
+            <div
+              key={m.id}
+              data-testid={m.role === "assistant" ? "answer" : "question"}
+              className={cn(
+                "rounded-lg px-3 py-2 text-sm leading-6",
+                m.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-4 bg-muted",
+              )}
+            >
+              {m.role === "user" ? m.text : <AnswerBody m={m} onOpen={openSource} />}
+            </div>
+          ))}
+        </div>
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = input.trim();
+            if (q.length < 2 || busy) return;
+            setInput("");
+            void ask(q);
+          }}
+        >
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            maxLength={1000}
+            placeholder="Ví dụ: MSE dùng để làm gì?"
+            aria-label="Câu hỏi"
+            className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          <Button type="submit" size="icon" disabled={busy || input.trim().length < 2} aria-label="Gửi câu hỏi">
+            {busy ? <Loader2 className="animate-spin" /> : <Send />}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
+function AnswerBody({ m, onOpen }: { m: Message; onOpen: (s: Source) => void }) {
+  if (m.error) return <span className="text-red-700">{m.error}</span>;
+  if (m.pending && !m.text) return <Loader2 className="size-4 animate-spin" aria-label="Đang trả lời" />;
+  if (!m.pending && m.text.trim() === NOT_FOUND) {
+    return <span>Tài liệu không đề cập đến nội dung này. Hãy thử hỏi theo cách khác nhé.</span>;
+  }
+  const sources = m.sources ?? [];
+  const valid = new Set(sources.map((s) => s.sid));
+  return (
+    <span className="whitespace-pre-line">
+      {splitCitations(m.text, valid).map((p, i) => {
+        if (p.type === "text") return <span key={i}>{p.text}</span>;
+        const s = sources.find((x) => x.sid === p.sid)!;
+        return (
+          <button
+            key={i}
+            type="button"
+            onClick={() => onOpen(s)}
+            data-testid="citation"
+            className="mx-0.5 inline-flex items-center rounded bg-primary/10 px-1.5 text-xs font-medium text-primary hover:bg-primary/20"
+            title={s.snippet}
+          >
+            {s.label}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+

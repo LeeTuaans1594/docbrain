@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { citedSids, makeSnippet, splitCitations, unitLabel } from "./citations";
+import { buildQaPrompt, parseQaPrompt } from "./prompts";
+
+describe("splitCitations", () => {
+  it("splits text and keeps only valid citations", () => {
+    const parts = splitCitations("MSE là sai số [S1][S9]. Xong [S2]", new Set([1, 2]));
+    expect(parts).toEqual([
+      { type: "text", text: "MSE là sai số " },
+      { type: "cite", sid: 1 },
+      { type: "text", text: ". Xong " },
+      { type: "cite", sid: 2 },
+    ]);
+  });
+
+  it("citedSids is unique and filtered", () => {
+    expect(citedSids("[S1] a [S1] b [S3] [S7]", new Set([1, 3]))).toEqual([1, 3]);
+  });
+});
+
+describe("makeSnippet", () => {
+  it("cuts at a word boundary", () => {
+    const s = makeSnippet("Hồi quy tuyến tính ".repeat(20), 50);
+    expect(s.length).toBeLessThanOrEqual(50);
+    expect(s.endsWith(" ")).toBe(false);
+  });
+});
+
+describe("unitLabel", () => {
+  it("formats ranges", () => {
+    expect(unitLabel("pdf", 2, 2)).toBe("Trang 2");
+    expect(unitLabel("docx", 1, 3)).toBe("Mục 1–3");
+  });
+});
+
+describe("prompt round-trip", () => {
+  it("parseQaPrompt recovers passages and question", () => {
+    const p = buildQaPrompt("MSE là gì?", [
+      { sid: 1, label: "Trang 2", content: "MSE là sai số.\n\nDòng hai." },
+      { sid: 2, label: "Trang 3", content: "Mạng nơ-ron." },
+    ]);
+    const parsed = parseQaPrompt(p);
+    expect(parsed.question).toBe("MSE là gì?");
+    expect(parsed.passages).toEqual([
+      { sid: 1, label: "Trang 2", content: "MSE là sai số.\n\nDòng hai." },
+      { sid: 2, label: "Trang 3", content: "Mạng nơ-ron." },
+    ]);
+  });
+});
+

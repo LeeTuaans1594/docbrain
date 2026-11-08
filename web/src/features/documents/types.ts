@@ -1,0 +1,87 @@
+/** Domain types for documents (shared by client & server). */
+
+export type DocumentKind = "pdf" | "docx";
+
+export type DocumentStatus = "uploaded" | "parsing" | "embedding" | "ready" | "failed";
+
+/** A citable unit: a PDF page or a DOCX section. `index` is 1-based. */
+export interface ParsedUnit {
+  index: number;
+  label: string;
+  text: string;
+}
+
+export type ParseWarning = "no_text" | "some_pages_empty";
+
+export interface ParsedDocument {
+  kind: DocumentKind;
+  title: string;
+  units: ParsedUnit[];
+  warnings: ParseWarning[];
+}
+
+export interface DocumentProgress {
+  unitsReceived: number;
+  chunksTotal: number;
+  chunksEmbedded: number;
+}
+
+export interface DocumentRecord {
+  id: string;
+  userId: string;
+  title: string;
+  kind: DocumentKind;
+  sizeBytes: number;
+  unitCount: number;
+  status: DocumentStatus;
+  progress: DocumentProgress;
+  error?: string;
+  createdAt: string;
+}
+
+export interface Chunk {
+  documentId: string;
+  userId: string;
+  /** Deterministic: unitStart * 1000 + sequence within the unit (idempotent upserts). */
+  chunkIndex: number;
+  unitStart: number;
+  unitEnd: number;
+  content: string;
+  contentHash: string;
+  embedding?: number[];
+}
+
+export const LIMITS = {
+  maxFileBytes: 50 * 1024 * 1024,
+  maxUnits: 600,
+  /** Units per ingestion batch (keeps request bodies far below Vercel's 4.5 MB). */
+  unitsPerBatch: 20,
+  maxBatchChars: 1_000_000,
+  /** Fewer meaningful chars than this per page on average → probably a scanned PDF. */
+  minCharsPerPage: 20,
+} as const;
+
+export const ACCEPTED_MIME: Record<string, DocumentKind> = {
+  "application/pdf": "pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+};
+
+export function detectKind(file: { name: string; type: string }): DocumentKind | null {
+  if (ACCEPTED_MIME[file.type]) return ACCEPTED_MIME[file.type];
+  const ext = file.name.toLowerCase().split(".").pop();
+  if (ext === "pdf") return "pdf";
+  if (ext === "docx") return "docx";
+  return null;
+}
+
+/** Client-side pre-checks before parsing. Returns the kind or an error code. */
+export function validateFile(file: { name: string; type: string; size: number }):
+  | { ok: true; kind: DocumentKind }
+  | { ok: false; error: "unsupported" | "too_large" | "empty" } {
+  const kind = detectKind(file);
+  if (!kind) return { ok: false, error: "unsupported" };
+  if (file.size === 0) return { ok: false, error: "empty" };
+  if (file.size > LIMITS.maxFileBytes) return { ok: false, error: "too_large" };
+  return { ok: true, kind };
+}
+

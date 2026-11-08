@@ -1,0 +1,24 @@
+# DocBrain NLI training — versions verified by the local smoke test (Python 3.11, 2026-11-08).
+#
+# Kaggle: torch is PRE-INSTALLED with CUDA -> do NOT reinstall torch there; just run
+#   pip install -q -r ml/requirements.txt
+# Local CPU-only smoke test: install torch first from the CPU index (small download):
+#   pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+#
+# transformers is pinned to 4.57.x (last 4.x line): stable Trainer API, well-tested DeBERTa-v2 tokenizer,
+# and compatible with optimum-onnx if we ever need it (optimum-onnx 0.1.0 requires transformers<4.58).
+transformers==4.57.6
+accelerate==1.15.0
+datasets==5.0.1
+huggingface-hub==0.36.2
+tokenizers==0.22.2
+sentencepiece==0.2.3
+protobuf>=5,<8
+tiktoken>=0.12
+scikit-learn==1.9.1
+pandas>=2.2,<3.2
+pyarrow>=17
+onnx==1.23.2
+onnxruntime==1.31.1
+onnxscript==0.7.2
+pytest>=8
