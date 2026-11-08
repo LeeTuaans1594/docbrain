@@ -17,8 +17,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="vi" className={`${font.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-muted/30">
+    <html lang="vi" className={`${font.variable} h-full bg-background text-foreground antialiased`}>
+      <body className="min-h-full flex flex-col bg-background text-foreground">
         <TooltipProvider>
           {children}
           <Toaster richColors position="top-right" />

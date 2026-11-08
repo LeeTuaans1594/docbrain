@@ -1,12 +1,15 @@
 import "server-only";
 import type { DocumentRepo } from "@/server/ports/repos";
+import type { ParsedUnit } from "@/features/documents/types";
 import type { LlmPort } from "@/server/ports/llm";
+import type { NliPort } from "@/server/ports/nli";
 import { buildUnitSources, resolveSource } from "@/features/study/sources";
-import { SummaryLlmSchema, type SummaryArtifact, type SummaryLevel } from "./schema";
+import { SummaryLlmSchema, type SummaryArtifact, type SummaryBullet, type SummaryLevel } from "./schema";
 
 export interface SummaryDeps {
   repo: DocumentRepo;
   llm: LlmPort;
+  nli?: NliPort;
 }
 
 const LEVEL_INSTRUCTIONS: Record<SummaryLevel, string> = {
@@ -32,6 +35,25 @@ export function summaryCacheKey(level: SummaryLevel): string {
   return `summary:${level}`;
 }
 
+async function attachBulletVerdicts(
+  nli: NliPort | undefined,
+  units: ParsedUnit[],
+  bullets: SummaryBullet[],
+): Promise<SummaryBullet[]> {
+  if (!nli || bullets.length === 0) return bullets;
+  const byIdx = new Map(units.map((u) => [u.index, u.text]));
+  const verdicts = await nli.verify(
+    bullets.map((b) => ({
+      premise: byIdx.get(b.source.unitStart) ?? b.source.snippet,
+      hypothesis: `${b.heading}. ${b.body}`,
+    })),
+  );
+  return bullets.map((b, i) => ({
+    ...b,
+    verdict: verdicts[i] ?? { label: "unverified", confidence: 0 },
+  }));
+}
+
 export async function getOrGenerateSummary(
   deps: SummaryDeps,
   input: { userId: string; documentId: string; level: SummaryLevel; force?: boolean },
@@ -43,7 +65,18 @@ export async function getOrGenerateSummary(
   const key = summaryCacheKey(input.level);
   if (!input.force) {
     const existing = await deps.repo.getArtifact<SummaryArtifact>(input.userId, input.documentId, key);
-    if (existing) return { artifact: existing, cached: true };
+    if (existing) {
+      if (deps.nli && existing.bullets.some((b) => !b.verdict)) {
+        const units = await deps.repo.getUnits(input.userId, input.documentId);
+        const enriched: SummaryArtifact = {
+          ...existing,
+          bullets: await attachBulletVerdicts(deps.nli, units, existing.bullets),
+        };
+        await deps.repo.saveArtifact(input.userId, input.documentId, key, enriched);
+        return { artifact: enriched, cached: true };
+      }
+      return { artifact: existing, cached: true };
+    }
   }
 
   const units = await deps.repo.getUnits(input.userId, input.documentId);
@@ -60,14 +93,16 @@ export async function getOrGenerateSummary(
     SummaryLlmSchema,
   );
 
+  const initialBullets: SummaryBullet[] = raw.bullets.map((b) => ({
+    heading: cleanCite(b.heading),
+    body: cleanCite(b.body),
+    source: resolveSource(sources, b.sourceId),
+  }));
+
   const artifact: SummaryArtifact = {
     level: input.level,
     overview: cleanCite(raw.overview),
-    bullets: raw.bullets.map((b) => ({
-      heading: cleanCite(b.heading),
-      body: cleanCite(b.body),
-      source: resolveSource(sources, b.sourceId),
-    })),
+    bullets: await attachBulletVerdicts(deps.nli, units, initialBullets),
     generatedAt: new Date().toISOString(),
   };
 

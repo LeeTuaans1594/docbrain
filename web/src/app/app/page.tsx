@@ -1,12 +1,14 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { FileText, Library, MessageSquareQuote, Upload } from "lucide-react";
+import { FileText, Layers, Library, MessageSquareQuote, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listMyDocuments } from "@/features/documents/queries";
-import { getCurrentUser } from "@/server/dal/session";
+import { getCurrentUser, requireUser } from "@/server/dal/session";
+import { getDeps } from "@/server/container";
+import { listDueFlashcards } from "@/features/flashcards/service";
 import { StatusBadge } from "@/features/documents/components/status-badge";
 
 export default function DashboardPage() {
@@ -44,17 +46,19 @@ async function Greeting() {
 
 async function Overview() {
   await connection();
-  const docs = await listMyDocuments();
+  const [docs, user, deps] = await Promise.all([listMyDocuments(), requireUser(), getDeps()]);
+  const { due, totalCards } = await listDueFlashcards(deps, user.id);
   const ready = docs.filter((d) => d.status === "ready").length;
   const units = docs.reduce((s, d) => s + d.unitCount, 0);
   const stats = [
     { label: "Tài liệu", value: docs.length, icon: Library },
     { label: "Sẵn sàng để hỏi", value: ready, icon: MessageSquareQuote },
     { label: "Trang / mục đã đọc", value: units, icon: FileText },
+    { label: `Thẻ cần ôn hôm nay (${totalCards} tổng)`, value: due.length, icon: Layers },
   ];
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
           <Card key={s.label}>
             <CardContent className="flex items-center gap-3 py-4">

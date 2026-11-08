@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Source } from "@/features/chat/citations";
+import type { NliVerdict } from "@/server/ports/nli";
 
 export const QuizDifficultySchema = z.enum(["easy", "medium", "hard"]);
 export type QuizDifficulty = z.infer<typeof QuizDifficultySchema>;
@@ -34,6 +35,7 @@ export interface QuizQuestion {
   correctIndex: number;
   explanation: string;
   source: Source;
+  verdict?: NliVerdict;
 }
 
 export interface QuizArtifact {

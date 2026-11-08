@@ -1,0 +1,245 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { ChevronLeft, ChevronRight, Download, Layers, Loader2, RefreshCw, RotateCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import type { Source } from "@/features/chat/citations";
+import { generateFlashcardsAction, reviewFlashcardAction } from "../actions";
+import {
+  cardsToAnkiCsv,
+  FLASHCARD_QUALITY_META,
+  type FlashcardArtifact,
+  type FlashcardQuality,
+} from "../schema";
+
+/** F08: Flashcards with flip card UI, SM-2 spaced repetition scheduling, and CSV/Anki export. */
+export function FlashcardPanel() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const [artifact, setArtifact] = useState<FlashcardArtifact | null>(null);
+  const [index, setIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(
+    async (force = false) => {
+      setLoading(true);
+      setError(null);
+      const res = await generateFlashcardsAction({ documentId: id, force });
+      setLoading(false);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setArtifact(res.artifact);
+      setIndex(0);
+      setFlipped(false);
+    },
+    [id],
+  );
+
+  useEffect(() => {
+    let active = true;
+    void generateFlashcardsAction({ documentId: id, force: false }).then((res) => {
+      if (!active) return;
+      setLoading(false);
+      if (!res.ok) setError(res.error);
+      else setArtifact(res.artifact);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  const openSource = (s: Source) =>
+    router.push(`/app/documents/${id}?u=${s.unitStart}&q=${encodeURIComponent(s.snippet)}`, { scroll: false });
+
+  async function handleReview(cardId: number, quality: FlashcardQuality) {
+    if (!artifact || saving) return;
+    setSaving(true);
+    const res = await reviewFlashcardAction({ documentId: id, cardId, quality });
+    setSaving(false);
+    if (res.ok) {
+      setArtifact(res.artifact);
+      setFlipped(false);
+      if (index < res.artifact.cards.length - 1) {
+        setIndex((i) => i + 1);
+      }
+    }
+  }
+
+  function exportCsv() {
+    if (!artifact) return;
+    const csv = cardsToAnkiCsv(artifact.cards, `docbrain-${id}`);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `docbrain-flashcards-${id.slice(0, 8)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const cards = artifact?.cards ?? [];
+  const current = cards[index];
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="flashcard-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <Layers className="size-3.5 text-primary" aria-hidden />
+          {cards.length > 0 ? (
+            <span data-testid="flashcard-counter">
+              Thẻ {index + 1} / {cards.length}
+            </span>
+          ) : (
+            "Bộ thẻ ghi nhớ SM-2"
+          )}
+        </span>
+        <div className="flex items-center gap-1.5">
+          {cards.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              data-testid="flashcard-export-csv"
+              onClick={exportCsv}
+              title="Tải file CSV chuẩn UTF-8 để nhập vào Anki hoặc Excel"
+            >
+              <Download className="size-3" /> Xuất CSV/Anki
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            data-testid="flashcard-regenerate"
+            disabled={loading}
+            onClick={() => void load(true)}
+            title="Yêu cầu AI tạo lại bộ thẻ mới"
+          >
+            <RefreshCw className={cn("size-3", loading && "animate-spin")} /> Tạo lại
+          </Button>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
+        {loading && (
+          <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground" data-testid="flashcard-loading">
+            <Loader2 className="size-4 animate-spin" /> Đang tạo bộ thẻ ghi nhớ từ tài liệu…
+          </div>
+        )}
+        {!loading && error && (
+          <p role="alert" className="text-sm text-red-700" data-testid="flashcard-error">
+            {error}
+          </p>
+        )}
+        {!loading && !error && current && (
+          <div className="space-y-3">
+            <button
+              type="button"
+              data-testid="flashcard-card"
+              onClick={() => setFlipped((f) => !f)}
+              className="flex min-h-44 w-full flex-col justify-between rounded-xl border bg-background p-4 text-left shadow-xs transition-colors hover:border-primary/50"
+            >
+              <div className="flex w-full items-center justify-between text-xs text-muted-foreground">
+                <span className="font-semibold uppercase tracking-wide text-primary" data-testid="flashcard-side">
+                  {flipped ? "Mặt sau · Đáp án" : "Mặt trước · Câu hỏi"}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <RotateCw className="size-3" aria-hidden /> Bấm để lật thẻ
+                </span>
+              </div>
+              <p className="my-4 text-sm font-medium leading-6" data-testid="flashcard-text">
+                {flipped ? current.back : current.front}
+              </p>
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t pt-2 text-[11px] text-muted-foreground">
+                <span data-testid="flashcard-schedule">
+                  Chu kỳ SM-2: {current.intervalDays === 0 ? "Hôm nay" : `${current.intervalDays} ngày`} · EF{" "}
+                  {current.easeFactor}
+                </span>
+                <span
+                  role="button"
+                  tabIndex={0}
+                  data-testid="citation"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openSource(current.source);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.stopPropagation();
+                      openSource(current.source);
+                    }
+                  }}
+                  className="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
+                  title={current.source.snippet}
+                >
+                  {current.source.label}
+                </span>
+              </div>
+            </button>
+
+            <div className="space-y-1.5">
+              <p className="text-xs text-muted-foreground">
+                Đánh giá mức độ nhớ để lên lịch ôn tập ngắt quãng (SM-2):
+              </p>
+              <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Đánh giá mức độ nhớ">
+                {FLASHCARD_QUALITY_META.map((m) => (
+                  <button
+                    key={m.quality}
+                    type="button"
+                    disabled={saving}
+                    data-testid={`flashcard-rate-${m.quality}`}
+                    onClick={() => void handleReview(current.id, m.quality)}
+                    className={cn(
+                      "flex flex-col items-center rounded-lg border px-2 py-1.5 text-xs transition-colors",
+                      m.tone,
+                    )}
+                  >
+                    <span className="font-semibold">{m.label}</span>
+                    <span className="text-[10px] opacity-80">{m.hint}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-testid="flashcard-prev"
+                disabled={index === 0}
+                onClick={() => {
+                  setIndex((i) => Math.max(0, i - 1));
+                  setFlipped(false);
+                }}
+              >
+                <ChevronLeft className="size-3.5" /> Thẻ trước
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-testid="flashcard-next"
+                disabled={index >= cards.length - 1}
+                onClick={() => {
+                  setIndex((i) => Math.min(cards.length - 1, i + 1));
+                  setFlipped(false);
+                }}
+              >
+                Thẻ tiếp <ChevronRight className="size-3.5" />
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+

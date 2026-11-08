@@ -41,7 +41,21 @@ export default async function globalSetup() {
     if (error) throw error;
     mainUser = data.user;
   }
-  // Wipe only our fixture document ("hoc-may-vi") so any custom files the user uploaded stay intact!
-  await admin.from("documents").delete().eq("user_id", mainUser.id).eq("title", "hoc-may-vi");
+  // Keep the newest ready "hoc-may-vi" document (so cached Summary/Quiz/Flashcard/Glossary/Mindmap accumulate),
+  // and only remove older duplicate "hoc-may-vi" rows if any exist.
+  const { data: docs } = await admin
+    .from("documents")
+    .select("id, status, created_at")
+    .eq("user_id", mainUser.id)
+    .eq("title", "hoc-may-vi")
+    .order("created_at", { ascending: false });
+  if (docs && docs.length > 1) {
+    const readyIdx = docs.findIndex((d) => d.status === "ready");
+    const keepId = docs[readyIdx >= 0 ? readyIdx : 0].id;
+    const removeIds = docs.filter((d) => d.id !== keepId).map((d) => d.id);
+    if (removeIds.length > 0) {
+      await admin.from("documents").delete().in("id", removeIds);
+    }
+  }
 }
 

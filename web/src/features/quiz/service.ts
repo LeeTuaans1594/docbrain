@@ -1,12 +1,21 @@
 import "server-only";
 import type { DocumentRepo } from "@/server/ports/repos";
+import type { ParsedUnit } from "@/features/documents/types";
 import type { LlmPort } from "@/server/ports/llm";
+import type { NliPort } from "@/server/ports/nli";
 import { buildUnitSources, resolveSource } from "@/features/study/sources";
-import { QUIZ_DIFFICULTY_LABELS, QuizLlmSchema, type QuizArtifact, type QuizDifficulty } from "./schema";
+import {
+  QUIZ_DIFFICULTY_LABELS,
+  QuizLlmSchema,
+  type QuizArtifact,
+  type QuizDifficulty,
+  type QuizQuestion,
+} from "./schema";
 
 export interface QuizDeps {
   repo: DocumentRepo;
   llm: LlmPort;
+  nli?: NliPort;
 }
 
 const SYSTEM_PROMPT = [
@@ -24,6 +33,25 @@ export function quizCacheKey(count: number, difficulty: QuizDifficulty): string 
   return `quiz:${count}:${difficulty}`;
 }
 
+async function attachQuestionVerdicts(
+  nli: NliPort | undefined,
+  units: ParsedUnit[],
+  questions: QuizQuestion[],
+): Promise<QuizQuestion[]> {
+  if (!nli || questions.length === 0) return questions;
+  const byIdx = new Map(units.map((u) => [u.index, u.text]));
+  const verdicts = await nli.verify(
+    questions.map((q) => ({
+      premise: byIdx.get(q.source.unitStart) ?? q.source.snippet,
+      hypothesis: `${q.options[q.correctIndex]}. ${q.explanation}`,
+    })),
+  );
+  return questions.map((q, i) => ({
+    ...q,
+    verdict: verdicts[i] ?? { label: "unverified", confidence: 0 },
+  }));
+}
+
 export async function getOrGenerateQuiz(
   deps: QuizDeps,
   input: { userId: string; documentId: string; count: number; difficulty: QuizDifficulty; force?: boolean },
@@ -35,7 +63,18 @@ export async function getOrGenerateQuiz(
   const key = quizCacheKey(input.count, input.difficulty);
   if (!input.force) {
     const existing = await deps.repo.getArtifact<QuizArtifact>(input.userId, input.documentId, key);
-    if (existing) return { artifact: existing, cached: true };
+    if (existing) {
+      if (deps.nli && existing.questions.some((q) => !q.verdict)) {
+        const units = await deps.repo.getUnits(input.userId, input.documentId);
+        const enriched: QuizArtifact = {
+          ...existing,
+          questions: await attachQuestionVerdicts(deps.nli, units, existing.questions),
+        };
+        await deps.repo.saveArtifact(input.userId, input.documentId, key, enriched);
+        return { artifact: enriched, cached: true };
+      }
+      return { artifact: existing, cached: true };
+    }
   }
 
   const units = await deps.repo.getUnits(input.userId, input.documentId);
@@ -57,7 +96,7 @@ export async function getOrGenerateQuiz(
     QuizLlmSchema,
   );
 
-  const questions = raw.questions.slice(0, input.count).map((q, idx) => ({
+  const initialQuestions: QuizQuestion[] = raw.questions.slice(0, input.count).map((q, idx) => ({
     id: idx + 1,
     question: cleanCite(q.question),
     options: [q.options[0], q.options[1], q.options[2], q.options[3]] as [string, string, string, string],
@@ -65,6 +104,8 @@ export async function getOrGenerateQuiz(
     explanation: cleanCite(q.explanation),
     source: resolveSource(sources, q.sourceId),
   }));
+
+  const questions = await attachQuestionVerdicts(deps.nli, units, initialQuestions);
 
   const artifact: QuizArtifact = {
     count: questions.length,

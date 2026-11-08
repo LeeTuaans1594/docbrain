@@ -81,6 +81,49 @@ export class MockLlm implements LlmPort {
       });
       return schema.parse({ questions });
     }
+    if (req.prompt.includes("YÊU CẦU FLASHCARD")) {
+      const cards = list.map((p, i) => {
+        const firstSentence = splitSentences(p.content.replace(/\n+/g, " "))[0] ?? p.content.slice(0, 120);
+        return {
+          front: `Thẻ ${i + 1}: Khái niệm chính ở ${p.label} là gì?`,
+          back: firstSentence.slice(0, 160),
+          sourceId: p.sid,
+        };
+      });
+      return schema.parse({ cards });
+    }
+    if (req.prompt.includes("YÊU CẦU TỪ ĐIỂN THUẬT NGỮ")) {
+      const terms = list.map((p, i) => {
+        const firstSentence = splitSentences(p.content.replace(/\n+/g, " "))[0] ?? p.content.slice(0, 120);
+        return {
+          term: `Thuật ngữ ${i + 1} (${p.label})`,
+          translation: `Term ${i + 1}`,
+          definition: firstSentence.slice(0, 160),
+          sourceId: p.sid,
+        };
+      });
+      return schema.parse({ terms });
+    }
+    if (req.prompt.includes("YÊU CẦU SƠ ĐỒ TƯ DUY")) {
+      const branches = list.map((p) => {
+        const sents = splitSentences(p.content.replace(/\n+/g, " "));
+        return {
+          title: p.label,
+          summary: sents[0] ?? p.content.slice(0, 120),
+          sourceId: p.sid,
+          children: [
+            {
+              label: (sents[1] ?? sents[0] ?? p.content).slice(0, 80),
+              sourceId: p.sid,
+            },
+          ],
+        };
+      });
+      return schema.parse({
+        rootTitle: "Sơ đồ tổng quan tài liệu",
+        branches,
+      });
+    }
     const bullets = list.map((p) => {
       const sents = splitSentences(p.content.replace(/\n+/g, " "));
       return {

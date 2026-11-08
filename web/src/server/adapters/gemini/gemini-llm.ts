@@ -2,7 +2,9 @@ import "server-only";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { EMBEDDING_DIM, type EmbedTask, type LlmPort, type TextGenRequest } from "@/server/ports/llm";
-import { withRetry } from "@/server/retry";
+import { statusOf, withRetry } from "@/server/retry";
+
+const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"];
 
 export interface GeminiConfig {
   apiKey: string;
@@ -51,10 +53,28 @@ export class GeminiLlm implements LlmPort {
     return vectors.map(l2normalize);
   }
 
+  private genModels(): string[] {
+    return [...new Set([this.cfg.genModel, ...FALLBACK_MODELS])];
+  }
+
+  private async withModelFallback<T>(fn: (model: string) => Promise<T>): Promise<T> {
+    const models = this.genModels();
+    let lastErr: unknown;
+    for (const model of models) {
+      try {
+        return await withRetry(() => fn(model));
+      } catch (err) {
+        lastErr = err;
+        if (statusOf(err) !== 429) throw err;
+      }
+    }
+    throw lastErr;
+  }
+
   async *streamText(req: TextGenRequest): AsyncIterable<string> {
-    const stream = await withRetry(() =>
+    const stream = await this.withModelFallback((model) =>
       this.client.models.generateContentStream({
-        model: this.cfg.genModel,
+        model,
         contents: req.prompt,
         config: {
           systemInstruction: req.system,
@@ -69,14 +89,14 @@ export class GeminiLlm implements LlmPort {
   }
 
   async generateJson<T>(req: TextGenRequest, schema: z.ZodType<T>): Promise<T> {
-    const res = await withRetry(() =>
+    const res = await this.withModelFallback((model) =>
       this.client.models.generateContent({
-        model: this.cfg.genModel,
+        model,
         contents: req.prompt,
         config: {
           systemInstruction: req.system,
           temperature: req.temperature ?? 0.2,
-          maxOutputTokens: req.maxOutputTokens ?? 2048,
+          maxOutputTokens: Math.max(req.maxOutputTokens ?? 4096, 4096),
           responseMimeType: "application/json",
           responseJsonSchema: z.toJSONSchema(schema),
         },

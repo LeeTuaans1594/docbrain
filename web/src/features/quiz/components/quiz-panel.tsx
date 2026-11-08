@@ -6,6 +6,7 @@ import { CheckCircle2, HelpCircle, Loader2, RefreshCw, XCircle } from "lucide-re
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Source } from "@/features/chat/citations";
+import { NliBadge } from "@/features/verification/components/nli-badge";
 import { generateQuizAction } from "../actions";
 import {
   gradeQuiz,
@@ -216,17 +217,20 @@ export function QuizPanel() {
                       className="mt-2 space-y-1 rounded-md bg-muted/60 p-2.5 text-xs"
                       data-testid={`quiz-explanation-${q.id}`}
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold">Giải thích:</span>
-                        <button
-                          type="button"
-                          onClick={() => openSource(q.source)}
-                          data-testid="citation"
-                          className="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
-                          title={q.source.snippet}
-                        >
-                          {q.source.label}
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          {q.verdict && <NliBadge verdict={q.verdict} />}
+                          <button
+                            type="button"
+                            onClick={() => openSource(q.source)}
+                            data-testid="citation"
+                            className="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
+                            title={q.source.snippet}
+                          >
+                            {q.source.label}
+                          </button>
+                        </div>
                       </div>
                       <p className="text-muted-foreground">{q.explanation}</p>
                     </div>

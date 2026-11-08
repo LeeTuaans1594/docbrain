@@ -8,12 +8,16 @@ import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { splitCitations, type Source } from "../citations";
 import { NOT_FOUND } from "../prompts";
+import type { NliVerdict } from "@/server/ports/nli";
+import { verifyAnswerAction } from "@/features/verification/actions";
+import { NliBadge } from "@/features/verification/components/nli-badge";
 
 interface Message {
   id: number;
   role: "user" | "assistant";
   text: string;
   sources?: Source[];
+  verdict?: NliVerdict;
   pending?: boolean;
   error?: string;
 }
@@ -59,6 +63,8 @@ export function ChatPanel() {
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
+      let fullText = "";
+      let collectedSources: Source[] = [];
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -73,13 +79,22 @@ export function ChatPanel() {
             | { type: "delta"; text: string }
             | { type: "done" }
             | { type: "error"; error: string };
-          if (ev.type === "sources") patch(aid, (m) => ({ ...m, sources: ev.sources }));
-          else if (ev.type === "delta") patch(aid, (m) => ({ ...m, text: m.text + ev.text }));
-          else if (ev.type === "error") throw new Error(ev.error);
+          if (ev.type === "sources") {
+            collectedSources = ev.sources;
+            patch(aid, (m) => ({ ...m, sources: ev.sources }));
+          } else if (ev.type === "delta") {
+            fullText += ev.text;
+            patch(aid, (m) => ({ ...m, text: m.text + ev.text }));
+          } else if (ev.type === "error") throw new Error(ev.error);
         }
         listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
       }
       patch(aid, (m) => ({ ...m, pending: false }));
+      if (fullText.trim() && fullText.trim() !== NOT_FOUND && collectedSources.length > 0) {
+        void verifyAnswerAction({ documentId: id, text: fullText, sources: collectedSources }).then((vRes) => {
+          if (vRes.ok) patch(aid, (m) => ({ ...m, verdict: vRes.overall }));
+        });
+      }
     } catch (err) {
       const code = err instanceof Error ? err.message : "unknown";
       patch(aid, (m) => ({ ...m, pending: false, error: ERRORS[code] ?? "Có lỗi xảy ra, hãy thử lại." }));
@@ -150,24 +165,31 @@ function AnswerBody({ m, onOpen }: { m: Message; onOpen: (s: Source) => void }) 
   const sources = m.sources ?? [];
   const valid = new Set(sources.map((s) => s.sid));
   return (
-    <span className="whitespace-pre-line">
-      {splitCitations(m.text, valid).map((p, i) => {
-        if (p.type === "text") return <span key={i}>{p.text}</span>;
-        const s = sources.find((x) => x.sid === p.sid)!;
-        return (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onOpen(s)}
-            data-testid="citation"
-            className="mx-0.5 inline-flex items-center rounded bg-primary/10 px-1.5 text-xs font-medium text-primary hover:bg-primary/20"
-            title={s.snippet}
-          >
-            {s.label}
-          </button>
-        );
-      })}
-    </span>
+    <div className="space-y-1.5">
+      <span className="whitespace-pre-line">
+        {splitCitations(m.text, valid).map((p, i) => {
+          if (p.type === "text") return <span key={i}>{p.text}</span>;
+          const s = sources.find((x) => x.sid === p.sid)!;
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => onOpen(s)}
+              data-testid="citation"
+              className="mx-0.5 inline-flex items-center rounded bg-primary/10 px-1.5 text-xs font-medium text-primary hover:bg-primary/20"
+              title={s.snippet}
+            >
+              {s.label}
+            </button>
+          );
+        })}
+      </span>
+      {!m.pending && m.verdict && (
+        <div className="flex items-center pt-1">
+          <NliBadge verdict={m.verdict} />
+        </div>
+      )}
+    </div>
   );
 }
 

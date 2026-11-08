@@ -2,12 +2,13 @@ import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { ModeBadge } from "@/components/mode-badge";
 import { SidebarNav } from "@/features/app-shell/sidebar-nav";
+import { ThemeToggle } from "@/features/app-shell/theme-toggle";
 import { UserMenu } from "@/features/app-shell/user-menu";
 
 /** F14: authenticated app shell (sidebar + top bar). Session-dependent UI streams in Suspense. */
 export default function AppLayout({ children }: LayoutProps<"/app">) {
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen bg-background text-foreground">
       <aside className="hidden w-56 shrink-0 flex-col border-r bg-background md:flex">
         <div className="flex h-14 items-center border-b px-4">
           <Logo href="/app" />
@@ -21,8 +22,9 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
           <div className="md:hidden">
             <Logo href="/app" />
           </div>
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-2">
             <ModeBadge />
+            <ThemeToggle />
             <Suspense fallback={<div className="h-8 w-32 animate-pulse rounded bg-muted" />}>
               <UserMenu />
             </Suspense>

@@ -6,6 +6,7 @@ import { FileText, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Source } from "@/features/chat/citations";
+import { NliBadge } from "@/features/verification/components/nli-badge";
 import { generateSummaryAction } from "../actions";
 import { SUMMARY_LEVEL_LABELS, type SummaryArtifact, type SummaryLevel } from "../schema";
 
@@ -113,17 +114,20 @@ export function SummaryPanel() {
             <ul className="space-y-2.5" data-testid="summary-bullets">
               {data.artifact.bullets.map((b, i) => (
                 <li key={i} className="rounded-lg border bg-background p-3">
-                  <div className="mb-1 flex items-start justify-between gap-2">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold">{b.heading}</span>
-                    <button
-                      type="button"
-                      onClick={() => openSource(b.source)}
-                      data-testid="citation"
-                      className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
-                      title={b.source.snippet}
-                    >
-                      {b.source.label}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {b.verdict && <NliBadge verdict={b.verdict} />}
+                      <button
+                        type="button"
+                        onClick={() => openSource(b.source)}
+                        data-testid="citation"
+                        className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
+                        title={b.source.snippet}
+                      >
+                        {b.source.label}
+                      </button>
+                    </div>
                   </div>
                   <p className="text-muted-foreground">{b.body}</p>
                 </li>
