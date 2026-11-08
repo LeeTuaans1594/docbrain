@@ -51,6 +51,9 @@ export async function signUpAction(_prev: AuthState, form: FormData): Promise<Au
   const email = typeof form.get("email") === "string" ? String(form.get("email")) : "";
   const parsed = credentials.safeParse({ email, password: form.get("password") });
   if (!parsed.success) return { error: parsed.error.issues[0].message, email };
+  if (form.get("confirmPassword") !== parsed.data.password) {
+    return { error: "Mật khẩu xác nhận không khớp.", email };
+  }
   const deps = await getDeps();
   if (deps.mode === "mock") redirect("/app");
 

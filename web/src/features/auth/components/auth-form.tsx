@@ -54,6 +54,19 @@ export function AuthForm({ mode, demo }: { mode: "login" | "signup"; demo: boole
               className="w-full rounded-md border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </label>
+          {!isLogin && (
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">Xác nhận mật khẩu</span>
+              <input
+                name="confirmPassword"
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                className="w-full rounded-md border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </label>
+          )}
           {state?.error && (
             <p role="alert" data-testid="auth-error" className="text-sm text-red-700">
               {state.error}

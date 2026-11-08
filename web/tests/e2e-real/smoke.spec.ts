@@ -14,15 +14,24 @@ test("REAL: đăng ký /signup (admin123@gmail.com) → đăng xuất → đăng
   await page.goto("/app/documents");
   await expect(page).toHaveURL(/\/login\?next=/);
 
-  // 2. Switch to /signup and verify button cursor: pointer + real registration on web
+  // 2. Switch to /signup and verify button cursor: pointer + 2-layer password confirmation + real registration on web
   await page.getByRole("link", { name: "Đăng ký" }).click();
   await expect(page).toHaveURL(/\/signup/);
   await expect(page.getByRole("heading", { name: "Tạo tài khoản" })).toBeVisible();
   const form = page.locator("form:visible");
   const signUpBtn = page.getByRole("button", { name: "Đăng ký" });
   await expect(signUpBtn).toHaveCSS("cursor", "pointer");
+
+  // Mismatched confirm password is rejected first
   await form.getByLabel("Email").fill(TEST_USER.email);
-  await form.getByLabel("Mật khẩu").fill(TEST_USER.password);
+  await form.getByLabel("Mật khẩu", { exact: true }).fill(TEST_USER.password);
+  await form.getByLabel("Xác nhận mật khẩu").fill("khong-khop-123");
+  await signUpBtn.click();
+  await expect(form.getByTestId("auth-error")).toContainText("Mật khẩu xác nhận không khớp");
+
+  // Matching confirm password succeeds
+  await form.getByLabel("Mật khẩu", { exact: true }).fill(TEST_USER.password);
+  await form.getByLabel("Xác nhận mật khẩu").fill(TEST_USER.password);
   await signUpBtn.click();
 
   // Signed up and immediately logged into /app
@@ -36,7 +45,8 @@ test("REAL: đăng ký /signup (admin123@gmail.com) → đăng xuất → đăng
   await page.getByRole("link", { name: "Đăng ký" }).click();
   await expect(page.getByRole("heading", { name: "Tạo tài khoản" })).toBeVisible();
   await form.getByLabel("Email").fill(TEST_USER.email);
-  await form.getByLabel("Mật khẩu").fill(TEST_USER.password);
+  await form.getByLabel("Mật khẩu", { exact: true }).fill(TEST_USER.password);
+  await form.getByLabel("Xác nhận mật khẩu").fill(TEST_USER.password);
   await page.getByRole("button", { name: "Đăng ký" }).click();
   await expect(form.getByTestId("auth-error")).toContainText("đã được đăng ký");
 
