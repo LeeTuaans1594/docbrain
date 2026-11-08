@@ -24,6 +24,8 @@ export interface DocumentProgress {
   unitsReceived: number;
   chunksTotal: number;
   chunksEmbedded: number;
+  /** Cached generated artifacts keyed by `<type>:<params>` (F04 summary, F06 quiz). */
+  artifacts?: Record<string, unknown>;
 }
 
 export interface DocumentRecord {

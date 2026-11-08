@@ -96,6 +96,23 @@ test("REAL: đăng ký /signup (admin123@gmail.com) → đăng xuất → đăng
   await page.getByRole("textbox", { name: "Câu hỏi" }).fill("Ai là tổng thống Mỹ năm 1990?");
   await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
   await expect(page.getByTestId("answer").last()).toContainText("không đề cập", { timeout: 60_000 });
-  // Account admin123@gmail.com + uploaded document remain in Supabase for user testing.
+
+  // 7. F04 Summary (real Gemini structured JSON + cache)
+  await page.getByTestId("tab-summary").click();
+  await expect(page.getByTestId("summary-content")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("summary-bullets").getByTestId("citation").first()).toBeVisible();
+  await page.screenshot({ path: path.join(IMG, "07-real-summary.png") });
+
+  // 8. F06 Quiz (real Gemini 4-option MCQ + grading)
+  await page.getByTestId("tab-quiz").click();
+  await page.getByTestId("quiz-start").click();
+  await expect(page.getByTestId("quiz-item")).toHaveCount(3, { timeout: 60_000 });
+  await page.getByTestId("quiz-option-1-0").click();
+  await page.getByTestId("quiz-option-2-0").click();
+  await page.getByTestId("quiz-option-3-0").click();
+  await page.getByTestId("quiz-submit").click();
+  await expect(page.getByTestId("quiz-score")).toContainText("/3 câu đúng");
+  await page.screenshot({ path: path.join(IMG, "08-real-quiz.png") });
+  // Account admin123@gmail.com + uploaded document + cached summary/quiz remain in Supabase for user testing.
 });
 

@@ -72,6 +72,9 @@ describe("ingestBatch", () => {
         throw new Error("quota_exceeded");
       },
       streamText: async function* () {},
+      generateJson: async () => {
+        throw new Error("quota_exceeded");
+      },
     };
     const d = await createDocument(deps, user, { title: "T", kind: "pdf", sizeBytes: 10, unitCount: 1 });
     await expect(ingestBatch(deps, user, d.id, { units: [page(1)], final: true })).rejects.toThrow("quota_exceeded");

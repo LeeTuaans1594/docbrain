@@ -1,5 +1,6 @@
 import "server-only";
 import { GoogleGenAI } from "@google/genai";
+import { z } from "zod";
 import { EMBEDDING_DIM, type EmbedTask, type LlmPort, type TextGenRequest } from "@/server/ports/llm";
 import { withRetry } from "@/server/retry";
 
@@ -11,7 +12,7 @@ export interface GeminiConfig {
 
 /** Minimal surface of the SDK we use (lets tests inject a fake client). */
 export interface GenAIClientLike {
-  models: Pick<GoogleGenAI["models"], "embedContent" | "generateContentStream">;
+  models: Pick<GoogleGenAI["models"], "embedContent" | "generateContentStream" | "generateContent">;
 }
 
 export function l2normalize(v: number[]): number[] {
@@ -65,6 +66,23 @@ export class GeminiLlm implements LlmPort {
     for await (const chunk of stream) {
       if (chunk.text) yield chunk.text;
     }
+  }
+
+  async generateJson<T>(req: TextGenRequest, schema: z.ZodType<T>): Promise<T> {
+    const res = await withRetry(() =>
+      this.client.models.generateContent({
+        model: this.cfg.genModel,
+        contents: req.prompt,
+        config: {
+          systemInstruction: req.system,
+          temperature: req.temperature ?? 0.2,
+          maxOutputTokens: req.maxOutputTokens ?? 2048,
+          responseMimeType: "application/json",
+          responseJsonSchema: z.toJSONSchema(schema),
+        },
+      }),
+    );
+    return schema.parse(JSON.parse(res.text ?? "{}"));
   }
 }
 

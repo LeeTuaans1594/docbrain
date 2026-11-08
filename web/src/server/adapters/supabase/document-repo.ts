@@ -194,5 +194,19 @@ export class SupabaseDocumentRepo implements DocumentRepo {
     if (all.error || embedded.error) throw new Error("db_error: count");
     return { total: all.count ?? 0, embedded: embedded.count ?? 0 };
   }
+
+  async getArtifact<T>(userId: string, documentId: string, key: string): Promise<T | null> {
+    const doc = await this.get(userId, documentId);
+    const val = doc?.progress.artifacts?.[key];
+    return val !== undefined ? (val as T) : null;
+  }
+
+  async saveArtifact<T>(userId: string, documentId: string, key: string, value: T): Promise<void> {
+    const doc = await this.get(userId, documentId);
+    if (!doc) throw new Error("not_found");
+    await this.update(userId, documentId, {
+      progress: { artifacts: { ...(doc.progress.artifacts ?? {}), [key]: value } },
+    });
+  }
 }
 

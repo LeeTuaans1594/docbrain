@@ -26,6 +26,10 @@ export interface DocumentRepo {
     embedding: number[],
     k: number,
   ): Promise<RetrievedChunk[]>;
+  /** Read a cached artifact (summary, quiz, ...) by key for a document owned by this user. */
+  getArtifact<T>(userId: string, documentId: string, key: string): Promise<T | null>;
+  /** Save a cached artifact by key for a document owned by this user. */
+  saveArtifact<T>(userId: string, documentId: string, key: string, value: T): Promise<void>;
 }
 
 export interface RetrievedChunk {

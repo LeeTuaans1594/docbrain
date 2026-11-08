@@ -134,5 +134,17 @@ export class MemoryDocumentRepo implements DocumentRepo {
     const all = [...(this.s.chunks.get(documentId)?.values() ?? [])];
     return { total: all.length, embedded: all.filter((c) => c.embedding).length };
   }
+
+  async getArtifact<T>(userId: string, documentId: string, key: string): Promise<T | null> {
+    const d = this.owned(userId, documentId);
+    const val = d?.progress.artifacts?.[key];
+    return val !== undefined ? (structuredClone(val) as T) : null;
+  }
+
+  async saveArtifact<T>(userId: string, documentId: string, key: string, value: T): Promise<void> {
+    const d = this.owned(userId, documentId);
+    if (!d) throw new Error("not_found");
+    d.progress.artifacts = { ...(d.progress.artifacts ?? {}), [key]: structuredClone(value) };
+  }
 }
 

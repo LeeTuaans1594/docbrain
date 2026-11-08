@@ -1,4 +1,5 @@
 import "server-only";
+import type { z } from "zod";
 import { EMBEDDING_DIM, type EmbedTask, type LlmPort, type TextGenRequest } from "@/server/ports/llm";
 import { NOT_FOUND, parseQaPrompt } from "@/features/chat/prompts";
 import { keywordScore } from "@/features/chat/retrieval";
@@ -54,5 +55,43 @@ export class MockLlm implements LlmPort {
       await new Promise((r) => setTimeout(r, 5));
       yield word;
     }
+  }
+
+  async generateJson<T>(req: TextGenRequest, schema: z.ZodType<T>): Promise<T> {
+    const { passages } = parseQaPrompt(req.prompt);
+    const list = passages.length > 0 ? passages : [{ sid: 1, label: "Trang 1", content: "Nội dung mẫu." }];
+    const countMatch = req.prompt.match(/SỐ CÂU:\s*(\d+)/);
+    if (countMatch) {
+      const count = Number(countMatch[1]);
+      const questions = Array.from({ length: count }, (_, i) => {
+        const p = list[i % list.length];
+        const firstSentence = splitSentences(p.content.replace(/\n+/g, " "))[0] ?? p.content.slice(0, 120);
+        return {
+          question: `Câu ${i + 1}: Nội dung nào được nêu ở ${p.label}?`,
+          options: [
+            firstSentence.slice(0, 120),
+            "Phương án gây nhiễu A (không có trong tài liệu)",
+            "Phương án gây nhiễu B (không có trong tài liệu)",
+            "Phương án gây nhiễu C (không có trong tài liệu)",
+          ],
+          correctIndex: 0,
+          explanation: `Theo ${p.label}: ${firstSentence}`,
+          sourceId: p.sid,
+        };
+      });
+      return schema.parse({ questions });
+    }
+    const bullets = list.map((p) => {
+      const sents = splitSentences(p.content.replace(/\n+/g, " "));
+      return {
+        heading: p.label,
+        body: sents.slice(0, 2).join(" ") || p.content.slice(0, 160),
+        sourceId: p.sid,
+      };
+    });
+    return schema.parse({
+      overview: `Tài liệu gồm ${list.length} phần chính: ${bullets[0]?.body ?? ""}`,
+      bullets,
+    });
   }
 }

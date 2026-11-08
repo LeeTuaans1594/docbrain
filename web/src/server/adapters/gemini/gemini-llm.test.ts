@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { GeminiLlm, l2normalize, type GenAIClientLike } from "./gemini-llm";
 
 function fakeClient(dim = 768) {
   const embedContent = vi.fn(async (params: { contents: unknown }) => ({
     embeddings: (params.contents as string[]).map((_, i) => ({ values: Array.from({ length: dim }, () => i + 1) })),
   }));
-  return { client: { models: { embedContent } } as unknown as GenAIClientLike, embedContent };
+  const generateContent = vi.fn(async () => ({ text: JSON.stringify({ items: ["ok"] }) }));
+  return { client: { models: { embedContent, generateContent } } as unknown as GenAIClientLike, embedContent, generateContent };
 }
 
 describe("GeminiLlm.embed", () => {
@@ -40,6 +42,22 @@ describe("GeminiLlm.embed", () => {
 describe("l2normalize", () => {
   it("keeps zero vector finite", () => {
     expect(l2normalize([0, 0])).toEqual([0, 0]);
+  });
+});
+
+describe("GeminiLlm.generateJson", () => {
+  it("requests application/json with Zod JSON schema and validates output", async () => {
+    const { client, generateContent } = fakeClient();
+    const llm = new GeminiLlm({ apiKey: "k", embedModel: "m", genModel: "gemini-3.5-flash" }, client);
+    const schema = z.object({ items: z.array(z.string()) });
+    const out = await llm.generateJson({ system: "sys", prompt: "hi" }, schema);
+    expect(out).toEqual({ items: ["ok"] });
+    expect(generateContent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: "gemini-3.5-flash",
+        config: expect.objectContaining({ responseMimeType: "application/json" }),
+      }),
+    );
   });
 });
 

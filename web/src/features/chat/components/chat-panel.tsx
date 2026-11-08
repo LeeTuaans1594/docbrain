@@ -90,7 +90,7 @@ export function ChatPanel() {
     router.push(`/app/documents/${id}?u=${s.unitStart}&q=${encodeURIComponent(s.snippet)}`, { scroll: false });
 
   return (
-    <Card className="flex h-[70vh] flex-col xl:sticky xl:top-20" data-testid="chat-panel">
+    <Card className="flex min-h-0 flex-1 flex-col" data-testid="chat-panel">
       <CardContent className="flex min-h-0 flex-1 flex-col gap-3 p-3">
         <h2 className="flex items-center gap-2 font-semibold">
           <MessageCircleQuestion className="size-5 text-primary" aria-hidden /> Hỏi đáp với tài liệu

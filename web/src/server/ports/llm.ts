@@ -1,4 +1,5 @@
 import "server-only";
+import type { z } from "zod";
 
 export type EmbedTask = "document" | "query";
 
@@ -16,6 +17,8 @@ export interface LlmPort {
   embed(texts: string[], task: EmbedTask): Promise<number[][]>;
   /** Streams generated text chunks. */
   streamText(req: TextGenRequest): AsyncIterable<string>;
+  /** Generates structured JSON validated by the given Zod schema (F04, F06). */
+  generateJson<T>(req: TextGenRequest, schema: z.ZodType<T>): Promise<T>;
 }
 
 export const EMBEDDING_DIM = 768;
