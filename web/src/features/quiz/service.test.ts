@@ -48,3 +48,4 @@ describe("F06 getOrGenerateQuiz & gradeQuiz", () => {
     expect(grade).toEqual({ score: 2, total: 3, wrongIds: [2] });
   });
 });
+

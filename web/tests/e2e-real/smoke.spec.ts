@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 import path from "node:path";
-import { TEST_USER } from "./global-setup";
+import { SIGNUP_TEST_USER, TEST_USER } from "./global-setup";
 
 const FIX = path.resolve(__dirname, "../fixtures");
 const IMG = path.resolve(__dirname, "../../../docs/images");
 
-test("REAL: đăng ký /signup (admin123@gmail.com) → đăng xuất → đăng nhập /login → upload → hỏi đáp Gemini (giữ dữ liệu lại DB)", async ({ page }) => {
+test("REAL: đăng ký /signup → đăng nhập admin123@gmail.com (giữ nguyên UUID) → upload → hỏi đáp + tóm tắt + quiz", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
   await page.screenshot({ path: path.join(IMG, "03-landing.png") });
@@ -23,22 +23,22 @@ test("REAL: đăng ký /signup (admin123@gmail.com) → đăng xuất → đăng
   await expect(signUpBtn).toHaveCSS("cursor", "pointer");
 
   // Mismatched confirm password is rejected first
-  await form.getByLabel("Email").fill(TEST_USER.email);
-  await form.getByLabel("Mật khẩu", { exact: true }).fill(TEST_USER.password);
+  await form.getByLabel("Email").fill(SIGNUP_TEST_USER.email);
+  await form.getByLabel("Mật khẩu", { exact: true }).fill(SIGNUP_TEST_USER.password);
   await form.getByLabel("Xác nhận mật khẩu").fill("khong-khop-123");
   await signUpBtn.click();
   await expect(form.getByTestId("auth-error")).toContainText("Mật khẩu xác nhận không khớp");
 
   // Matching confirm password succeeds
-  await form.getByLabel("Mật khẩu", { exact: true }).fill(TEST_USER.password);
-  await form.getByLabel("Xác nhận mật khẩu").fill(TEST_USER.password);
+  await form.getByLabel("Mật khẩu", { exact: true }).fill(SIGNUP_TEST_USER.password);
+  await form.getByLabel("Xác nhận mật khẩu").fill(SIGNUP_TEST_USER.password);
   await signUpBtn.click();
 
   // Signed up and immediately logged into /app
   await expect(page).toHaveURL(/\/app$/);
-  await expect(page.getByTestId("user-email")).toHaveText(TEST_USER.email);
+  await expect(page.getByTestId("user-email")).toHaveText(SIGNUP_TEST_USER.email);
 
-  // 3. Sign out → test duplicate signup message → test /login (wrong password then right password)
+  // 3. Sign out → test duplicate signup message on admin123@gmail.com → test /login with admin123@gmail.com
   await page.getByRole("button", { name: "Đăng xuất" }).click();
   await expect(page).toHaveURL(/\/login/);
 

@@ -58,3 +58,4 @@ export function gradeQuiz(questions: QuizQuestion[], answers: Record<number, num
   }
   return { score, total: questions.length, wrongIds };
 }
+

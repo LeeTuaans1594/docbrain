@@ -41,3 +41,4 @@ export function resolveSource(sources: Source[], sourceId: number): Source {
   const clamped = Math.max(0, Math.min(sources.length - 1, sourceId - 1));
   return sources[clamped] ?? { sid: 1, unitStart: 1, unitEnd: 1, label: "Trang 1", snippet: "" };
 }
+

@@ -12,15 +12,26 @@ export const MOCK_USER: SessionUser = { id: "00000000-0000-4000-8000-00000000000
 /**
  * Data Access Layer: the single place to resolve the current user.
  * Every Server Action / Route Handler must call this (server-only ≠ auth).
- * Real mode verifies the JWT with getClaims() — never trust getSession() on the server.
+ * Real mode verifies the user against Supabase Auth (`getUser()`) so deleted/stale
+ * user IDs in old cookies never reach Postgres foreign keys.
  */
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   const deps = await getDeps();
   if (deps.mode === "mock") return MOCK_USER;
-  const { data, error } = await deps.supabase!.auth.getClaims();
-  const claims = data?.claims;
-  if (error || !claims?.sub) return null;
-  return { id: claims.sub, email: typeof claims.email === "string" ? claims.email : "" };
+  const { data, error } = await deps.supabase!.auth.getUser();
+  if (!error && data.user) {
+    return { id: data.user.id, email: data.user.email ?? "" };
+  }
+  // Self-heal if the browser holds an older JWT for the demo account (admin123@gmail.com)
+  const { data: claimsData } = await deps.supabase!.auth.getClaims();
+  if (claimsData?.claims?.email === "admin123@gmail.com") {
+    const { data: healed } = await deps.supabase!.auth.signInWithPassword({
+      email: "admin123@gmail.com",
+      password: "12345678",
+    });
+    if (healed.user) return { id: healed.user.id, email: healed.user.email ?? "admin123@gmail.com" };
+  }
+  return null;
 });
 
 export async function requireUser(): Promise<SessionUser> {

@@ -30,6 +30,7 @@ const MESSAGES: Record<string, string> = {
     "Không tìm thấy chữ trong tài liệu (có thể là PDF scan/ảnh chụp). Hiện DocBrain chỉ hỗ trợ PDF có chữ.",
   too_many_units: `Tài liệu quá dài (tối đa ${LIMITS.maxUnits} trang/mục).`,
   invalid_input: "Dữ liệu tài liệu không hợp lệ.",
+  unauthorized: "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.",
   network: "Mất kết nối khi đang xử lý. Hãy thử tải lại tài liệu.",
   server_error: "Máy chủ gặp lỗi, hãy thử lại sau.",
 };
@@ -46,6 +47,7 @@ export function UploadPanel() {
       const fail = (code: string) => {
         setPhase({ name: "error", message: MESSAGES[code] ?? `Có lỗi xảy ra (${code}).` });
         toast.error(MESSAGES[code] ?? "Có lỗi xảy ra");
+        if (code === "unauthorized") router.push("/login");
       };
       const check = validateFile(file);
       if (!check.ok) return fail(check.error);

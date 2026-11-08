@@ -35,3 +35,4 @@ export interface SummaryArtifact {
   bullets: SummaryBullet[];
   generatedAt: string;
 }
+
