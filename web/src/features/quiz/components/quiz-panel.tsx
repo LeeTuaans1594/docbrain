@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { CheckCircle2, HelpCircle, Loader2, RefreshCw, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { Source } from "@/features/chat/citations";
+import { shortCiteLabel, type Source } from "@/features/chat/citations";
 import { NliBadge } from "@/features/verification/components/nli-badge";
 import { generateQuizAction } from "../actions";
 import {
@@ -225,10 +225,10 @@ export function QuizPanel() {
                             type="button"
                             onClick={() => openSource(q.source)}
                             data-testid="citation"
-                            className="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
-                            title={q.source.snippet}
+                            className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
+                            title={`${q.source.label} — ${q.source.snippet}`}
                           >
-                            {q.source.label}
+                            {shortCiteLabel(q.source.label, q.source.unitStart)}
                           </button>
                         </div>
                       </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { citedSids, makeSnippet, splitCitations, unitLabel } from "./citations";
+import { citedSids, makeSnippet, shortCiteLabel, splitCitations, unitLabel } from "./citations";
 import { buildQaPrompt, parseQaPrompt } from "./prompts";
 
 describe("splitCitations", () => {
@@ -26,10 +26,18 @@ describe("makeSnippet", () => {
   });
 });
 
-describe("unitLabel", () => {
+describe("unitLabel & shortCiteLabel", () => {
   it("formats ranges", () => {
     expect(unitLabel("pdf", 2, 2)).toBe("Trang 2");
     expect(unitLabel("docx", 1, 3)).toBe("Mục 1–3");
+  });
+
+  it("shortens long DOCX section headings into compact badge labels", () => {
+    expect(
+      shortCiteLabel("Mục 3: Chẩn Đoán Kỹ Thuật: Nguyên Nhân Gốc Rễ Khiến Tính Năng Vẽ Cây Sơ Đồ Hoạt Động Kém"),
+    ).toBe("Mục 3");
+    expect(shortCiteLabel("Trang 12")).toBe("Trang 12");
+    expect(shortCiteLabel("Chương mở đầu rất dài không có tiền tố", 4)).toBe("Mục 4");
   });
 });
 

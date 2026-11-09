@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, GitBranch, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { Source } from "@/features/chat/citations";
+import { shortCiteLabel, type Source } from "@/features/chat/citations";
 import { generateMindmapAction } from "../actions";
 import type { MindmapArtifact } from "../schema";
 
@@ -107,26 +107,26 @@ export function MindmapPanel() {
                             setCollapsed((prev) => ({ ...prev, [branch.id]: !prev[branch.id] }))
                           }
                           data-testid="mindmap-toggle"
-                          className="inline-flex items-center gap-1 text-left text-xs font-semibold text-foreground hover:text-primary"
+                          className="inline-flex min-w-0 flex-1 items-start gap-1 text-left text-xs font-semibold text-foreground hover:text-primary"
                         >
                           {isClosed ? (
-                            <ChevronRight className="size-3.5 shrink-0 text-primary" />
+                            <ChevronRight className="mt-0.5 size-3.5 shrink-0 text-primary" />
                           ) : (
-                            <ChevronDown className="size-3.5 shrink-0 text-primary" />
+                            <ChevronDown className="mt-0.5 size-3.5 shrink-0 text-primary" />
                           )}
-                          {branch.title}
+                          <span className="min-w-0 flex-1 leading-5">{branch.title}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => openSource(branch.source)}
                           data-testid="mindmap-node"
-                          className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20"
-                          title={`Nhảy tới ${branch.source.label}: ${branch.source.snippet}`}
+                          className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20"
+                          title={`${branch.source.label} — ${branch.source.snippet}`}
                         >
-                          {branch.source.label}
+                          {shortCiteLabel(branch.source.label, branch.source.unitStart)}
                         </button>
                       </div>
-                      <p className="mt-1 pl-4 text-xs text-muted-foreground">{branch.summary}</p>
+                      <p className="mt-1 pl-4 text-xs leading-5 text-muted-foreground">{branch.summary}</p>
                     </div>
 
                     {!isClosed && branch.children.length > 0 && (
@@ -141,12 +141,12 @@ export function MindmapPanel() {
                               type="button"
                               onClick={() => openSource(leaf.source)}
                               data-testid="mindmap-node"
-                              className="flex w-full items-center justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-left text-xs transition-colors hover:border-primary/40 hover:bg-primary/5"
-                              title={`Nhảy tới ${leaf.source.label}: ${leaf.source.snippet}`}
+                              className="flex w-full items-start justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-left text-xs transition-colors hover:border-primary/40 hover:bg-primary/5"
+                              title={`${leaf.source.label} — ${leaf.source.snippet}`}
                             >
-                              <span>{leaf.label}</span>
-                              <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                                {leaf.source.label}
+                              <span className="min-w-0 flex-1 leading-5">{leaf.label}</span>
+                              <span className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                                {shortCiteLabel(leaf.source.label, leaf.source.unitStart)}
                               </span>
                             </button>
                           </li>

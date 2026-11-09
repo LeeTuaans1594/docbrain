@@ -6,7 +6,7 @@ import { Loader2, MessageCircleQuestion, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { splitCitations, type Source } from "../citations";
+import { shortCiteLabel, splitCitations, type Source } from "../citations";
 import { NOT_FOUND } from "../prompts";
 import type { NliVerdict } from "@/server/ports/nli";
 import { verifyAnswerAction } from "@/features/verification/actions";
@@ -176,10 +176,10 @@ function AnswerBody({ m, onOpen }: { m: Message; onOpen: (s: Source) => void }) 
               type="button"
               onClick={() => onOpen(s)}
               data-testid="citation"
-              className="mx-0.5 inline-flex items-center rounded bg-primary/10 px-1.5 text-xs font-medium text-primary hover:bg-primary/20"
-              title={s.snippet}
+              className="mx-0.5 inline-flex items-center whitespace-nowrap rounded bg-primary/10 px-1.5 text-xs font-medium text-primary hover:bg-primary/20"
+              title={`${s.label} — ${s.snippet}`}
             >
-              {s.label}
+              {shortCiteLabel(s.label, s.unitStart)}
             </button>
           );
         })}

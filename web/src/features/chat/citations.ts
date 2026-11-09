@@ -46,3 +46,17 @@ export function unitLabel(kind: "pdf" | "docx", start: number, end: number): str
   return start === end ? `${word} ${start}` : `${word} ${start}–${end}`;
 }
 
+/**
+ * Compact badge label for citation chips (e.g. turns DOCX heading
+ * "Mục 3: Chẩn Đoán Kỹ Thuật: Nguyên Nhân Gốc Rễ..." into "Mục 3" so it never
+ * crushes adjacent text; full heading remains in the chip's `title` tooltip).
+ */
+export function shortCiteLabel(label: string, unitStart?: number): string {
+  const m = label.match(/^((?:Trang|Mục)\s+\d+(?:[–-]\d+)?)\b/i);
+  if (m) return m[1];
+  if (label.length <= 16) return label;
+  if (unitStart !== undefined) return `Mục ${unitStart}`;
+  return `${label.slice(0, 14).trim()}…`;
+}
+
+

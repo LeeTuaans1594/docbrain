@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { BookOpen, Loader2, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { Source } from "@/features/chat/citations";
+import { shortCiteLabel, type Source } from "@/features/chat/citations";
 import { generateGlossaryAction } from "../actions";
 import { filterGlossaryTerms, type GlossaryArtifact } from "../schema";
 
@@ -116,10 +116,10 @@ export function GlossaryPanel() {
                         type="button"
                         onClick={() => openSource(t.source)}
                         data-testid="citation"
-                        className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
-                        title={t.source.snippet}
+                        className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
+                        title={`${t.source.label} — ${t.source.snippet}`}
                       >
-                        {t.source.label}
+                        {shortCiteLabel(t.source.label, t.source.unitStart)}
                       </button>
                     </div>
                     <p className="text-xs leading-5 text-muted-foreground">{t.definition}</p>

@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Download, Layers, Loader2, RefreshCw, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { Source } from "@/features/chat/citations";
+import { shortCiteLabel, type Source } from "@/features/chat/citations";
 import { generateFlashcardsAction, reviewFlashcardAction } from "../actions";
 import {
   cardsToAnkiCsv,
@@ -176,10 +176,10 @@ export function FlashcardPanel() {
                       openSource(current.source);
                     }
                   }}
-                  className="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
-                  title={current.source.snippet}
+                  className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
+                  title={`${current.source.label} — ${current.source.snippet}`}
                 >
-                  {current.source.label}
+                  {shortCiteLabel(current.source.label, current.source.unitStart)}
                 </span>
               </div>
             </button>

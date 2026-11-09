@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getDeps } from "@/server/container";
 import { requireUser } from "@/server/dal/session";
+import { shortCiteLabel } from "@/features/chat/citations";
 import { listDueFlashcards } from "@/features/flashcards/service";
 
 export default function ReviewPage() {
@@ -74,8 +75,11 @@ async function DueReviewList() {
                       <FileText className="size-3.5 shrink-0 text-primary" aria-hidden />
                       {item.documentTitle}
                     </span>
-                    <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-primary">
-                      {item.card.source.label}
+                    <span
+                      className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-primary"
+                      title={item.card.source.label}
+                    >
+                      {shortCiteLabel(item.card.source.label, item.card.source.unitStart)}
                     </span>
                   </div>
                   <p className="font-semibold">{item.card.front}</p>

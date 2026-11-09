@@ -30,7 +30,7 @@ export function StudyPanel() {
   const [tab, setTab] = useState<StudyTab>("chat");
 
   return (
-    <div className="flex h-[75vh] flex-col gap-2 xl:sticky xl:top-20" data-testid="study-panel">
+    <div className="flex h-[78vh] flex-col gap-2 lg:sticky lg:top-20" data-testid="study-panel">
       <div
         role="tablist"
         aria-label="Công cụ học tập"
@@ -47,12 +47,12 @@ export function StudyPanel() {
               data-testid={`tab-${t.id}`}
               onClick={() => setTab(t.id)}
               className={cn(
-                "flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                "flex items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
                 active ? "bg-background text-primary shadow-xs" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              <t.icon className="size-3.5" aria-hidden />
-              {t.label}
+              <t.icon className="size-3.5 shrink-0" aria-hidden />
+              <span>{t.label}</span>
             </button>
           );
         })}

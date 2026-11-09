@@ -51,7 +51,7 @@ export async function DocumentViewer({ params, searchParams }: Props) {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
+        <div className="grid gap-3 md:grid-cols-[176px_minmax(0,1fr)]">
           <nav aria-label="Mục lục tài liệu" className="md:sticky md:top-20 md:self-start">
             <Card>
               <CardContent className="max-h-[70vh] overflow-y-auto p-2">
