@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { BookOpen, FileText, GitBranch, HelpCircle, Layers, MessageCircleQuestion } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { ChatPanel } from "@/features/chat/components/chat-panel";
 import { SummaryPanel } from "@/features/summary/components/summary-panel";
@@ -23,18 +22,21 @@ const TABS: { id: StudyTab; label: string; icon: typeof MessageCircleQuestion }[
 ];
 
 /**
- * Right-hand study workspace for `/app/documents/[id]`: switches between
- * Grounded Q&A (F05), Multi-level Summary (F04), and MCQ Quiz (F06).
+ * Unified Study Desk for `/app/documents/[id]`: single elevated surface with integrated
+ * 6-tool header bar (eliminating redundant nested Card-in-Card borders).
  */
 export function StudyPanel() {
   const [tab, setTab] = useState<StudyTab>("chat");
 
   return (
-    <div className="flex h-[78vh] flex-col gap-2 lg:sticky lg:top-20" data-testid="study-panel">
+    <div
+      className="flex h-[calc(100vh-5.5rem)] min-h-[560px] flex-col overflow-hidden rounded-xl border bg-card shadow-2xs lg:sticky lg:top-18"
+      data-testid="study-panel"
+    >
       <div
         role="tablist"
         aria-label="Công cụ học tập"
-        className="grid grid-cols-3 gap-1 rounded-lg border bg-muted/50 p-1 sm:grid-cols-6"
+        className="grid shrink-0 grid-cols-3 gap-1 border-b bg-muted/40 p-1.5 sm:grid-cols-6"
       >
         {TABS.map((t) => {
           const active = tab === t.id;
@@ -47,8 +49,10 @@ export function StudyPanel() {
               data-testid={`tab-${t.id}`}
               onClick={() => setTab(t.id)}
               className={cn(
-                "flex items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-medium transition-colors",
-                active ? "bg-background text-primary shadow-xs" : "text-muted-foreground hover:text-foreground",
+                "flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+                active
+                  ? "bg-background text-primary shadow-2xs ring-1 ring-border/70"
+                  : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
               )}
             >
               <t.icon className="size-3.5 shrink-0" aria-hidden />
@@ -58,43 +62,14 @@ export function StudyPanel() {
         })}
       </div>
 
-      {tab === "chat" && <ChatPanel />}
-      {tab === "summary" && (
-        <Card className="flex min-h-0 flex-1 flex-col">
-          <CardContent className="flex min-h-0 flex-1 flex-col p-3">
-            <SummaryPanel />
-          </CardContent>
-        </Card>
-      )}
-      {tab === "quiz" && (
-        <Card className="flex min-h-0 flex-1 flex-col">
-          <CardContent className="flex min-h-0 flex-1 flex-col p-3">
-            <QuizPanel />
-          </CardContent>
-        </Card>
-      )}
-      {tab === "flashcards" && (
-        <Card className="flex min-h-0 flex-1 flex-col">
-          <CardContent className="flex min-h-0 flex-1 flex-col p-3">
-            <FlashcardPanel />
-          </CardContent>
-        </Card>
-      )}
-      {tab === "glossary" && (
-        <Card className="flex min-h-0 flex-1 flex-col">
-          <CardContent className="flex min-h-0 flex-1 flex-col p-3">
-            <GlossaryPanel />
-          </CardContent>
-        </Card>
-      )}
-      {tab === "mindmap" && (
-        <Card className="flex min-h-0 flex-1 flex-col">
-          <CardContent className="flex min-h-0 flex-1 flex-col p-3">
-            <MindmapPanel />
-          </CardContent>
-        </Card>
-      )}
+      <div className="flex min-h-0 flex-1 flex-col p-3.5 sm:p-4">
+        {tab === "chat" && <ChatPanel />}
+        {tab === "summary" && <SummaryPanel />}
+        {tab === "quiz" && <QuizPanel />}
+        {tab === "flashcards" && <FlashcardPanel />}
+        {tab === "glossary" && <GlossaryPanel />}
+        {tab === "mindmap" && <MindmapPanel />}
+      </div>
     </div>
   );
 }
-

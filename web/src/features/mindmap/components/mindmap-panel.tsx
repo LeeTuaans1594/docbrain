@@ -52,7 +52,7 @@ export function MindmapPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="mindmap-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <GitBranch className="size-3.5 text-primary" aria-hidden />
           Bấm vào nhánh hoặc nút bất kỳ để nhảy tới trang gốc
@@ -77,29 +77,26 @@ export function MindmapPanel() {
           </div>
         )}
         {!loading && error && (
-          <p role="alert" className="text-sm text-red-700" data-testid="mindmap-error">
+          <p role="alert" className="text-sm text-destructive" data-testid="mindmap-error">
             {error}
           </p>
         )}
         {!loading && !error && artifact && (
           <div className="space-y-3" data-testid="mindmap-tree">
             <div
-              className="rounded-xl border-2 border-primary bg-primary/10 px-4 py-2.5 text-center text-sm font-bold text-primary shadow-xs"
+              className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-2.5 text-center font-serif text-base font-bold text-primary"
               data-testid="mindmap-root"
             >
               {artifact.rootTitle}
             </div>
 
-            <div className="relative space-y-3 pl-4 before:absolute before:top-0 before:bottom-3 before:left-1.5 before:w-0.5 before:bg-primary/25">
+            <div className="relative space-y-2.5 pl-4 before:absolute before:top-0 before:bottom-3 before:left-1.5 before:w-0.5 before:bg-primary/25">
               {artifact.branches.map((branch) => {
                 const isClosed = Boolean(collapsed[branch.id]);
                 return (
                   <div key={branch.id} className="relative space-y-2" data-testid="mindmap-branch">
-                    <span
-                      aria-hidden
-                      className="absolute top-4 -left-2.5 h-0.5 w-2.5 bg-primary/25"
-                    />
-                    <div className="rounded-lg border bg-background p-2.5 shadow-2xs">
+                    <span aria-hidden className="absolute top-4 -left-2.5 h-0.5 w-2.5 bg-primary/25" />
+                    <div className="rounded-lg border bg-background/70 p-3 transition-colors hover:border-primary/30">
                       <div className="flex items-start justify-between gap-2">
                         <button
                           type="button"
@@ -107,45 +104,44 @@ export function MindmapPanel() {
                             setCollapsed((prev) => ({ ...prev, [branch.id]: !prev[branch.id] }))
                           }
                           data-testid="mindmap-toggle"
-                          className="inline-flex min-w-0 flex-1 items-start gap-1 text-left text-xs font-semibold text-foreground hover:text-primary"
+                          className="inline-flex min-w-0 flex-1 items-start gap-1.5 text-left text-[13.5px] font-semibold text-foreground hover:text-primary"
                         >
                           {isClosed ? (
-                            <ChevronRight className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                            <ChevronRight className="mt-0.5 size-4 shrink-0 text-primary" />
                           ) : (
-                            <ChevronDown className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                            <ChevronDown className="mt-0.5 size-4 shrink-0 text-primary" />
                           )}
-                          <span className="min-w-0 flex-1 leading-5">{branch.title}</span>
+                          <span className="min-w-0 flex-1 leading-snug">{branch.title}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => openSource(branch.source)}
                           data-testid="mindmap-node"
-                          className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20"
+                          className="shrink-0 whitespace-nowrap rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-medium text-primary transition-colors hover:bg-primary/20"
                           title={`${branch.source.label} — ${branch.source.snippet}`}
                         >
                           {shortCiteLabel(branch.source.label, branch.source.unitStart)}
                         </button>
                       </div>
-                      <p className="mt-1 pl-4 text-xs leading-5 text-muted-foreground">{branch.summary}</p>
+                      <p className="mt-1 pl-5 text-xs leading-relaxed text-muted-foreground">{branch.summary}</p>
                     </div>
 
                     {!isClosed && branch.children.length > 0 && (
                       <ul className="relative space-y-1.5 pl-5 before:absolute before:top-0 before:bottom-2 before:left-2 before:w-px before:bg-border">
                         {branch.children.map((leaf) => (
                           <li key={leaf.id} className="relative">
-                            <span
-                              aria-hidden
-                              className="absolute top-3 -left-3 h-px w-3 bg-border"
-                            />
+                            <span aria-hidden className="absolute top-3.5 -left-3 h-px w-3 bg-border" />
                             <button
                               type="button"
                               onClick={() => openSource(leaf.source)}
-                              data-testid="mindmap-node"
-                              className="flex w-full items-start justify-between gap-2 rounded-md border bg-muted/40 px-2.5 py-1.5 text-left text-xs transition-colors hover:border-primary/40 hover:bg-primary/5"
+                              data-testid="mindmap-leaf"
                               title={`${leaf.source.label} — ${leaf.source.snippet}`}
+                              className="flex w-full items-center justify-between gap-2 rounded-md border bg-background/50 px-3 py-2 text-left text-xs transition-colors hover:border-primary/40 hover:bg-primary/5"
                             >
-                              <span className="min-w-0 flex-1 leading-5">{leaf.label}</span>
-                              <span className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                              <span className="min-w-0 flex-1 font-medium leading-snug text-foreground">
+                                {leaf.label}
+                              </span>
+                              <span className="shrink-0 whitespace-nowrap rounded border border-primary/20 bg-primary/10 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-primary">
                                 {shortCiteLabel(leaf.source.label, leaf.source.unitStart)}
                               </span>
                             </button>
@@ -163,4 +159,3 @@ export function MindmapPanel() {
     </div>
   );
 }
-

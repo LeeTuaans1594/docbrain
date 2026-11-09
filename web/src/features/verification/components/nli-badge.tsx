@@ -11,19 +11,22 @@ const META: Record<
     icon: "✅",
     text: "Có trong bài",
     tooltip: "Mô hình NLI xác nhận nội dung này khớp với đoạn tài liệu trích dẫn.",
-    className: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    className:
+      "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300",
   },
   neutral: {
     icon: "⚠️",
     text: "Chưa đủ căn cứ",
     tooltip: "Đoạn trích dẫn chưa đủ thông tin để khẳng định hoàn toàn câu này.",
-    className: "border-amber-200 bg-amber-50 text-amber-800",
+    className:
+      "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/60 dark:text-amber-300",
   },
   contradiction: {
     icon: "❌",
     text: "Mâu thuẫn",
     tooltip: "Cảnh báo: Nội dung này có dấu hiệu mâu thuẫn với trang tài liệu gốc!",
-    className: "border-red-200 bg-red-50 text-red-800",
+    className:
+      "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/60 dark:text-rose-300",
   },
   unverified: {
     icon: "⏳",
@@ -51,15 +54,14 @@ export function NliBadge({
       data-nli-label={v.label}
       title={meta.tooltip}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none",
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none",
         meta.className,
         className,
       )}
     >
       <span aria-hidden>{meta.icon}</span>
       <span>{meta.text}</span>
-      {pct && <span className="opacity-80">({pct})</span>}
+      {pct && <span className="font-mono text-[10.5px] opacity-85">({pct})</span>}
     </span>
   );
 }
-

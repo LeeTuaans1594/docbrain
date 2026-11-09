@@ -1,18 +1,25 @@
 import { Suspense } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Card, CardContent } from "@/components/ui/card";
 import { DocumentViewer } from "@/features/documents/components/document-viewer";
 import { StudyPanel } from "@/features/study/study-panel";
 
-export default function DocumentPage(props: PageProps<"/app/documents/[id]">) {
+export default function DocumentPage({ params, searchParams }: PageProps<"/app/documents/[id]">) {
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(460px,0.95fr)] xl:grid-cols-[minmax(0,1.08fr)_minmax(520px,0.92fr)]">
-      <Suspense fallback={<Skeleton className="h-[78vh] w-full" />}>
-        <DocumentViewer params={props.params} searchParams={props.searchParams} />
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(480px,0.96fr)] xl:grid-cols-[minmax(0,1.04fr)_minmax(540px,0.96fr)]">
+      <Suspense fallback={<ViewerSkeleton />}>
+        <DocumentViewer params={params} searchParams={searchParams} />
       </Suspense>
-      {/* Outside the viewer's Suspense so study state survives citation navigation. */}
-      <Suspense fallback={<Skeleton className="h-[78vh] w-full" />}>
+      <Suspense fallback={null}>
         <StudyPanel />
       </Suspense>
     </div>
+  );
+}
+
+function ViewerSkeleton() {
+  return (
+    <Card>
+      <CardContent className="h-96 animate-pulse bg-muted/40" />
+    </Card>
   );
 }

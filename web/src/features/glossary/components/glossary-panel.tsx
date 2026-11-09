@@ -54,7 +54,7 @@ export function GlossaryPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="glossary-panel">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 border-b pb-2.5">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" aria-hidden />
           <input
@@ -87,7 +87,7 @@ export function GlossaryPanel() {
           </div>
         )}
         {!loading && error && (
-          <p role="alert" className="text-sm text-red-700" data-testid="glossary-error">
+          <p role="alert" className="text-sm text-destructive" data-testid="glossary-error">
             {error}
           </p>
         )}
@@ -95,20 +95,24 @@ export function GlossaryPanel() {
           <>
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="glossary-count">
               <BookOpen className="size-3.5 text-primary" aria-hidden />
-              Hiển thị {filtered.length}/{allTerms.length} thuật ngữ
+              Hiển thị <span className="font-mono font-medium text-foreground">{filtered.length}/{allTerms.length}</span> thuật ngữ
             </p>
             {filtered.length === 0 ? (
               <p className="py-6 text-center text-xs text-muted-foreground">
                 Không tìm thấy thuật ngữ nào khớp với &ldquo;{query}&rdquo;.
               </p>
             ) : (
-              <ul className="space-y-2" data-testid="glossary-list">
+              <ul className="space-y-2.5" data-testid="glossary-list">
                 {filtered.map((t, idx) => (
-                  <li key={idx} className="rounded-lg border bg-background p-3 text-sm" data-testid="glossary-item">
-                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-baseline gap-1.5">
-                        <span className="font-semibold text-foreground">{t.term}</span>
-                        <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                  <li
+                    key={idx}
+                    className="rounded-lg border bg-background/60 p-3.5 text-sm transition-colors hover:border-primary/30"
+                    data-testid="glossary-item"
+                  >
+                    <div className="mb-1 flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <h4 className="text-[14.5px] font-semibold leading-snug text-foreground">{t.term}</h4>
+                        <span className="mt-1 inline-block rounded border bg-muted/70 px-2 py-0.5 font-mono text-[11px] font-medium text-primary">
                           {t.translation}
                         </span>
                       </div>
@@ -116,13 +120,13 @@ export function GlossaryPanel() {
                         type="button"
                         onClick={() => openSource(t.source)}
                         data-testid="citation"
-                        className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
+                        className="shrink-0 whitespace-nowrap rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-xs font-medium text-primary transition-colors hover:bg-primary/20"
                         title={`${t.source.label} — ${t.source.snippet}`}
                       >
                         {shortCiteLabel(t.source.label, t.source.unitStart)}
                       </button>
                     </div>
-                    <p className="text-xs leading-5 text-muted-foreground">{t.definition}</p>
+                    <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">{t.definition}</p>
                   </li>
                 ))}
               </ul>
@@ -133,4 +137,3 @@ export function GlossaryPanel() {
     </div>
   );
 }
-

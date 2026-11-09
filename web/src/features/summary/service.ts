@@ -43,10 +43,19 @@ async function attachBulletVerdicts(
   if (!nli || bullets.length === 0) return bullets;
   const byIdx = new Map(units.map((u) => [u.index, u.text]));
   const verdicts = await nli.verify(
-    bullets.map((b) => ({
-      premise: byIdx.get(b.source.unitStart) ?? b.source.snippet,
-      hypothesis: `${b.heading}. ${b.body}`,
-    })),
+    bullets.map((b) => {
+      // Include neighbor units so multi-section overview bullets are verified against their full span
+      const windowTexts: string[] = [];
+      for (let idx = b.source.unitStart; idx <= b.source.unitStart + 4; idx++) {
+        const t = byIdx.get(idx);
+        if (t) windowTexts.push(t);
+      }
+      const premise = windowTexts.length > 0 ? windowTexts.join("\n") : b.source.snippet;
+      return {
+        premise,
+        hypothesis: `${b.heading}. ${b.body}`,
+      };
+    }),
   );
   return bullets.map((b, i) => ({
     ...b,
@@ -66,7 +75,7 @@ export async function getOrGenerateSummary(
   if (!input.force) {
     const existing = await deps.repo.getArtifact<SummaryArtifact>(input.userId, input.documentId, key);
     if (existing) {
-      if (deps.nli && existing.bullets.some((b) => !b.verdict)) {
+      if (deps.nli) {
         const units = await deps.repo.getUnits(input.userId, input.documentId);
         const enriched: SummaryArtifact = {
           ...existing,

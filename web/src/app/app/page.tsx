@@ -1,9 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
-import { FileText, Layers, Library, MessageSquareQuote, Upload } from "lucide-react";
+import { ArrowUpRight, FileText, Layers, Library, MessageSquareQuote, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listMyDocuments } from "@/features/documents/queries";
 import { getCurrentUser, requireUser } from "@/server/dal/session";
@@ -28,12 +27,14 @@ async function Greeting() {
   const user = await getCurrentUser();
   const name = user?.email.split("@")[0] ?? "bạn";
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
       <div>
-        <h1 className="text-2xl font-bold" data-testid="dashboard-title">
-          Chào {name} 👋
+        <h1 className="font-serif text-2xl font-bold tracking-tight sm:text-3xl" data-testid="dashboard-title">
+          Chào {name}
         </h1>
-        <p className="text-sm text-muted-foreground">Hôm nay bạn muốn học tài liệu nào?</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          Chọn một tài liệu bên dưới để tiếp tục đọc, hỏi đáp hoặc ôn tập thẻ ghi nhớ.
+        </p>
       </div>
       <Button asChild>
         <Link href="/app/documents">
@@ -51,48 +52,62 @@ async function Overview() {
   const ready = docs.filter((d) => d.status === "ready").length;
   const units = docs.reduce((s, d) => s + d.unitCount, 0);
   const stats = [
-    { label: "Tài liệu", value: docs.length, icon: Library },
+    { label: "Tổng tài liệu", value: docs.length, icon: Library },
     { label: "Sẵn sàng để hỏi", value: ready, icon: MessageSquareQuote },
     { label: "Trang / mục đã đọc", value: units, icon: FileText },
     { label: `Thẻ cần ôn hôm nay (${totalCards} tổng)`, value: due.length, icon: Layers },
   ];
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Unified 4-column Scholarly Ledger Bar */}
+      <div className="grid grid-cols-2 divide-x divide-y overflow-hidden rounded-xl border bg-card shadow-2xs sm:grid-cols-4 sm:divide-y-0">
         {stats.map((s) => (
-          <Card key={s.label}>
-            <CardContent className="flex items-center gap-3 py-4">
-              <s.icon className="size-8 text-primary" aria-hidden />
-              <div>
-                <p className="text-2xl font-bold">{s.value}</p>
-                <p className="text-xs text-muted-foreground">{s.label}</p>
-              </div>
-            </CardContent>
-          </Card>
+          <div key={s.label} className="flex items-center gap-3.5 p-4 sm:p-5">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <s.icon className="size-5" aria-hidden />
+            </div>
+            <div className="min-w-0">
+              <p className="font-mono text-2xl font-semibold tracking-tight text-foreground">{s.value}</p>
+              <p className="truncate text-xs text-muted-foreground" title={s.label}>
+                {s.label}
+              </p>
+            </div>
+          </div>
         ))}
       </div>
-      <section className="space-y-2">
-        <h2 className="font-semibold">Tài liệu gần đây</h2>
+
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 className="font-serif text-lg font-semibold text-foreground">Tài liệu gần đây</h2>
+          <Link href="/app/documents" className="text-xs font-medium text-primary hover:underline">
+            Xem toàn bộ thư viện
+          </Link>
+        </div>
+
         {docs.length === 0 ? (
-          <Card className="border-dashed">
-            <CardContent className="py-8 text-center text-sm text-muted-foreground">
-              Chưa có tài liệu nào.{" "}
-              <Link href="/app/documents" className="text-primary hover:underline">
-                Tải tài liệu đầu tiên
-              </Link>
-            </CardContent>
-          </Card>
+          <div className="rounded-xl border border-dashed bg-card py-10 text-center text-sm text-muted-foreground">
+            Chưa có tài liệu nào.{" "}
+            <Link href="/app/documents" className="font-medium text-primary hover:underline">
+              Tải tài liệu đầu tiên
+            </Link>
+          </div>
         ) : (
-          <ul className="grid gap-2">
-            {docs.slice(0, 5).map((d) => (
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-2xs">
+            {docs.slice(0, 6).map((d) => (
               <li key={d.id}>
                 <Link
                   href={`/app/documents/${d.id}`}
-                  className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3 hover:shadow-sm"
+                  className="flex items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-muted/40"
                 >
-                  <FileText className="size-5 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate font-medium">{d.title}</span>
+                  <FileText className="size-4 shrink-0 text-primary" aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-foreground">{d.title}</p>
+                    <p className="font-mono text-[11px] text-muted-foreground">
+                      {d.kind.toUpperCase()} · {d.unitCount} {d.kind === "pdf" ? "trang" : "mục"}
+                    </p>
+                  </div>
                   <StatusBadge status={d.status} />
+                  <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </Link>
               </li>
             ))}
@@ -102,4 +117,3 @@ async function Overview() {
     </div>
   );
 }
-

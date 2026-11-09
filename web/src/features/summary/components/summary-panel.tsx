@@ -12,7 +12,7 @@ import { SUMMARY_LEVEL_LABELS, type SummaryArtifact, type SummaryLevel } from ".
 
 const LEVELS: SummaryLevel[] = ["brief", "section", "detailed"];
 
-/** F04: 3-level grounded summary with clickable page citations and per-level caching. */
+/** F04: 3-level grounded summary with dedicated provenance rail so badges never collide with long Vietnamese titles. */
 export function SummaryPanel() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -54,7 +54,7 @@ export function SummaryPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="summary-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
         <div className="inline-flex rounded-lg border bg-muted/50 p-0.5" role="group" aria-label="Cấp độ tóm tắt">
           {LEVELS.map((lv) => (
             <button
@@ -67,8 +67,10 @@ export function SummaryPanel() {
               }}
               disabled={loading}
               className={cn(
-                "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                level === lv ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+                "whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+                level === lv
+                  ? "bg-background text-primary shadow-2xs"
+                  : "text-muted-foreground hover:text-foreground",
               )}
               title={SUMMARY_LEVEL_LABELS[lv].subtitle}
             >
@@ -96,40 +98,57 @@ export function SummaryPanel() {
           </div>
         )}
         {!loading && error && (
-          <p role="alert" className="text-sm text-red-700" data-testid="summary-error">
+          <p role="alert" className="text-sm text-destructive" data-testid="summary-error">
             {error}
           </p>
         )}
         {!loading && !error && data && (
           <div className="space-y-3 text-sm leading-6" data-testid="summary-content">
-            <div className="rounded-lg border bg-primary/5 p-3">
-              <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1 font-medium text-primary">
-                  <FileText className="size-3.5" aria-hidden /> Tổng quan
+            <div className="rounded-lg border border-primary/20 bg-primary/5 p-3.5">
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-primary">
+                  <FileText className="size-3.5" aria-hidden /> Tổng quan tài liệu
                 </span>
-                <span data-testid="summary-cache-badge">{data.cached ? "Đã lưu cache" : "Vừa tạo mới"}</span>
+                <span
+                  className="rounded-full border bg-background px-2 py-0.5 font-mono text-[11px]"
+                  data-testid="summary-cache-badge"
+                >
+                  {data.cached ? "Đã lưu cache" : "Vừa tạo mới"}
+                </span>
               </div>
-              <p data-testid="summary-overview">{data.artifact.overview}</p>
+              <p className="leading-relaxed text-foreground/95" data-testid="summary-overview">
+                {data.artifact.overview}
+              </p>
             </div>
+
             <ul className="space-y-2.5" data-testid="summary-bullets">
               {data.artifact.bullets.map((b, i) => (
-                <li key={i} className="rounded-lg border bg-background p-3">
-                  <div className="mb-1 flex flex-wrap items-start justify-between gap-2">
-                    <span className="min-w-0 flex-1 font-semibold">{b.heading}</span>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                <li
+                  key={i}
+                  className="rounded-lg border bg-background/60 p-3.5 transition-colors hover:border-primary/30"
+                >
+                  {/* Dedicated Provenance Rail: NLI Stamp + Citation Index Chip sit on their own top line */}
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-1.5">
                       {b.verdict && <NliBadge verdict={b.verdict} />}
-                      <button
-                        type="button"
-                        onClick={() => openSource(b.source)}
-                        data-testid="citation"
-                        className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
-                        title={`${b.source.label} — ${b.source.snippet}`}
-                      >
-                        {shortCiteLabel(b.source.label, b.source.unitStart)}
-                      </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => openSource(b.source)}
+                      data-testid="citation"
+                      className="shrink-0 whitespace-nowrap rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-xs font-medium text-primary transition-colors hover:bg-primary/20"
+                      title={`${b.source.label} — ${b.source.snippet}`}
+                    >
+                      {shortCiteLabel(b.source.label, b.source.unitStart)}
+                    </button>
                   </div>
-                  <p className="text-muted-foreground">{b.body}</p>
+
+                  {/* Full-width Heading: never collides with badges regardless of length */}
+                  <h4 className="mb-1 w-full text-[14.5px] font-semibold leading-snug text-foreground">
+                    {b.heading}
+                  </h4>
+
+                  <p className="text-[13.5px] leading-relaxed text-muted-foreground">{b.body}</p>
                 </li>
               ))}
             </ul>
