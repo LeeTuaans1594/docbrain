@@ -1,6 +1,8 @@
 import "server-only";
 import { getDeps } from "@/server/container";
 import { requireUser } from "@/server/dal/session";
+import { getOrClassifyDocument, listClassifiedDocuments } from "@/features/classification/service";
+import type { DocumentClassification } from "@/features/classification/classifier";
 
 /** Read helpers for Server Components (always scoped to the current user). */
 export async function listMyDocuments() {
@@ -8,12 +10,25 @@ export async function listMyDocuments() {
   return (await getDeps()).repo.list(user.id);
 }
 
-export async function getMyDocument(id: string) {
+export async function listMyDocumentsWithClassification() {
   const user = await requireUser();
-  const { repo } = (await getDeps());
-  const doc = await repo.get(user.id, id);
-  if (!doc) return null;
-  const units = await repo.getUnits(user.id, id);
-  return { doc, units };
+  const deps = await getDeps();
+  return listClassifiedDocuments(deps.repo, user.id);
 }
 
+export async function getMyDocument(id: string) {
+  const user = await requireUser();
+  const deps = await getDeps();
+  const doc = await deps.repo.get(user.id, id);
+  if (!doc) return null;
+  const units = await deps.repo.getUnits(user.id, id);
+  let classification: DocumentClassification | null = null;
+  if (doc.status === "ready") {
+    try {
+      classification = await getOrClassifyDocument(deps.repo, user.id, id);
+    } catch {
+      classification = null;
+    }
+  }
+  return { doc, units, classification };
+}

@@ -2,11 +2,16 @@ import "server-only";
 import { z } from "zod";
 import type { Deps } from "@/features/documents/service";
 import { NotFoundError, ValidationError } from "@/features/documents/service";
+import type { DocumentRecord } from "@/features/documents/types";
+import { getOrClassifyDocument } from "@/features/classification/service";
 import type { SessionUser } from "@/server/dal/session";
 import { buildQaPrompt, NOT_FOUND, QA_SYSTEM } from "./prompts";
 import { makeSnippet, unitLabel, type Source } from "./citations";
 
-export const askInput = z.object({ question: z.string().trim().min(2).max(1000) });
+export const askInput = z.object({
+  question: z.string().trim().min(2).max(1000),
+  scope: z.enum(["document", "category"]).optional().default("document"),
+});
 export const TOP_K = 6;
 
 export interface PreparedAnswer {
@@ -19,8 +24,8 @@ async function* single(text: string) {
 }
 
 /**
- * F05 RAG: embed question → hybrid search in this user's document → grounded generation.
- * Returns sources first so the UI can render citation chips while text streams.
+ * F05 + F17 RAG: embed question → hybrid search in this document OR across all ready
+ * documents sharing the same academic subject tag (`scope === "category"`, excluding `khac` noise).
  */
 export async function prepareAnswer(
   deps: Deps,
@@ -30,27 +35,78 @@ export async function prepareAnswer(
 ): Promise<PreparedAnswer> {
   const parsed = askInput.safeParse(raw);
   if (!parsed.success) throw new ValidationError("invalid_question");
-  const { question } = parsed.data;
+  const { question, scope } = parsed.data;
 
   const doc = await deps.repo.get(user.id, documentId);
   if (!doc) throw new NotFoundError();
   if (doc.status !== "ready") throw new ValidationError("document_not_ready");
 
   const [qvec] = await deps.llm.embed([question], "query");
-  const hits = await deps.repo.searchChunks(user.id, documentId, question, qvec, TOP_K);
-  if (hits.length === 0) return { sources: [], stream: single(NOT_FOUND) };
 
-  const sources: Source[] = hits.map((h, i) => ({
-    sid: i + 1,
-    unitStart: h.unitStart,
-    unitEnd: h.unitEnd,
-    label: unitLabel(doc.kind, h.unitStart, h.unitEnd),
-    snippet: makeSnippet(h.content),
-  }));
+  // Determine target documents: single document vs all ready documents sharing the same academic category
+  let targetDocs: DocumentRecord[] = [doc];
+  if (scope === "category") {
+    const currentCls = await getOrClassifyDocument(deps.repo, user.id, doc.id);
+    if (currentCls && currentCls.category !== "khac" && !currentCls.isNoise) {
+      const allDocs = await deps.repo.list(user.id);
+      const readyDocs = allDocs.filter((d) => d.status === "ready");
+      const peerChecks = await Promise.all(
+        readyDocs.map(async (d) => ({
+          doc: d,
+          cls: await getOrClassifyDocument(deps.repo, user.id, d.id),
+        })),
+      );
+      const matching = peerChecks
+        .filter((p) => p.cls && p.cls.category === currentCls.category && !p.cls.isNoise)
+        .map((p) => p.doc);
+      if (matching.length > 0) {
+        targetDocs = matching;
+      }
+    }
+  }
+
+  const perDocResults = await Promise.all(
+    targetDocs.map(async (d) => {
+      const docHits = await deps.repo.searchChunks(
+        user.id,
+        d.id,
+        question,
+        qvec,
+        targetDocs.length > 1 ? 4 : TOP_K,
+      );
+      return docHits.map((h) => ({ doc: d, hit: h }));
+    }),
+  );
+
+  const merged = perDocResults
+    .flat()
+    .sort((a, b) => b.hit.score - a.hit.score)
+    .slice(0, TOP_K);
+
+  if (merged.length === 0) return { sources: [], stream: single(NOT_FOUND) };
+
+  const multiDoc = targetDocs.length > 1;
+  const sources: Source[] = merged.map(({ doc: sourceDoc, hit: h }, i) => {
+    const baseLabel = unitLabel(sourceDoc.kind, h.unitStart, h.unitEnd);
+    const isPeer = sourceDoc.id !== documentId;
+    return {
+      sid: i + 1,
+      unitStart: h.unitStart,
+      unitEnd: h.unitEnd,
+      label: multiDoc && isPeer ? `${baseLabel} · ${sourceDoc.title}` : baseLabel,
+      snippet: makeSnippet(h.content),
+      documentId: sourceDoc.id,
+      documentTitle: sourceDoc.title,
+    };
+  });
+
   const prompt = buildQaPrompt(
     question,
-    hits.map((h, i) => ({ sid: i + 1, label: sources[i].label, content: h.content })),
+    merged.map(({ doc: sourceDoc, hit: h }, i) => ({
+      sid: i + 1,
+      label: multiDoc ? `${sourceDoc.title} — ${unitLabel(sourceDoc.kind, h.unitStart, h.unitEnd)}` : sources[i].label,
+      content: h.content,
+    })),
   );
   return { sources, stream: deps.llm.streamText({ system: QA_SYSTEM, prompt, temperature: 0.2 }) };
 }
-

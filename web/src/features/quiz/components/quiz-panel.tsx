@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
 import { NliBadge } from "@/features/verification/components/nli-badge";
+import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
 import { generateQuizAction } from "../actions";
 import {
   gradeQuiz,
@@ -44,8 +45,10 @@ export function QuizPanel() {
     setOnlyWrong(false);
   }
 
-  const openSource = (s: Source) =>
+  const openSource = (s: Source) => {
+    setWorkspaceManualSplit(true);
     router.push(`/app/documents/${id}?u=${s.unitStart}&q=${encodeURIComponent(s.snippet)}`, { scroll: false });
+  };
 
   const grade = artifact && submitted ? gradeQuiz(artifact.questions, answers) : null;
   const visibleQuestions = artifact
@@ -55,8 +58,8 @@ export function QuizPanel() {
     : [];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="quiz-panel">
-      <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 p-2.5 text-xs">
+    <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col gap-3.5" data-testid="quiz-panel">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/40 p-3 text-xs">
         <label className="flex items-center gap-1.5">
           <span className="font-medium">Số câu:</span>
           <select
@@ -65,7 +68,7 @@ export function QuizPanel() {
             value={count}
             disabled={loading}
             onChange={(e) => setCount(Number(e.target.value))}
-            className="rounded border bg-background px-2 py-1"
+            className="rounded-md border bg-background px-2.5 py-1"
           >
             {QUIZ_COUNTS.map((c) => (
               <option key={c} value={c}>
@@ -82,7 +85,7 @@ export function QuizPanel() {
             value={difficulty}
             disabled={loading}
             onChange={(e) => setDifficulty(e.target.value as QuizDifficulty)}
-            className="rounded border bg-background px-2 py-1"
+            className="rounded-md border bg-background px-2.5 py-1"
           >
             {(Object.keys(QUIZ_DIFFICULTY_LABELS) as QuizDifficulty[]).map((d) => (
               <option key={d} value={d}>
@@ -118,7 +121,7 @@ export function QuizPanel() {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
+      <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto pr-1" aria-live="polite">
         {loading && (
           <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground" data-testid="quiz-loading">
             <Loader2 className="size-4 animate-spin" /> Đang tạo {count} câu hỏi trắc nghiệm…
@@ -130,15 +133,15 @@ export function QuizPanel() {
           </p>
         )}
         {!loading && !artifact && !error && (
-          <p className="py-6 text-center text-sm text-muted-foreground">
+          <p className="py-10 text-center text-sm text-muted-foreground">
             Chọn số câu & độ khó rồi bấm <b>Bắt đầu làm</b> để kiểm tra mức độ hiểu bài.
           </p>
         )}
         {!loading && artifact && (
-          <div className="space-y-3 text-sm" data-testid="quiz-questions">
+          <div className="space-y-3.5 text-sm" data-testid="quiz-questions">
             {grade && (
               <div
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-primary/5 p-3"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-primary/5 p-3.5"
                 data-testid="quiz-score"
               >
                 <div>
@@ -180,11 +183,11 @@ export function QuizPanel() {
               const picked = answers[q.id];
               const isCorrect = picked === q.correctIndex;
               return (
-                <div key={q.id} className="space-y-2 rounded-lg border bg-background p-3" data-testid="quiz-item">
-                  <p className="font-medium">
+                <div key={q.id} className="space-y-2.5 rounded-xl border bg-background p-4" data-testid="quiz-item">
+                  <p className="font-medium leading-snug">
                     <span className="text-muted-foreground">Câu {q.id}.</span> {q.question}
                   </p>
-                  <div className="space-y-1.5" role="radiogroup" aria-label={`Câu ${q.id}`}>
+                  <div className="space-y-2" role="radiogroup" aria-label={`Câu ${q.id}`}>
                     {q.options.map((opt, idx) => {
                       const selected = picked === idx;
                       const showRight = submitted && idx === q.correctIndex;
@@ -197,7 +200,7 @@ export function QuizPanel() {
                           data-testid={`quiz-option-${q.id}-${idx}`}
                           onClick={() => setAnswers((a) => ({ ...a, [q.id]: idx }))}
                           className={cn(
-                            "flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-xs transition-colors",
+                            "flex w-full items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left text-xs transition-colors sm:text-[13px]",
                             selected && !submitted && "border-primary bg-primary/10 font-medium",
                             showRight && "border-emerald-600 bg-emerald-50 font-medium text-emerald-900",
                             showWrong && "border-red-600 bg-red-50 text-red-900",
@@ -214,7 +217,7 @@ export function QuizPanel() {
                   </div>
                   {submitted && (
                     <div
-                      className="mt-2 space-y-1 rounded-md bg-muted/60 p-2.5 text-xs"
+                      className="mt-2 space-y-1.5 rounded-lg bg-muted/60 p-3 text-xs"
                       data-testid={`quiz-explanation-${q.id}`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -225,14 +228,14 @@ export function QuizPanel() {
                             type="button"
                             onClick={() => openSource(q.source)}
                             data-testid="citation"
-                            className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
-                            title={`${q.source.label} — ${q.source.snippet}`}
+                            className="shrink-0 whitespace-nowrap rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-xs font-medium text-primary hover:bg-primary/20"
+                            title={`${q.source.label} — ${q.source.snippet} (Bấm để mở trang gốc đối chiếu)`}
                           >
                             {shortCiteLabel(q.source.label, q.source.unitStart)}
                           </button>
                         </div>
                       </div>
-                      <p className="text-muted-foreground">{q.explanation}</p>
+                      <p className="leading-relaxed text-muted-foreground">{q.explanation}</p>
                     </div>
                   )}
                 </div>
@@ -256,4 +259,3 @@ export function QuizPanel() {
     </div>
   );
 }
-

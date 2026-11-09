@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Download, Layers, Loader2, RefreshCw, Rotate
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
+import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
 import { generateFlashcardsAction, reviewFlashcardAction } from "../actions";
 import {
   cardsToAnkiCsv,
@@ -55,8 +56,10 @@ export function FlashcardPanel() {
     };
   }, [id]);
 
-  const openSource = (s: Source) =>
+  const openSource = (s: Source) => {
+    setWorkspaceManualSplit(true);
     router.push(`/app/documents/${id}?u=${s.unitStart}&q=${encodeURIComponent(s.snippet)}`, { scroll: false });
+  };
 
   async function handleReview(cardId: number, quality: FlashcardQuality) {
     if (!artifact || saving) return;
@@ -88,8 +91,8 @@ export function FlashcardPanel() {
   const current = cards[index];
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="flashcard-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col gap-4" data-testid="flashcard-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <Layers className="size-3.5 text-primary" aria-hidden />
           {cards.length > 0 ? (
@@ -127,7 +130,7 @@ export function FlashcardPanel() {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1" aria-live="polite">
         {loading && (
           <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground" data-testid="flashcard-loading">
             <Loader2 className="size-4 animate-spin" /> Đang tạo bộ thẻ ghi nhớ từ tài liệu…
@@ -139,25 +142,25 @@ export function FlashcardPanel() {
           </p>
         )}
         {!loading && !error && current && (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <button
               type="button"
               data-testid="flashcard-card"
               onClick={() => setFlipped((f) => !f)}
-              className="flex min-h-44 w-full flex-col justify-between rounded-xl border bg-background p-4 text-left shadow-xs transition-colors hover:border-primary/50"
+              className="flex min-h-56 w-full flex-col justify-between rounded-2xl border bg-background p-6 text-left shadow-2xs transition-colors hover:border-primary/50"
             >
               <div className="flex w-full items-center justify-between text-xs text-muted-foreground">
-                <span className="font-semibold uppercase tracking-wide text-primary" data-testid="flashcard-side">
+                <span className="font-semibold tracking-wide text-primary" data-testid="flashcard-side">
                   {flipped ? "Mặt sau · Đáp án" : "Mặt trước · Câu hỏi"}
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <RotateCw className="size-3" aria-hidden /> Bấm để lật thẻ
                 </span>
               </div>
-              <p className="my-4 text-sm font-medium leading-6" data-testid="flashcard-text">
+              <p className="my-6 font-serif text-base font-medium leading-7 sm:text-lg" data-testid="flashcard-text">
                 {flipped ? current.back : current.front}
               </p>
-              <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t pt-2 text-[11px] text-muted-foreground">
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
                 <span data-testid="flashcard-schedule">
                   Chu kỳ SM-2: {current.intervalDays === 0 ? "Hôm nay" : `${current.intervalDays} ngày`} · EF{" "}
                   {current.easeFactor}
@@ -176,19 +179,19 @@ export function FlashcardPanel() {
                       openSource(current.source);
                     }
                   }}
-                  className="shrink-0 whitespace-nowrap rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/20"
-                  title={`${current.source.label} — ${current.source.snippet}`}
+                  className="shrink-0 whitespace-nowrap rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-xs font-medium text-primary hover:bg-primary/20"
+                  title={`${current.source.label} — ${current.source.snippet} (Bấm để mở trang gốc đối chiếu)`}
                 >
                   {shortCiteLabel(current.source.label, current.source.unitStart)}
                 </span>
               </div>
             </button>
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <p className="text-xs text-muted-foreground">
                 Đánh giá mức độ nhớ để lên lịch ôn tập ngắt quãng (SM-2):
               </p>
-              <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Đánh giá mức độ nhớ">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Đánh giá mức độ nhớ">
                 {FLASHCARD_QUALITY_META.map((m) => (
                   <button
                     key={m.quality}
@@ -197,12 +200,12 @@ export function FlashcardPanel() {
                     data-testid={`flashcard-rate-${m.quality}`}
                     onClick={() => void handleReview(current.id, m.quality)}
                     className={cn(
-                      "flex flex-col items-center rounded-lg border px-2 py-1.5 text-xs transition-colors",
+                      "flex flex-col items-center rounded-xl border px-3 py-2 text-xs transition-colors",
                       m.tone,
                     )}
                   >
                     <span className="font-semibold">{m.label}</span>
-                    <span className="text-[10px] opacity-80">{m.hint}</span>
+                    <span className="text-[11px] opacity-80">{m.hint}</span>
                   </button>
                 ))}
               </div>
@@ -212,7 +215,7 @@ export function FlashcardPanel() {
               <Button
                 type="button"
                 variant="outline"
-                size="xs"
+                size="sm"
                 data-testid="flashcard-prev"
                 disabled={index === 0}
                 onClick={() => {
@@ -225,7 +228,7 @@ export function FlashcardPanel() {
               <Button
                 type="button"
                 variant="outline"
-                size="xs"
+                size="sm"
                 data-testid="flashcard-next"
                 disabled={index >= cards.length - 1}
                 onClick={() => {
@@ -242,4 +245,3 @@ export function FlashcardPanel() {
     </div>
   );
 }
-

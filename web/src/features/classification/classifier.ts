@@ -1,0 +1,281 @@
+/**
+ * F17 / ML04: Document Topic & Noise Classification (Input Gate for Cross-Document Topic RAG).
+ * Classifies uploaded documents into 5 academic domains or isolates out-of-domain / noise ("tầm bậy tầm bạ")
+ * into the `khac` tag so low-quality files never pollute cross-document RAG answers.
+ */
+
+export type DocumentCategory = "toan" | "cntt" | "kinh-te" | "khoa-hoc" | "xa-hoi" | "khac";
+
+export interface DocumentClassification {
+  category: DocumentCategory;
+  confidence: number;
+  isNoise: boolean;
+  matchedTerms: string[];
+  reason: string;
+  manualOverride?: boolean;
+  classifiedAt: string;
+}
+
+export interface CategoryMeta {
+  id: DocumentCategory;
+  label: string;
+  shortLabel: string;
+  icon: string;
+  description: string;
+  badgeClass: string;
+  allowCrossRag: boolean;
+}
+
+export const DOCUMENT_CATEGORIES: CategoryMeta[] = [
+  {
+    id: "cntt",
+    label: "Công nghệ thông tin & AI",
+    shortLabel: "CNTT & AI",
+    icon: "💻",
+    description: "Lập trình, phần mềm, cơ sở dữ liệu, trí tuệ nhân tạo, học máy, mạng máy tính",
+    badgeClass:
+      "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800/60 dark:bg-blue-950/60 dark:text-blue-300",
+    allowCrossRag: true,
+  },
+  {
+    id: "toan",
+    label: "Toán học & Thống kê",
+    shortLabel: "Toán học",
+    icon: "📐",
+    description: "Giải tích, đại số tuyến tính, xác suất thống kê, hình học, tối ưu hóa",
+    badgeClass:
+      "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800/60 dark:bg-indigo-950/60 dark:text-indigo-300",
+    allowCrossRag: true,
+  },
+  {
+    id: "kinh-te",
+    label: "Kinh tế & Quản trị",
+    shortLabel: "Kinh tế",
+    icon: "📈",
+    description: "Kinh tế vi mô/vĩ mô, tài chính, kế toán, quản trị kinh doanh, marketing",
+    badgeClass:
+      "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300",
+    allowCrossRag: true,
+  },
+  {
+    id: "khoa-hoc",
+    label: "Khoa học & Kỹ thuật",
+    shortLabel: "Khoa học",
+    icon: "🔬",
+    description: "Vật lý, hóa học, sinh học, y sinh, điện tử, cơ khí, môi trường",
+    badgeClass:
+      "border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-800/60 dark:bg-cyan-950/60 dark:text-cyan-300",
+    allowCrossRag: true,
+  },
+  {
+    id: "xa-hoi",
+    label: "Xã hội, Luật & Ngôn ngữ",
+    shortLabel: "Xã hội & Luật",
+    icon: "⚖️",
+    description: "Pháp luật, lịch sử, triết học, văn học, tâm lý học, giáo dục, ngoại ngữ",
+    badgeClass:
+      "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/60 dark:text-amber-300",
+    allowCrossRag: true,
+  },
+  {
+    id: "khac",
+    label: "Khác / Tạp nham (Ngoài luồng)",
+    shortLabel: "Khác / Tạp nham",
+    icon: "⚠️",
+    description: "Tài liệu ngoài luồng, văn bản rời rạc hoặc chưa rõ chuyên ngành (đã cô lập khỏi hỏi đáp chung)",
+    badgeClass:
+      "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/60 dark:text-rose-300",
+    allowCrossRag: false,
+  },
+];
+
+export const CATEGORY_MAP: Record<DocumentCategory, CategoryMeta> = Object.fromEntries(
+  DOCUMENT_CATEGORIES.map((c) => [c.id, c]),
+) as Record<DocumentCategory, CategoryMeta>;
+
+export const CATEGORY_META = CATEGORY_MAP;
+export type ClassificationArtifact = DocumentClassification;
+export const DOCUMENT_CATEGORY_IDS: DocumentCategory[] = DOCUMENT_CATEGORIES.map((c) => c.id);
+
+function fold(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d");
+}
+
+const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: string; display: string; weight: number }[]> =
+  {
+    cntt: [
+      { phrase: "hoc may", display: "học máy", weight: 3 },
+      { phrase: "machine learning", display: "machine learning", weight: 3 },
+      { phrase: "tri tue nhan tao", display: "trí tuệ nhân tạo", weight: 3 },
+      { phrase: "thuat toan", display: "thuật toán", weight: 2.5 },
+      { phrase: "algorithm", display: "algorithm", weight: 2.5 },
+      { phrase: "kien truc he thong", display: "kiến trúc hệ thống", weight: 3 },
+      { phrase: "co so du lieu", display: "cơ sở dữ liệu", weight: 2.5 },
+      { phrase: "database", display: "database", weight: 2 },
+      { phrase: "lap trinh", display: "lập trình", weight: 2.5 },
+      { phrase: "phan mem", display: "phần mềm", weight: 2 },
+      { phrase: "vector", display: "vector", weight: 2 },
+      { phrase: "embedding", display: "embedding", weight: 2.5 },
+      { phrase: "rag", display: "RAG", weight: 2.5 },
+      { phrase: "transformer", display: "Transformer", weight: 2.5 },
+      { phrase: "neural", display: "mạng nơ-ron", weight: 2.5 },
+      { phrase: "api", display: "API", weight: 1.8 },
+      { phrase: "server", display: "server", weight: 1.8 },
+      { phrase: "frontend", display: "frontend", weight: 2 },
+      { phrase: "backend", display: "backend", weight: 2 },
+      { phrase: "du lieu", display: "dữ liệu", weight: 1.5 },
+      { phrase: "mo hinh", display: "mô hình", weight: 1.5 },
+    ],
+    toan: [
+      { phrase: "toan hoc", display: "toán học", weight: 3 },
+      { phrase: "mathematics", display: "mathematics", weight: 3 },
+      { phrase: "giai tich", display: "giải tích", weight: 3 },
+      { phrase: "calculus", display: "calculus", weight: 3 },
+      { phrase: "dai so tuyen tinh", display: "đại số tuyến tính", weight: 3 },
+      { phrase: "linear algebra", display: "linear algebra", weight: 3 },
+      { phrase: "ma tran", display: "ma trận", weight: 2.5 },
+      { phrase: "matrix", display: "matrix", weight: 2.5 },
+      { phrase: "dao ham", display: "đạo hàm", weight: 2.8 },
+      { phrase: "tich phan", display: "tích phân", weight: 2.8 },
+      { phrase: "xac suat", display: "xác suất", weight: 2.8 },
+      { phrase: "probability", display: "probability", weight: 2.5 },
+      { phrase: "thong ke", display: "thống kê", weight: 2.5 },
+      { phrase: "phuong trinh", display: "phương trình", weight: 2.2 },
+      { phrase: "dinh ly", display: "định lý", weight: 2.5 },
+      { phrase: "chung minh", display: "chứng minh", weight: 2 },
+      { phrase: "ham so", display: "hàm số", weight: 2.2 },
+      { phrase: "sai so binh phuong", display: "sai số bình phương", weight: 2 },
+      { phrase: "hoi quy tuyen tinh", display: "hồi quy tuyến tính", weight: 2 },
+    ],
+    "kinh-te": [
+      { phrase: "kinh te", display: "kinh tế", weight: 3 },
+      { phrase: "economics", display: "economics", weight: 3 },
+      { phrase: "tai chinh", display: "tài chính", weight: 2.8 },
+      { phrase: "finance", display: "finance", weight: 2.8 },
+      { phrase: "ke toan", display: "kế toán", weight: 2.8 },
+      { phrase: "quan tri kinh doanh", display: "quản trị kinh doanh", weight: 3 },
+      { phrase: "marketing", display: "marketing", weight: 2.5 },
+      { phrase: "thi truong", display: "thị trường", weight: 2 },
+      { phrase: "doanh nghiep", display: "doanh nghiệp", weight: 2 },
+      { phrase: "lam phat", display: "lạm phát", weight: 2.5 },
+      { phrase: "gdp", display: "GDP", weight: 2.5 },
+      { phrase: "loi nhuan", display: "lợi nhuận", weight: 2 },
+      { phrase: "dau tu", display: "đầu tư", weight: 2 },
+    ],
+    "khoa-hoc": [
+      { phrase: "vat ly", display: "vật lý", weight: 3 },
+      { phrase: "physics", display: "physics", weight: 3 },
+      { phrase: "hoa hoc", display: "hóa học", weight: 3 },
+      { phrase: "chemistry", display: "chemistry", weight: 3 },
+      { phrase: "sinh hoc", display: "sinh học", weight: 3 },
+      { phrase: "biology", display: "biology", weight: 3 },
+      { phrase: "phan ung hoa hoc", display: "phản ứng hóa học", weight: 3 },
+      { phrase: "te bao", display: "tế bào", weight: 2.5 },
+      { phrase: "di truyen", display: "di truyền", weight: 2.5 },
+      { phrase: "nhiet dong luc", display: "nhiệt động lực", weight: 2.8 },
+      { phrase: "dien tu", display: "điện tử", weight: 2.2 },
+      { phrase: "co hoc", display: "cơ học", weight: 2.2 },
+    ],
+    "xa-hoi": [
+      { phrase: "phap luat", display: "pháp luật", weight: 3 },
+      { phrase: "hien phap", display: "hiến pháp", weight: 3 },
+      { phrase: "lich su", display: "lịch sử", weight: 2.8 },
+      { phrase: "triet hoc", display: "triết học", weight: 2.8 },
+      { phrase: "van hoc", display: "văn học", weight: 2.8 },
+      { phrase: "tam ly hoc", display: "tâm lý học", weight: 2.8 },
+      { phrase: "ngon ngu hoc", display: "ngôn ngữ học", weight: 2.8 },
+      { phrase: "xa hoi hoc", display: "xã hội học", weight: 2.8 },
+      { phrase: "giao duc", display: "giáo dục", weight: 2 },
+      { phrase: "bo luat", display: "bộ luật", weight: 2.8 },
+    ],
+  };
+
+const NOISE_PATTERNS = /\b(asdf|qwerty|haha|hihi|hehe|lol|spam|test123|bla bla|xam xi|tam bay|linh tinh)\b/i;
+
+/**
+ * Classify a document based on its title and extracted units text.
+ * Fast, deterministic, zero-quota classifier that runs automatically on upload and can be trained/evaluated in `ml/`.
+ */
+export function classifyDocumentText(title: string, fullText: string): DocumentClassification {
+  const now = new Date().toISOString();
+  const cleanTitle = title.replace(/\.(pdf|docx)$/i, "").trim();
+  const combined = `${cleanTitle}\n${fullText}`;
+  const foldedTitle = fold(cleanTitle);
+  const foldedBody = fold(fullText.slice(0, 25_000));
+
+  const words = foldedBody.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const uniqueWords = new Set(words);
+
+  // 1. Out-of-domain / gibberish / too-short noise check
+  const hasExplicitNoise = NOISE_PATTERNS.test(fold(combined));
+  const isTooShort = words.length < 10 || uniqueWords.size < 6;
+
+  const scores: Record<Exclude<DocumentCategory, "khac">, number> = {
+    cntt: 0,
+    toan: 0,
+    "kinh-te": 0,
+    "khoa-hoc": 0,
+    "xa-hoi": 0,
+  };
+  const matchedByCat: Record<Exclude<DocumentCategory, "khac">, string[]> = {
+    cntt: [],
+    toan: [],
+    "kinh-te": [],
+    "khoa-hoc": [],
+    "xa-hoi": [],
+  };
+
+  for (const [cat, entries] of Object.entries(DOMAIN_LEXICONS) as [
+    Exclude<DocumentCategory, "khac">,
+    typeof DOMAIN_LEXICONS.cntt,
+  ][]) {
+    for (const item of entries) {
+      const inTitle = foldedTitle.includes(item.phrase);
+      const bodyMatches = foldedBody.split(item.phrase).length - 1;
+      if (inTitle || bodyMatches > 0) {
+        const pts = (inTitle ? item.weight * 2.5 : 0) + Math.min(bodyMatches, 6) * item.weight;
+        scores[cat] += pts;
+        if (matchedByCat[cat].length < 5) {
+          matchedByCat[cat].push(item.display);
+        }
+      }
+    }
+  }
+
+  const ranked = (Object.entries(scores) as [Exclude<DocumentCategory, "khac">, number][]).sort(
+    (a, b) => b[1] - a[1],
+  );
+  const [bestCat, bestScore] = ranked[0];
+  const secondScore = ranked[1]?.[1] ?? 0;
+
+  if ((hasExplicitNoise && bestScore < 8) || (isTooShort && bestScore < 4) || bestScore < 2.2) {
+    return {
+      category: "khac",
+      confidence: hasExplicitNoise ? 0.94 : 0.82,
+      isNoise: true,
+      matchedTerms: [],
+      reason:
+        "Nội dung không khớp chuyên ngành học thuật hoặc mang tính rời rạc/ngoài luồng — đã cô lập vào thẻ Khác / Tạp nham.",
+      classifiedAt: now,
+    };
+  }
+
+  const margin = (bestScore - secondScore) / (bestScore + secondScore + 4);
+  const confidence = Math.min(0.98, Math.max(0.68, Math.round((0.72 + margin * 0.26) * 100) / 100));
+  const terms = matchedByCat[bestCat];
+  const meta = CATEGORY_MAP[bestCat];
+
+  return {
+    category: bestCat,
+    confidence,
+    isNoise: false,
+    matchedTerms: terms,
+    reason: `Phân loại tự động vào "${meta.shortLabel}" (${Math.round(confidence * 100)}%) dựa trên thuật ngữ: ${terms.slice(0, 4).join(", ")}.`,
+    classifiedAt: now,
+  };
+}
+

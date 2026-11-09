@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { chunkUnits } from "./chunker";
 import { LIMITS, type DocumentRecord } from "./types";
+import { getOrClassifyDocument } from "@/features/classification/service";
 import type { DocumentRepo } from "@/server/ports/repos";
 import type { LlmPort } from "@/server/ports/llm";
 import type { SessionUser } from "@/server/dal/session";
@@ -102,6 +103,9 @@ export async function ingestBatch(
       status: done ? "ready" : "embedding",
       progress: { unitsReceived, chunksTotal: counts.total, chunksEmbedded: counts.embedded },
     });
+    if (done) {
+      await getOrClassifyDocument(deps.repo, user.id, docId).catch(() => null);
+    }
     return updated!;
   } catch (err) {
     await markFailed(deps, user, docId, err instanceof Error ? err.message : "unknown_error");

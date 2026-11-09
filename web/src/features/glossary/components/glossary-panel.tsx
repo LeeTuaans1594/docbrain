@@ -6,13 +6,16 @@ import { BookOpen, Loader2, RefreshCw, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
+import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
+import { useIsSplitView } from "@/features/study/workspace-shell";
 import { generateGlossaryAction } from "../actions";
 import { filterGlossaryTerms, type GlossaryArtifact } from "../schema";
 
-/** F09: Bilingual glossary with instant search (diacritic-insensitive) and clickable page citations. */
+/** F09: Bilingual glossary with instant search and responsive 2-column dictionary grid in full-width mode. */
 export function GlossaryPanel() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const { isSplit } = useIsSplitView();
   const [artifact, setArtifact] = useState<GlossaryArtifact | null>(null);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -46,14 +49,16 @@ export function GlossaryPanel() {
     };
   }, [id]);
 
-  const openSource = (s: Source) =>
+  const openSource = (s: Source) => {
+    setWorkspaceManualSplit(true);
     router.push(`/app/documents/${id}?u=${s.unitStart}&q=${encodeURIComponent(s.snippet)}`, { scroll: false });
+  };
 
   const allTerms = artifact?.terms ?? [];
   const filtered = filterGlossaryTerms(allTerms, query);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="glossary-panel">
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5" data-testid="glossary-panel">
       <div className="flex items-center gap-2 border-b pb-2.5">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-2.5 left-2.5 size-3.5 text-muted-foreground" aria-hidden />
@@ -80,7 +85,7 @@ export function GlossaryPanel() {
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1" aria-live="polite">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
         {loading && (
           <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground" data-testid="glossary-loading">
             <Loader2 className="size-4 animate-spin" /> Đang trích xuất từ điển thuật ngữ song ngữ…
@@ -102,16 +107,22 @@ export function GlossaryPanel() {
                 Không tìm thấy thuật ngữ nào khớp với &ldquo;{query}&rdquo;.
               </p>
             ) : (
-              <ul className="space-y-2.5" data-testid="glossary-list">
+              <ul
+                className={cn(
+                  "grid gap-3",
+                  isSplit ? "grid-cols-1" : "grid-cols-1 xl:grid-cols-2",
+                )}
+                data-testid="glossary-list"
+              >
                 {filtered.map((t, idx) => (
                   <li
                     key={idx}
-                    className="rounded-lg border bg-background/60 p-3.5 text-sm transition-colors hover:border-primary/30"
+                    className="rounded-xl border bg-background/70 p-4 text-sm transition-colors hover:border-primary/30"
                     data-testid="glossary-item"
                   >
-                    <div className="mb-1 flex items-start justify-between gap-2">
+                    <div className="mb-1.5 flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <h4 className="text-[14.5px] font-semibold leading-snug text-foreground">{t.term}</h4>
+                        <h4 className="text-[15px] font-semibold leading-snug text-foreground">{t.term}</h4>
                         <span className="mt-1 inline-block rounded border bg-muted/70 px-2 py-0.5 font-mono text-[11px] font-medium text-primary">
                           {t.translation}
                         </span>
@@ -121,7 +132,7 @@ export function GlossaryPanel() {
                         onClick={() => openSource(t.source)}
                         data-testid="citation"
                         className="shrink-0 whitespace-nowrap rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-xs font-medium text-primary transition-colors hover:bg-primary/20"
-                        title={`${t.source.label} — ${t.source.snippet}`}
+                        title={`${t.source.label} — ${t.source.snippet} (Bấm để mở trang gốc đối chiếu)`}
                       >
                         {shortCiteLabel(t.source.label, t.source.unitStart)}
                       </button>

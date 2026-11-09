@@ -7,6 +7,9 @@ export interface Source {
   label: string;
   /** Short quote from the start of the chunk — used to highlight it in the viewer. */
   snippet: string;
+  /** Populated in Cross-Document Topic RAG (`scope = "category"`) when a source comes from a peer document. */
+  documentId?: string;
+  documentTitle?: string;
 }
 
 export type AnswerPart = { type: "text"; text: string } | { type: "cite"; sid: number };
