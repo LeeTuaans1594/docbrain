@@ -1,10 +1,20 @@
 /**
- * F17 / ML04: Automatic Academic Domain Classification & Out-of-Domain Isolation.
- * Automatically identifies the academic field (Lĩnh vực học thuật) of uploaded documents
- * to link knowledge across same-field materials during Q&A while isolating out-of-domain/random files.
+ * F17 / ML04: Automatic Domain Classification, Dynamic Topic Labeling & Out-of-Domain Noise Isolation.
+ * Automatically identifies the field (`Lĩnh vực`) of uploaded documents — covering academic subjects,
+ * fitness/gym training plans, languages, healthcare, design, and dynamic topics — while isolating random noise.
  */
 
-export type DocumentCategory = "toan" | "cntt" | "kinh-te" | "khoa-hoc" | "xa-hoi" | "khac";
+export type DocumentCategory =
+  | "toan"
+  | "cntt"
+  | "kinh-te"
+  | "khoa-hoc"
+  | "xa-hoi"
+  | "the-thao"
+  | "y-sinh"
+  | "ngoai-ngu"
+  | "nghe-thuat"
+  | "khac";
 
 export interface DocumentClassification {
   category: DocumentCategory;
@@ -12,6 +22,8 @@ export interface DocumentClassification {
   isNoise: boolean;
   matchedTerms: string[];
   reason: string;
+  customLabel?: string;
+  customShortLabel?: string;
   manualOverride?: boolean;
   classifiedAt: string;
 }
@@ -62,7 +74,7 @@ export const DOCUMENT_CATEGORIES: CategoryMeta[] = [
     label: "Khoa học Tự nhiên & Kỹ thuật",
     shortLabel: "Khoa học tự nhiên",
     icon: "🔬",
-    description: "Vật lý, hóa học, sinh học phân tử, y sinh, kỹ thuật điện tử, cơ khí, môi trường",
+    description: "Vật lý, hóa học, sinh học phân tử, kỹ thuật điện tử, cơ khí, môi trường",
     badgeClass:
       "border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-800/60 dark:bg-cyan-950/60 dark:text-cyan-300",
     allowCrossRag: true,
@@ -72,9 +84,49 @@ export const DOCUMENT_CATEGORIES: CategoryMeta[] = [
     label: "Khoa học Xã hội & Pháp luật",
     shortLabel: "Xã hội & Luật",
     icon: "⚖️",
-    description: "Pháp luật, lịch sử, triết học, văn học, tâm lý học, xã hội học, ngôn ngữ học",
+    description: "Pháp luật, lịch sử, triết học, văn học, tâm lý học, xã hội học, giáo dục",
     badgeClass:
       "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/60 dark:text-amber-300",
+    allowCrossRag: true,
+  },
+  {
+    id: "the-thao",
+    label: "Thể hình & Huấn luyện Thể chất",
+    shortLabel: "Thể hình & Gym",
+    icon: "🏋️",
+    description: "Giáo án tập gym, thể hình, fitness, lịch tập hypertrophy, dinh dưỡng thể thao, cardio, vận động",
+    badgeClass:
+      "border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-800/60 dark:bg-orange-950/60 dark:text-orange-300",
+    allowCrossRag: true,
+  },
+  {
+    id: "y-sinh",
+    label: "Y dược & Chăm sóc Sức khỏe",
+    shortLabel: "Y dược & Sức khỏe",
+    icon: "🩺",
+    description: "Y khoa, dược lý, giải phẫu học, bệnh học lâm sàng, điều dưỡng, chăm sóc sức khỏe",
+    badgeClass:
+      "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/60 dark:text-rose-300",
+    allowCrossRag: true,
+  },
+  {
+    id: "ngoai-ngu",
+    label: "Ngoại ngữ & Luyện thi",
+    shortLabel: "Ngoại ngữ",
+    icon: "🌐",
+    description: "Tiếng Anh, IELTS, TOEIC, HSK, JLPT, ngữ pháp, từ vựng, dịch thuật và giao tiếp quốc tế",
+    badgeClass:
+      "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-800/60 dark:bg-violet-950/60 dark:text-violet-300",
+    allowCrossRag: true,
+  },
+  {
+    id: "nghe-thuat",
+    label: "Thiết kế, Kiến trúc & Nghệ thuật",
+    shortLabel: "Thiết kế & Nghệ thuật",
+    icon: "🎨",
+    description: "Thiết kế đồ họa, UI/UX, kiến trúc, mỹ thuật, nhiếp ảnh, âm nhạc, sáng tạo nội dung",
+    badgeClass:
+      "border-pink-200 bg-pink-50 text-pink-800 dark:border-pink-800/60 dark:bg-pink-950/60 dark:text-pink-300",
     allowCrossRag: true,
   },
   {
@@ -82,7 +134,7 @@ export const DOCUMENT_CATEGORIES: CategoryMeta[] = [
     label: "Ngoài chuyên ngành",
     shortLabel: "Ngoài chuyên ngành",
     icon: "🗂️",
-    description: "Văn bản tự do, ghi chú rời rạc hoặc ngoài các lĩnh vực học thuật — tra cứu độc lập, không gộp chung",
+    description: "Văn bản tự do, chuyên đề riêng hoặc ghi chú rời rạc — tra cứu độc lập theo từng bài",
     badgeClass:
       "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300",
     allowCrossRag: false,
@@ -235,20 +287,115 @@ const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: strin
       { phrase: "quyen dan su", display: "quyền dân sự", weight: 2.8 },
       { phrase: "to tung", display: "tố tụng", weight: 2.6 },
     ],
+    "the-thao": [
+      { phrase: "gym", display: "gym", weight: 3.2 },
+      { phrase: "the hinh", display: "thể hình", weight: 3.2 },
+      { phrase: "giao an tap", display: "giáo án tập", weight: 3.2 },
+      { phrase: "lich tap", display: "lịch tập", weight: 3 },
+      { phrase: "fitness", display: "fitness", weight: 3 },
+      { phrase: "workout", display: "workout", weight: 3 },
+      { phrase: "hypertrophy", display: "hypertrophy", weight: 3.2 },
+      { phrase: "push pull legs", display: "Push Pull Legs", weight: 3.2 },
+      { phrase: "upper lower", display: "Upper Lower", weight: 2.8 },
+      { phrase: "squat", display: "squat", weight: 2.8 },
+      { phrase: "deadlift", display: "deadlift", weight: 2.8 },
+      { phrase: "bench press", display: "bench press", weight: 2.8 },
+      { phrase: "cardio", display: "cardio", weight: 2.6 },
+      { phrase: "co bap", display: "cơ bắp", weight: 2.6 },
+      { phrase: "tang co", display: "tăng cơ", weight: 2.8 },
+      { phrase: "giam mo", display: "giảm mỡ", weight: 2.8 },
+      { phrase: "dinh duong the hinh", display: "dinh dưỡng thể hình", weight: 3 },
+      { phrase: "protein", display: "protein", weight: 2.4 },
+      { phrase: "calo", display: "calo", weight: 2.2 },
+      { phrase: "calories", display: "calories", weight: 2.2 },
+      { phrase: "macro", display: "macro", weight: 2.2 },
+      { phrase: "whey", display: "whey", weight: 2.5 },
+      { phrase: "creatine", display: "creatine", weight: 2.5 },
+      { phrase: "reps", display: "reps", weight: 2.4 },
+      { phrase: "sets", display: "sets", weight: 2.2 },
+      { phrase: "progressive overload", display: "progressive overload", weight: 3 },
+      { phrase: "qua tai luy tien", display: "quá tải lũy tiến", weight: 3 },
+      { phrase: "yoga", display: "yoga", weight: 2.8 },
+      { phrase: "calisthenics", display: "calisthenics", weight: 3 },
+    ],
+    "y-sinh": [
+      { phrase: "y khoa", display: "y khoa", weight: 3 },
+      { phrase: "y hoc", display: "y học", weight: 3 },
+      { phrase: "duoc ly", display: "dược lý", weight: 3 },
+      { phrase: "duoc hoc", display: "dược học", weight: 3 },
+      { phrase: "giai phau", display: "giải phẫu", weight: 3 },
+      { phrase: "benh hoc", display: "bệnh học", weight: 3 },
+      { phrase: "lam sang", display: "lâm sàng", weight: 2.8 },
+      { phrase: "trieu chung", display: "triệu chứng", weight: 2.5 },
+      { phrase: "chan doan benh", display: "chẩn đoán bệnh", weight: 3 },
+      { phrase: "dieu tri", display: "điều trị", weight: 2.4 },
+      { phrase: "khang sinh", display: "kháng sinh", weight: 2.8 },
+      { phrase: "dieu duong", display: "điều dưỡng", weight: 2.8 },
+      { phrase: "sinh ly benh", display: "sinh lý bệnh", weight: 3 },
+      { phrase: "pharmacology", display: "pharmacology", weight: 3 },
+      { phrase: "pathology", display: "pathology", weight: 3 },
+      { phrase: "anatomy", display: "anatomy", weight: 3 },
+      { phrase: "clinical", display: "clinical", weight: 2.6 },
+    ],
+    "ngoai-ngu": [
+      { phrase: "ielts", display: "IELTS", weight: 3.2 },
+      { phrase: "toeic", display: "TOEIC", weight: 3.2 },
+      { phrase: "toefl", display: "TOEFL", weight: 3.2 },
+      { phrase: "jlpt", display: "JLPT", weight: 3.2 },
+      { phrase: "hsk", display: "HSK", weight: 3.2 },
+      { phrase: "tieng anh", display: "tiếng Anh", weight: 2.8 },
+      { phrase: "ngoai ngu", display: "ngoại ngữ", weight: 3 },
+      { phrase: "ngu phap", display: "ngữ pháp", weight: 2.8 },
+      { phrase: "tu vung", display: "từ vựng", weight: 2.8 },
+      { phrase: "grammar", display: "grammar", weight: 2.8 },
+      { phrase: "vocabulary", display: "vocabulary", weight: 2.8 },
+      { phrase: "reading comprehension", display: "reading comprehension", weight: 2.8 },
+      { phrase: "luyen nghe", display: "luyện nghe", weight: 2.6 },
+      { phrase: "phat am", display: "phát âm", weight: 2.6 },
+      { phrase: "pronunciation", display: "pronunciation", weight: 2.6 },
+    ],
+    "nghe-thuat": [
+      { phrase: "thiet ke do hoa", display: "thiết kế đồ họa", weight: 3.2 },
+      { phrase: "graphic design", display: "graphic design", weight: 3 },
+      { phrase: "ui/ux", display: "UI/UX", weight: 2.8 },
+      { phrase: "kien truc", display: "kiến trúc", weight: 2.4 },
+      { phrase: "my thuat", display: "mỹ thuật", weight: 3 },
+      { phrase: "nhiep anh", display: "nhiếp ảnh", weight: 3 },
+      { phrase: "photography", display: "photography", weight: 2.8 },
+      { phrase: "am nhac", display: "âm nhạc", weight: 2.8 },
+      { phrase: "nhac ly", display: "nhạc lý", weight: 3 },
+      { phrase: "dien anh", display: "điện ảnh", weight: 2.8 },
+      { phrase: "bo cuc", display: "bố cục", weight: 2.2 },
+      { phrase: "typography", display: "typography", weight: 2.6 },
+    ],
   };
 
 const NOISE_PATTERNS =
-  /\b(asdf|qwerty|haha|hihi|hehe|lol|spam|test123|bla bla|xam xi|tam bay|linh tinh|di cho|mua rau|thuc don|cong thuc nau|tra sua)\b/i;
+  /\b(asdf|qwerty|haha|hihi|hehe|lol|spam|test123|bla bla|xam xi|tam bay|linh tinh|di cho|mua rau|tra sua)\b/i;
 const REPEATED_CHAR_RE = /(.)\1{6,}/;
 
 /**
- * Automatically classify a document into its academic field (`Lĩnh vực học thuật`) based on title and content.
+ * Extracts a clean dynamic subject label from the title of a structured document
+ * when it belongs to a specialized field outside the 9 built-in domains.
+ */
+function extractDynamicTopicLabel(cleanTitle: string): string | null {
+  const normalized = cleanTitle
+    .replace(/[-_]+/g, " ")
+    .replace(/\b(giao trinh|giao an|tai lieu|bai giang|cam nang|huong dan|nhap mon|co ban|nang cao|chuyen de)\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (normalized.length < 3 || normalized.length > 36) return null;
+  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+}
+
+/**
+ * Automatically classify a document into its field (`Lĩnh vực`) based on title and content.
  */
 export function classifyDocumentText(title: string, fullText: string): DocumentClassification {
   const now = new Date().toISOString();
   const cleanTitle = title.replace(/\.(pdf|docx)$/i, "").trim();
   const combined = `${cleanTitle}\n${fullText}`;
-  const foldedTitle = fold(cleanTitle);
+  const foldedTitle = fold(cleanTitle.replace(/[-_]+/g, " "));
   const foldedBody = fold(fullText.slice(0, 25_000));
 
   const words = foldedBody.match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -257,20 +404,15 @@ export function classifyDocumentText(title: string, fullText: string): DocumentC
   const hasExplicitNoise = NOISE_PATTERNS.test(fold(combined)) || REPEATED_CHAR_RE.test(foldedBody);
   const isTooShort = words.length < 10 || uniqueWords.size < 6;
 
-  const scores: Record<Exclude<DocumentCategory, "khac">, number> = {
-    cntt: 0,
-    toan: 0,
-    "kinh-te": 0,
-    "khoa-hoc": 0,
-    "xa-hoi": 0,
-  };
-  const matchedByCat: Record<Exclude<DocumentCategory, "khac">, string[]> = {
-    cntt: [],
-    toan: [],
-    "kinh-te": [],
-    "khoa-hoc": [],
-    "xa-hoi": [],
-  };
+  const domainKeys = Object.keys(DOMAIN_LEXICONS) as Exclude<DocumentCategory, "khac">[];
+  const scores = Object.fromEntries(domainKeys.map((k) => [k, 0])) as Record<
+    Exclude<DocumentCategory, "khac">,
+    number
+  >;
+  const matchedByCat = Object.fromEntries(domainKeys.map((k) => [k, [] as string[]])) as Record<
+    Exclude<DocumentCategory, "khac">,
+    string[]
+  >;
 
   for (const [cat, entries] of Object.entries(DOMAIN_LEXICONS) as [
     Exclude<DocumentCategory, "khac">,
@@ -296,13 +438,30 @@ export function classifyDocumentText(title: string, fullText: string): DocumentC
   const secondScore = ranked[1]?.[1] ?? 0;
 
   if ((hasExplicitNoise && bestScore < 8) || (isTooShort && bestScore < 4) || bestScore < 2.2) {
+    // If the document is genuinely structured (not spam/gibberish and has real content), give it a dynamic topic label
+    if (!hasExplicitNoise && !isTooShort && words.length >= 25) {
+      const dynamicTopic = extractDynamicTopicLabel(cleanTitle);
+      if (dynamicTopic) {
+        return {
+          category: "khac",
+          confidence: 0.85,
+          isNoise: false,
+          matchedTerms: [dynamicTopic],
+          customLabel: `Chuyên đề: ${dynamicTopic}`,
+          customShortLabel: dynamicTopic,
+          reason: `Chuyên đề riêng: ${dynamicTopic} — được nhận diện tự động từ cấu trúc tài liệu.`,
+          classifiedAt: now,
+        };
+      }
+    }
+
     return {
       category: "khac",
       confidence: hasExplicitNoise ? 0.94 : 0.82,
       isNoise: true,
       matchedTerms: [],
       reason:
-        "Văn bản tự do hoặc không thuộc các lĩnh vực học thuật chuyên ngành — hệ thống tra cứu độc lập để tránh nhiễu.",
+        "Văn bản tự do hoặc không thuộc các lĩnh vực chuyên ngành — hệ thống tra cứu độc lập để tránh nhiễu.",
       classifiedAt: now,
     };
   }

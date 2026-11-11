@@ -48,6 +48,35 @@ describe("F17 / ML04 classifyDocumentText across all 6 domains", () => {
     expect(res.isNoise).toBe(false);
   });
 
+  it("classifies gym & workout training plans into `the-thao` (Thể hình & Gym)", () => {
+    const res = classifyDocumentText(
+      "Giao-an-tap-Gym-Hypertrophy-12-tuan.docx",
+      "Chương 1: Lịch tập Push Pull Legs 6 buổi/tuần. Nguyên lý quá tải lũy tiến (Progressive Overload), bài tập Squat, Deadlift, Bench Press và chế độ dinh dưỡng thể hình tính calo, macro protein.",
+    );
+    expect(res.category).toBe("the-thao");
+    expect(res.isNoise).toBe(false);
+    expect(res.confidence).toBeGreaterThanOrEqual(0.75);
+  });
+
+  it("classifies language learning & IELTS/TOEIC materials into `ngoai-ngu`", () => {
+    const res = classifyDocumentText(
+      "Cam-nang-luyen-thi-IELTS-Grammar-Vocabulary.pdf",
+      "Tổng hợp ngữ pháp tiếng Anh trọng tâm, từ vựng học thuật theo chủ đề và chiến thuật làm bài Reading Comprehension đạt band 8.0 IELTS.",
+    );
+    expect(res.category).toBe("ngoai-ngu");
+    expect(res.isNoise).toBe(false);
+  });
+
+  it("extracts a dynamic custom topic label for structured specialty documents outside the built-in domains", () => {
+    const res = classifyDocumentText(
+      "Giao-an-Co-vua-khai-cuoc.docx",
+      "Bài 1: Nguyên tắc kiểm soát khu vực trung tâm bàn cờ trong giai đoạn mở màn. Cách phát triển quân Mã và Tượng hiệu quả, bảo vệ Vua bằng nước nhập thành sớm và kết nối hai Xe trên hàng ngang số một.",
+    );
+    expect(res.category).toBe("khac");
+    expect(res.isNoise).toBe(false);
+    expect(res.customShortLabel).toBeTruthy();
+  });
+
   it("isolates gibberish / random non-academic text into `khac` (Ngoài chuyên ngành) with isNoise=true", () => {
     const res = classifyDocumentText(
       "ghi-chu-tu-do.pdf",

@@ -27,7 +27,12 @@ const SEARCH_ALIASES: Record<DocumentCategory, string> = {
   "kinh-te": "kinh te econ economics finance business accounting marketing tai chinh ke toan quan tri",
   "khoa-hoc": "khoa hoc science physics chemistry biology vat ly hoa hoc sinh hoc",
   "xa-hoi": "xa hoi law legal history philosophy psychology luat phap luat lich su triet hoc",
-  khac: "khac other noise ngoai chuyen nganh ghi chu",
+  "the-thao":
+    "the thao the hinh gym fitness workout hypertrophy push pull legs squat deadlift bench press cardio calo protein dinh duong giao an tap lich tap yoga",
+  "y-sinh": "y sinh y khoa y hoc duoc hoc suc khoe medical health anatomy pharmacology benh hoc",
+  "ngoai-ngu": "ngoai ngu tieng anh ielts toeic toefl jlpt hsk english language grammar vocabulary ngu phap tu vung",
+  "nghe-thuat": "nghe thuat thiet ke art design architecture photography music kien truc my thuat am nhac",
+  khac: "khac other noise ngoai chuyen nganh ghi chu chuyen de",
 };
 
 function foldSearch(s: string): string {
@@ -58,6 +63,12 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
     return map;
   }, [items]);
 
+  // Only show categories that actually have at least 1 document in the user's library (or the currently active filter)
+  const visibleCategories = useMemo(
+    () => DOCUMENT_CATEGORIES.filter((cat) => (counts[cat.id] ?? 0) > 0 || selectedCat === cat.id),
+    [counts, selectedCat],
+  );
+
   const filtered = useMemo(() => {
     const q = foldSearch(query);
     return items.filter(({ doc, classification }) => {
@@ -65,7 +76,7 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
       if (selectedCat !== "all" && cat !== selectedCat) return false;
       if (!q) return true;
       const haystack = foldSearch(
-        `${doc.title} ${classification?.reason ?? ""} ${(classification?.matchedTerms ?? []).join(" ")} ${SEARCH_ALIASES[cat] ?? ""}`,
+        `${doc.title} ${classification?.customLabel ?? ""} ${classification?.reason ?? ""} ${(classification?.matchedTerms ?? []).join(" ")} ${SEARCH_ALIASES[cat] ?? ""}`,
       );
       return haystack.includes(q);
     });
@@ -73,7 +84,7 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
 
   return (
     <div className="space-y-3.5" data-testid="library-filter-container">
-      {/* Search + Domain Filter Bar */}
+      {/* Search + Dynamic Domain Filter Bar (hides 0-count tags automatically) */}
       <div className="space-y-2.5 rounded-xl border bg-card p-3 shadow-2xs">
         <div className="relative">
           <Search
@@ -84,7 +95,7 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm nhanh theo tên bài hoặc lĩnh vực (vd: math, giải tích, kinh tế, csdl…)"
+            placeholder="Tìm nhanh theo tên bài hoặc lĩnh vực (vd: math, gym, giải tích, kinh tế, csdl…)"
             aria-label="Tìm kiếm tài liệu"
             data-testid="library-search"
             className="w-full rounded-lg border bg-background py-1.5 pl-9 pr-8 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
@@ -104,7 +115,7 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
         <div
           className="flex flex-wrap items-center gap-1.5"
           role="group"
-          aria-label="Lọc theo lĩnh vực chuyên ngành"
+          aria-label="Lọc theo lĩnh vực hiện có"
           data-testid="library-category-filters"
         >
           <button
@@ -122,7 +133,7 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
             <span className="font-mono text-[11px] opacity-85">({counts.all})</span>
           </button>
 
-          {DOCUMENT_CATEGORIES.map((cat) => {
+          {visibleCategories.map((cat) => {
             const count = counts[cat.id] ?? 0;
             const active = selectedCat === cat.id;
             return (
@@ -135,9 +146,7 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
                   "inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
                   active
                     ? "border-primary bg-primary text-primary-foreground shadow-2xs"
-                    : count > 0
-                      ? "bg-background text-foreground/85 hover:bg-muted"
-                      : "bg-muted/30 text-muted-foreground/60 hover:bg-muted/60 hover:text-muted-foreground",
+                    : "bg-background text-foreground/85 hover:bg-muted",
                 )}
                 title={cat.description}
               >

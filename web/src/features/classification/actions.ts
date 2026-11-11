@@ -4,12 +4,16 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDeps } from "@/server/container";
 import { requireUser } from "@/server/dal/session";
-import { type DocumentCategory, type DocumentClassification } from "./classifier";
+import {
+  DOCUMENT_CATEGORY_IDS,
+  type DocumentCategory,
+  type DocumentClassification,
+} from "./classifier";
 import { getOrClassifyDocument, setDocumentCategory } from "./service";
 
 const UpdateCategorySchema = z.object({
   documentId: z.uuid(),
-  category: z.enum(["toan", "cntt", "kinh-te", "khoa-hoc", "xa-hoi", "khac"]),
+  category: z.enum(DOCUMENT_CATEGORY_IDS as [DocumentCategory, ...DocumentCategory[]]),
 });
 
 export async function getDocumentClassificationAction(input: { documentId: string }): Promise<
