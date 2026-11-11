@@ -135,7 +135,7 @@ export function ChatPanel() {
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="chat-panel">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <MessageCircleQuestion className="size-4 text-primary" aria-hidden /> Hỏi đáp AI bám sát tài liệu
+          <MessageCircleQuestion className="size-4 text-primary" aria-hidden /> Hỏi đáp bám sát tài liệu
         </h2>
         {clsInfo && catMeta && (
           <span
@@ -144,10 +144,10 @@ export function ChatPanel() {
             title={clsInfo.classification.reason}
           >
             {clsInfo.classification.isNoise
-              ? `${catMeta.icon} ${catMeta.shortLabel} (Chỉ tra cứu đơn lẻ)`
+              ? `${catMeta.icon} ${catMeta.shortLabel} · Tra cứu độc lập`
               : clsInfo.peerCount > 1
-                ? `${catMeta.icon} Liên kết ${clsInfo.peerCount} bài cùng nhãn ${catMeta.shortLabel}`
-                : `${catMeta.icon} Nhãn ${catMeta.shortLabel}`}
+                ? `${catMeta.icon} Cùng lĩnh vực ${catMeta.shortLabel} (${clsInfo.peerCount} tài liệu)`
+                : `${catMeta.icon} Lĩnh vực: ${catMeta.shortLabel}`}
           </span>
         )}
       </div>
@@ -157,8 +157,8 @@ export function ChatPanel() {
           <div className="rounded-xl border border-dashed bg-muted/25 p-4 text-xs leading-relaxed text-muted-foreground">
             <p className="font-medium text-foreground">Đặt câu hỏi bất kỳ về nội dung bài học</p>
             <p className="mt-1">
-              AI tự động tra cứu tài liệu này và các tài liệu cùng nhãn chuyên ngành, gắn kiểm chứng NLI và nút chỉ mục{" "}
-              <span className="font-mono text-primary">[Trang/Mục N]</span> để bấm đối chiếu câu gốc.
+              Hệ thống tự động đối chiếu tài liệu này và các tài liệu cùng <b>lĩnh vực chuyên ngành</b>, đính kèm kiểm
+              chứng độ tin cậy NLI và chỉ mục <span className="font-mono text-primary">[Trang/Mục N]</span> để mở đoạn gốc.
             </p>
           </div>
         )}

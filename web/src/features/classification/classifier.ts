@@ -1,7 +1,7 @@
 /**
- * F17 / ML04: Document Topic & Noise Classification (Input Gate for Cross-Document Topic RAG).
- * Classifies uploaded documents into 5 academic domains or isolates out-of-domain / noise ("tầm bậy tầm bạ")
- * into the `khac` tag so low-quality files never pollute cross-document RAG answers.
+ * F17 / ML04: Automatic Academic Domain Classification & Out-of-Domain Isolation.
+ * Automatically identifies the academic field (Lĩnh vực học thuật) of uploaded documents
+ * to link knowledge across same-field materials during Q&A while isolating out-of-domain/random files.
  */
 
 export type DocumentCategory = "toan" | "cntt" | "kinh-te" | "khoa-hoc" | "xa-hoi" | "khac";
@@ -29,10 +29,10 @@ export interface CategoryMeta {
 export const DOCUMENT_CATEGORIES: CategoryMeta[] = [
   {
     id: "cntt",
-    label: "Công nghệ thông tin & AI",
-    shortLabel: "CNTT & AI",
+    label: "Công nghệ thông tin & Dữ liệu",
+    shortLabel: "CNTT & Dữ liệu",
     icon: "💻",
-    description: "Lập trình, phần mềm, cơ sở dữ liệu, trí tuệ nhân tạo, học máy, mạng máy tính",
+    description: "Lập trình, kỹ thuật phần mềm, cơ sở dữ liệu, hệ thống thông tin, mạng máy tính, học máy",
     badgeClass:
       "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800/60 dark:bg-blue-950/60 dark:text-blue-300",
     allowCrossRag: true,
@@ -40,9 +40,9 @@ export const DOCUMENT_CATEGORIES: CategoryMeta[] = [
   {
     id: "toan",
     label: "Toán học & Thống kê",
-    shortLabel: "Toán học",
+    shortLabel: "Toán & Thống kê",
     icon: "📐",
-    description: "Giải tích, đại số tuyến tính, xác suất thống kê, hình học, tối ưu hóa",
+    description: "Giải tích, đại số tuyến tính, xác suất thống kê, phương trình vi phân, tối ưu hóa",
     badgeClass:
       "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800/60 dark:bg-indigo-950/60 dark:text-indigo-300",
     allowCrossRag: true,
@@ -50,41 +50,41 @@ export const DOCUMENT_CATEGORIES: CategoryMeta[] = [
   {
     id: "kinh-te",
     label: "Kinh tế & Quản trị",
-    shortLabel: "Kinh tế",
+    shortLabel: "Kinh tế & Quản trị",
     icon: "📈",
-    description: "Kinh tế vi mô/vĩ mô, tài chính, kế toán, quản trị kinh doanh, marketing",
+    description: "Kinh tế vi mô, kinh tế vĩ mô, tài chính doanh nghiệp, kế toán, quản trị kinh doanh, thương mại",
     badgeClass:
       "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300",
     allowCrossRag: true,
   },
   {
     id: "khoa-hoc",
-    label: "Khoa học & Kỹ thuật",
-    shortLabel: "Khoa học",
+    label: "Khoa học Tự nhiên & Kỹ thuật",
+    shortLabel: "Khoa học tự nhiên",
     icon: "🔬",
-    description: "Vật lý, hóa học, sinh học, y sinh, điện tử, cơ khí, môi trường",
+    description: "Vật lý, hóa học, sinh học phân tử, y sinh, kỹ thuật điện tử, cơ khí, môi trường",
     badgeClass:
       "border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-800/60 dark:bg-cyan-950/60 dark:text-cyan-300",
     allowCrossRag: true,
   },
   {
     id: "xa-hoi",
-    label: "Xã hội, Luật & Ngôn ngữ",
+    label: "Khoa học Xã hội & Pháp luật",
     shortLabel: "Xã hội & Luật",
     icon: "⚖️",
-    description: "Pháp luật, lịch sử, triết học, văn học, tâm lý học, giáo dục, ngoại ngữ",
+    description: "Pháp luật, lịch sử, triết học, văn học, tâm lý học, xã hội học, ngôn ngữ học",
     badgeClass:
       "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/60 dark:text-amber-300",
     allowCrossRag: true,
   },
   {
     id: "khac",
-    label: "Khác / Tạp nham (Ngoài luồng)",
-    shortLabel: "Khác / Tạp nham",
-    icon: "⚠️",
-    description: "Tài liệu ngoài luồng, văn bản rời rạc hoặc chưa rõ chuyên ngành (đã cô lập khỏi hỏi đáp chung)",
+    label: "Ngoài chuyên ngành",
+    shortLabel: "Ngoài chuyên ngành",
+    icon: "🗂️",
+    description: "Văn bản tự do, ghi chú rời rạc hoặc ngoài các lĩnh vực học thuật — tra cứu độc lập, không gộp chung",
     badgeClass:
-      "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/60 dark:text-rose-300",
+      "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300",
     allowCrossRag: false,
   },
 ];
@@ -123,6 +123,7 @@ const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: strin
       { phrase: "rag", display: "RAG", weight: 2.5 },
       { phrase: "transformer", display: "Transformer", weight: 2.5 },
       { phrase: "neural", display: "mạng nơ-ron", weight: 2.5 },
+      { phrase: "mang no-ron", display: "mạng nơ-ron", weight: 2.5 },
       { phrase: "api", display: "API", weight: 1.8 },
       { phrase: "server", display: "server", weight: 1.8 },
       { phrase: "frontend", display: "frontend", weight: 2 },
@@ -133,11 +134,11 @@ const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: strin
     toan: [
       { phrase: "toan hoc", display: "toán học", weight: 3 },
       { phrase: "mathematics", display: "mathematics", weight: 3 },
-      { phrase: "giai tich", display: "giải tích", weight: 3 },
+      { phrase: "giai tich", display: "giải tích", weight: 3.2 },
       { phrase: "calculus", display: "calculus", weight: 3 },
-      { phrase: "dai so tuyen tinh", display: "đại số tuyến tính", weight: 3 },
+      { phrase: "dai so tuyen tinh", display: "đại số tuyến tính", weight: 3.2 },
       { phrase: "linear algebra", display: "linear algebra", weight: 3 },
-      { phrase: "ma tran", display: "ma trận", weight: 2.5 },
+      { phrase: "ma tran", display: "ma trận", weight: 2.8 },
       { phrase: "matrix", display: "matrix", weight: 2.5 },
       { phrase: "dao ham", display: "đạo hàm", weight: 2.8 },
       { phrase: "tich phan", display: "tích phân", weight: 2.8 },
@@ -147,23 +148,28 @@ const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: strin
       { phrase: "phuong trinh", display: "phương trình", weight: 2.2 },
       { phrase: "dinh ly", display: "định lý", weight: 2.5 },
       { phrase: "chung minh", display: "chứng minh", weight: 2 },
-      { phrase: "ham so", display: "hàm số", weight: 2.2 },
-      { phrase: "sai so binh phuong", display: "sai số bình phương", weight: 2 },
-      { phrase: "hoi quy tuyen tinh", display: "hồi quy tuyến tính", weight: 2 },
+      { phrase: "ham so", display: "hàm số", weight: 2.5 },
+      { phrase: "tri rieng", display: "trị riêng", weight: 2.8 },
+      { phrase: "khong gian vecto", display: "không gian vectơ", weight: 2.8 },
+      { phrase: "newton-leibniz", display: "Newton-Leibniz", weight: 3 },
     ],
     "kinh-te": [
       { phrase: "kinh te", display: "kinh tế", weight: 3 },
+      { phrase: "kinh te vi mo", display: "kinh tế vi mô", weight: 3.2 },
+      { phrase: "kinh te vi mo", display: "kinh tế vĩ mô", weight: 3.2 },
       { phrase: "economics", display: "economics", weight: 3 },
       { phrase: "tai chinh", display: "tài chính", weight: 2.8 },
       { phrase: "finance", display: "finance", weight: 2.8 },
       { phrase: "ke toan", display: "kế toán", weight: 2.8 },
       { phrase: "quan tri kinh doanh", display: "quản trị kinh doanh", weight: 3 },
       { phrase: "marketing", display: "marketing", weight: 2.5 },
-      { phrase: "thi truong", display: "thị trường", weight: 2 },
-      { phrase: "doanh nghiep", display: "doanh nghiệp", weight: 2 },
-      { phrase: "lam phat", display: "lạm phát", weight: 2.5 },
-      { phrase: "gdp", display: "GDP", weight: 2.5 },
-      { phrase: "loi nhuan", display: "lợi nhuận", weight: 2 },
+      { phrase: "thi truong", display: "thị trường", weight: 2.2 },
+      { phrase: "doanh nghiep", display: "doanh nghiệp", weight: 2.2 },
+      { phrase: "lam phat", display: "lạm phát", weight: 2.8 },
+      { phrase: "gdp", display: "GDP", weight: 2.8 },
+      { phrase: "cung cau", display: "cung cầu", weight: 2.8 },
+      { phrase: "lai suat", display: "lãi suất", weight: 2.5 },
+      { phrase: "loi nhuan", display: "lợi nhuận", weight: 2.2 },
       { phrase: "dau tu", display: "đầu tư", weight: 2 },
     ],
     "khoa-hoc": [
@@ -179,6 +185,7 @@ const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: strin
       { phrase: "nhiet dong luc", display: "nhiệt động lực", weight: 2.8 },
       { phrase: "dien tu", display: "điện tử", weight: 2.2 },
       { phrase: "co hoc", display: "cơ học", weight: 2.2 },
+      { phrase: " quang hop", display: "quang hợp", weight: 2.5 },
     ],
     "xa-hoi": [
       { phrase: "phap luat", display: "pháp luật", weight: 3 },
@@ -191,14 +198,14 @@ const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: strin
       { phrase: "xa hoi hoc", display: "xã hội học", weight: 2.8 },
       { phrase: "giao duc", display: "giáo dục", weight: 2 },
       { phrase: "bo luat", display: "bộ luật", weight: 2.8 },
+      { phrase: "quyen dan su", display: "quyền dân sự", weight: 2.8 },
     ],
   };
 
 const NOISE_PATTERNS = /\b(asdf|qwerty|haha|hihi|hehe|lol|spam|test123|bla bla|xam xi|tam bay|linh tinh)\b/i;
 
 /**
- * Classify a document based on its title and extracted units text.
- * Fast, deterministic, zero-quota classifier that runs automatically on upload and can be trained/evaluated in `ml/`.
+ * Automatically classify a document into its academic field (`Lĩnh vực học thuật`) based on title and content.
  */
 export function classifyDocumentText(title: string, fullText: string): DocumentClassification {
   const now = new Date().toISOString();
@@ -210,7 +217,6 @@ export function classifyDocumentText(title: string, fullText: string): DocumentC
   const words = foldedBody.match(/[\p{L}\p{N}]+/gu) ?? [];
   const uniqueWords = new Set(words);
 
-  // 1. Out-of-domain / gibberish / too-short noise check
   const hasExplicitNoise = NOISE_PATTERNS.test(fold(combined));
   const isTooShort = words.length < 10 || uniqueWords.size < 6;
 
@@ -259,7 +265,7 @@ export function classifyDocumentText(title: string, fullText: string): DocumentC
       isNoise: true,
       matchedTerms: [],
       reason:
-        "Nội dung không khớp chuyên ngành học thuật hoặc mang tính rời rạc/ngoài luồng — đã cô lập vào thẻ Khác / Tạp nham.",
+        "Văn bản tự do hoặc không thuộc các lĩnh vực học thuật chuyên ngành — hệ thống tra cứu độc lập để tránh nhiễu.",
       classifiedAt: now,
     };
   }
@@ -274,8 +280,7 @@ export function classifyDocumentText(title: string, fullText: string): DocumentC
     confidence,
     isNoise: false,
     matchedTerms: terms,
-    reason: `Phân loại tự động vào "${meta.shortLabel}" (${Math.round(confidence * 100)}%) dựa trên thuật ngữ: ${terms.slice(0, 4).join(", ")}.`,
+    reason: `Lĩnh vực: ${meta.label} (${Math.round(confidence * 100)}%) — từ khóa chuyên ngành: ${terms.slice(0, 4).join(", ")}.`,
     classifiedAt: now,
   };
 }
-

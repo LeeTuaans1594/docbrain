@@ -11,8 +11,8 @@ export default function LibraryPage() {
       <div>
         <h1 className="font-serif text-2xl font-bold tracking-tight">Thư viện tài liệu</h1>
         <p className="text-sm text-muted-foreground">
-          Tải PDF hoặc Word lên. Khi tải lên, AI sẽ tự động phân tích nội dung để gắn nhãn chuyên ngành (hoặc tách riêng
-          vào thẻ Khác nếu ngoài luồng) và tự động kết nối dữ liệu cùng nhãn khi hỏi đáp.
+          Tải tệp PDF hoặc Word (.docx) lên. Hệ thống tự động nhận diện lĩnh vực chuyên ngành để liên kết tri thức giữa
+          các tài liệu cùng môn học khi tra cứu và hỏi đáp.
         </p>
       </div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,3fr)]">

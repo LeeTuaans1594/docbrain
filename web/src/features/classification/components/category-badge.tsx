@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   CATEGORY_META,
@@ -17,9 +16,12 @@ const TONE_CLASSES: Record<DocumentCategory, string> = {
   "kinh-te": "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
   "khoa-hoc": "border-cyan-500/25 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300",
   "xa-hoi": "border-amber-500/25 bg-amber-500/10 text-amber-800 dark:text-amber-300",
-  khac: "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+  khac: "border-slate-500/25 bg-slate-500/10 text-slate-700 dark:text-slate-300",
 };
 
+/**
+ * Displays the document's academic field (`Lĩnh vực học thuật`) badge.
+ */
 export function CategoryBadge({
   classification,
   compact = false,
@@ -33,7 +35,7 @@ export function CategoryBadge({
     <span
       data-testid="doc-category-badge"
       data-category={classification.category}
-      title={`${meta.label} (${pct}%) — ${classification.reason}`}
+      title={classification.reason}
       className={cn(
         "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium",
         TONE_CLASSES[classification.category],
@@ -46,10 +48,6 @@ export function CategoryBadge({
   );
 }
 
-/**
- * Interactive AI Topic Tag selector allowing the user to see the auto-classified subject tag
- * or override it manually (which updates cross-document Topic RAG grouping).
- */
 export function DocumentCategoryControl({
   documentId,
   initial,
@@ -60,7 +58,6 @@ export function DocumentCategoryControl({
   const [cls, setCls] = useState<ClassificationArtifact>(initial);
   const [pending, startTransition] = useTransition();
   const meta = CATEGORY_META[cls.category] ?? CATEGORY_META.khac;
-  const pct = Math.round(cls.confidence * 100);
 
   return (
     <div
@@ -69,14 +66,13 @@ export function DocumentCategoryControl({
         TONE_CLASSES[cls.category],
         pending && "opacity-60",
       )}
-      title={`AI Phân loại tự động (${pct}%): ${cls.reason}. Bạn có thể đổi nhãn để gộp nhóm hỏi đáp chéo (Cross-Doc RAG).`}
+      title={cls.reason}
       data-testid="doc-category-badge"
       data-category={cls.category}
     >
-      <Sparkles className="size-3 shrink-0 opacity-80" aria-hidden />
       <span aria-hidden>{meta.icon}</span>
       <select
-        aria-label="Nhãn chủ đề tài liệu"
+        aria-label="Lĩnh vực tài liệu"
         data-testid="doc-category-select"
         value={cls.category}
         disabled={pending}
@@ -84,14 +80,7 @@ export function DocumentCategoryControl({
           const next = e.target.value as DocumentCategory;
           startTransition(async () => {
             const res = await updateDocumentCategoryAction({ documentId, category: next });
-            if (res.ok) {
-              setCls(res.classification);
-              window.dispatchEvent(
-                new CustomEvent("docbrain:category-updated", {
-                  detail: { documentId, classification: res.classification },
-                }),
-              );
-            }
+            if (res.ok) setCls(res.classification);
           });
         }}
         className="cursor-pointer bg-transparent font-medium outline-none"
@@ -102,8 +91,6 @@ export function DocumentCategoryControl({
           </option>
         ))}
       </select>
-      <span className="font-mono text-[10.5px] opacity-80">({pct}%)</span>
     </div>
   );
 }
-
