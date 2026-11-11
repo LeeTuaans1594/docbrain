@@ -4,7 +4,7 @@ import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel } from "@/features/chat/citations";
-import { DocumentCategoryControl } from "@/features/classification/components/category-badge";
+import { CategoryBadge } from "@/features/classification/components/category-badge";
 import { ReaderModeBanner, WorkspaceModeToggle } from "@/features/study/workspace-shell";
 import { getMyDocument } from "../queries";
 import { StatusBadge } from "./status-badge";
@@ -43,7 +43,7 @@ export async function DocumentHeaderBar({ params }: { params: Promise<{ id: stri
         </h1>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        {classification && <DocumentCategoryControl documentId={doc.id} initial={classification} />}
+        {classification && <CategoryBadge classification={classification} compact />}
         <WorkspaceModeToggle />
         <StatusBadge status={doc.status} />
       </div>

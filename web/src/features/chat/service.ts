@@ -10,7 +10,7 @@ import { makeSnippet, unitLabel, type Source } from "./citations";
 
 export const askInput = z.object({
   question: z.string().trim().min(2).max(1000),
-  scope: z.enum(["document", "category"]).optional().default("document"),
+  scope: z.enum(["document", "category"]).optional().default("category"),
 });
 export const TOP_K = 6;
 
@@ -24,8 +24,8 @@ async function* single(text: string) {
 }
 
 /**
- * F05 + F17 RAG: embed question → hybrid search in this document OR across all ready
- * documents sharing the same academic subject tag (`scope === "category"`, excluding `khac` noise).
+ * F05 + F17 RAG: embed question → automatically search across the current document AND any ready
+ * peer documents sharing the same AI-assigned academic subject tag (while isolating `khac` noise documents).
  */
 export async function prepareAnswer(
   deps: Deps,
@@ -43,7 +43,7 @@ export async function prepareAnswer(
 
   const [qvec] = await deps.llm.embed([question], "query");
 
-  // Determine target documents: single document vs all ready documents sharing the same academic category
+  // Automatically link ready documents sharing the same AI-classified academic subject tag (excluding `khac` noise)
   let targetDocs: DocumentRecord[] = [doc];
   if (scope === "category") {
     const currentCls = await getOrClassifyDocument(deps.repo, user.id, doc.id);
@@ -67,6 +67,7 @@ export async function prepareAnswer(
 
   const perDocResults = await Promise.all(
     targetDocs.map(async (d) => {
+      const isPrimary = d.id === documentId;
       const docHits = await deps.repo.searchChunks(
         user.id,
         d.id,
@@ -74,7 +75,14 @@ export async function prepareAnswer(
         qvec,
         targetDocs.length > 1 ? 4 : TOP_K,
       );
-      return docHits.map((h) => ({ doc: d, hit: h }));
+      return docHits.map((h) => ({
+        doc: d,
+        hit: {
+          ...h,
+          // Prioritize the active document when both documents have relevant passages
+          score: h.score + (isPrimary ? 0.05 : 0),
+        },
+      }));
     }),
   );
 
@@ -85,7 +93,6 @@ export async function prepareAnswer(
 
   if (merged.length === 0) return { sources: [], stream: single(NOT_FOUND) };
 
-  const multiDoc = targetDocs.length > 1;
   const sources: Source[] = merged.map(({ doc: sourceDoc, hit: h }, i) => {
     const baseLabel = unitLabel(sourceDoc.kind, h.unitStart, h.unitEnd);
     const isPeer = sourceDoc.id !== documentId;
@@ -93,7 +100,7 @@ export async function prepareAnswer(
       sid: i + 1,
       unitStart: h.unitStart,
       unitEnd: h.unitEnd,
-      label: multiDoc && isPeer ? `${baseLabel} · ${sourceDoc.title}` : baseLabel,
+      label: isPeer ? `${baseLabel} · ${sourceDoc.title}` : baseLabel,
       snippet: makeSnippet(h.content),
       documentId: sourceDoc.id,
       documentTitle: sourceDoc.title,
@@ -104,7 +111,10 @@ export async function prepareAnswer(
     question,
     merged.map(({ doc: sourceDoc, hit: h }, i) => ({
       sid: i + 1,
-      label: multiDoc ? `${sourceDoc.title} — ${unitLabel(sourceDoc.kind, h.unitStart, h.unitEnd)}` : sources[i].label,
+      label:
+        sourceDoc.id !== documentId
+          ? `${sourceDoc.title} — ${unitLabel(sourceDoc.kind, h.unitStart, h.unitEnd)}`
+          : sources[i].label,
       content: h.content,
     })),
   );

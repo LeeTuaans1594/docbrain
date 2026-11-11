@@ -57,5 +57,53 @@ describe("prepareAnswer", () => {
       "not_found",
     );
   });
+
+  it("automatically links knowledge across documents with the same AI subject tag and isolates khac noise", async () => {
+    // Upload two Math documents (auto-classified as `toan`) and one gibberish noise document (`khac`)
+    const mathA = await createDocument(deps, user, { title: "Giải tích 1", kind: "pdf", sizeBytes: 10, unitCount: 1 });
+    await ingestBatch(deps, user, mathA.id, {
+      final: true,
+      units: [
+        {
+          index: 1,
+          label: "Trang 1",
+          text: "Giải tích toán học: đạo hàm và tích phân hàm số liên tục trên miền xác định.",
+        },
+      ],
+    });
+
+    const mathB = await createDocument(deps, user, { title: "Giải tích 2", kind: "pdf", sizeBytes: 10, unitCount: 1 });
+    await ingestBatch(deps, user, mathB.id, {
+      final: true,
+      units: [
+        {
+          index: 1,
+          label: "Trang 1",
+          text: "Định lý cơ bản của giải tích toán học dùng công thức Newton-Leibniz để tính tích phân xác định.",
+        },
+      ],
+    });
+
+    const noiseDoc = await createDocument(deps, user, { title: "Bai nhap", kind: "pdf", sizeBytes: 10, unitCount: 1 });
+    await ingestBatch(deps, user, noiseDoc.id, {
+      final: true,
+      units: [
+        {
+          index: 1,
+          label: "Trang 1",
+          text: "asdf qwerty haha hihi linh tinh tầm bậy Newton-Leibniz.",
+        },
+      ],
+    });
+
+    // Ask inside mathA about Newton-Leibniz (which is in mathB, sharing the `toan` tag)
+    const { sources, stream } = await prepareAnswer(deps, user, mathA.id, {
+      question: "Công thức Newton-Leibniz dùng để tính gì?",
+    });
+    const answer = await collect(stream);
+    expect(answer).toContain("Newton-Leibniz");
+    expect(sources.some((s) => s.documentId === mathB.id)).toBe(true);
+    expect(sources.some((s) => s.documentId === noiseDoc.id)).toBe(false);
+  });
 });
 

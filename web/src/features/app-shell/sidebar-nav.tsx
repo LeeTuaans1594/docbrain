@@ -17,11 +17,9 @@ import {
   PanelLeftOpen,
   Repeat,
   Settings,
-  Tags,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
 import { cn } from "@/lib/utils";
-import { DOCUMENT_CATEGORIES } from "@/features/classification/classifier";
 import { setWorkspaceTab, useWorkspaceState, type WorkspaceTab } from "@/features/study/workspace-state";
 
 const GLOBAL_ITEMS = [
@@ -31,14 +29,32 @@ const GLOBAL_ITEMS = [
   { href: "/app/settings", label: "Cài đặt", icon: Settings },
 ];
 
-const DOC_TOOL_ITEMS: { id: WorkspaceTab; label: string; badge?: string; icon: typeof MessageCircleQuestion }[] = [
-  { id: "chat", label: "Hỏi đáp & Đối chiếu", badge: "RAG", icon: MessageCircleQuestion },
-  { id: "reader", label: "Đọc toàn màn hình", icon: BookOpenText },
-  { id: "summary", label: "Tóm tắt 3 cấp độ", icon: FileText },
-  { id: "quiz", label: "Trắc nghiệm (Quiz)", icon: HelpCircle },
-  { id: "flashcards", label: "Thẻ ghi nhớ (SM-2)", icon: Layers },
-  { id: "glossary", label: "Từ điển thuật ngữ", icon: BookOpen },
-  { id: "mindmap", label: "Sơ đồ tư duy", icon: GitBranch },
+export const DOC_TOOL_GROUPS: {
+  groupLabel: string;
+  items: { id: WorkspaceTab; testId: string; label: string; icon: typeof MessageCircleQuestion }[];
+}[] = [
+  {
+    groupLabel: "Đọc & Tra cứu",
+    items: [
+      { id: "chat", testId: "tab-chat", label: "Hỏi đáp & Đối chiếu", icon: MessageCircleQuestion },
+      { id: "reader", testId: "tab-reader", label: "Đọc toàn màn hình", icon: BookOpenText },
+    ],
+  },
+  {
+    groupLabel: "Phân tích & Hệ thống",
+    items: [
+      { id: "summary", testId: "tab-summary", label: "Tóm tắt 3 cấp độ", icon: FileText },
+      { id: "mindmap", testId: "tab-mindmap", label: "Sơ đồ tư duy", icon: GitBranch },
+      { id: "glossary", testId: "tab-glossary", label: "Từ điển thuật ngữ", icon: BookOpen },
+    ],
+  },
+  {
+    groupLabel: "Luyện tập & Ghi nhớ",
+    items: [
+      { id: "quiz", testId: "tab-quiz", label: "Trắc nghiệm (Quiz)", icon: HelpCircle },
+      { id: "flashcards", testId: "tab-flashcards", label: "Thẻ ghi nhớ (Flashcard)", icon: Layers },
+    ],
+  },
 ];
 
 export function SidebarNav({ horizontal = false }: { horizontal?: boolean }) {
@@ -100,7 +116,7 @@ function DesktopSidebar({ pathname }: { pathname: string }) {
       </div>
 
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-2.5">
-        {/* Section 1: Không gian chung */}
+        {/* Không gian chung */}
         <nav aria-label="Điều hướng chính" className="flex flex-col gap-0.5">
           {!collapsed && (
             <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-muted-foreground/80">
@@ -130,82 +146,49 @@ function DesktopSidebar({ pathname }: { pathname: string }) {
           })}
         </nav>
 
-        {/* Section 2: Phòng học tài liệu (hiển thị khi đang mở 1 tài liệu) */}
+        {/* Các phân khu chức năng của tài liệu (hiển thị khi mở 1 tài liệu) */}
         {isDocWorkspace && (
-          <nav
-            aria-label="Công cụ phân tích tài liệu"
-            data-testid="sidebar-doc-tools"
-            className="flex flex-col gap-0.5 border-t pt-3"
-          >
-            {!collapsed && (
-              <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-primary">
-                Công cụ tài liệu
-              </p>
-            )}
-            {DOC_TOOL_ITEMS.map((tool) => {
-              const active = activeTab === tool.id;
-              return (
-                <button
-                  key={tool.id}
-                  type="button"
-                  title={tool.label}
-                  data-testid={`sidebar-tool-${tool.id}`}
-                  aria-current={active ? "true" : undefined}
-                  onClick={() => setWorkspaceTab(tool.id)}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg py-2 text-left text-[13.5px] whitespace-nowrap transition-colors",
-                    collapsed ? "justify-center px-2" : "px-2.5",
-                    active
-                      ? "bg-primary text-primary-foreground font-medium shadow-2xs"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  <tool.icon className="size-4 shrink-0" aria-hidden />
-                  <span className={cn("min-w-0 flex-1 truncate", collapsed && "sr-only")}>{tool.label}</span>
-                  {!collapsed && tool.badge && (
-                    <span
+          <div data-testid="sidebar-doc-tools" className="flex flex-col gap-3.5 border-t pt-3">
+            {DOC_TOOL_GROUPS.map((group) => (
+              <nav
+                key={group.groupLabel}
+                aria-label={group.groupLabel}
+                className="flex flex-col gap-0.5"
+              >
+                {!collapsed && (
+                  <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wider text-primary/85">
+                    {group.groupLabel}
+                  </p>
+                )}
+                {group.items.map((tool) => {
+                  const active = activeTab === tool.id;
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      title={tool.label}
+                      data-testid={tool.testId}
+                      onClick={() => setWorkspaceTab(tool.id)}
                       className={cn(
-                        "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold",
-                        active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-primary/10 text-primary",
+                        "flex w-full items-center gap-2.5 rounded-lg py-2 text-left text-[13.5px] whitespace-nowrap transition-colors",
+                        collapsed ? "justify-center px-2" : "px-2.5",
+                        active
+                          ? "bg-primary font-medium text-primary-foreground shadow-2xs"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
                       )}
                     >
-                      {tool.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        )}
-
-        {/* Section 3: Nhãn chủ đề AI (ML04) */}
-        {!collapsed && (
-          <nav
-            aria-label="Nhãn chủ đề AI"
-            data-testid="sidebar-topic-tags"
-            className="flex flex-col gap-0.5 border-t pt-3"
-          >
-            <p className="mb-1 flex items-center gap-1.5 px-2.5 text-[11px] font-semibold tracking-wider text-muted-foreground/80">
-              <Tags className="size-3 text-primary" aria-hidden />
-              <span>Nhãn chủ đề AI</span>
-            </p>
-            {DOCUMENT_CATEGORIES.map((meta) => {
-              return (
-                <Link
-                  key={meta.id}
-                  href={`/app/documents?cat=${meta.id}`}
-                  data-testid={`sidebar-cat-${meta.id}`}
-                  title={meta.description}
-                  className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <span aria-hidden className="text-sm leading-none">
-                    {meta.icon}
-                  </span>
-                  <span className="truncate">{meta.shortLabel}</span>
-                </Link>
-              );
-            })}
-          </nav>
+                      <tool.icon className="size-4 shrink-0" aria-hidden />
+                      <span className={cn("min-w-0 flex-1 truncate", collapsed && "sr-only")}>
+                        {tool.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </nav>
+            ))}
+          </div>
         )}
       </div>
 
