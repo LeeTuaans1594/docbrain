@@ -46,35 +46,41 @@ export function pdfWarnings(units: ParsedUnit[]): ParseWarning[] {
   return warnings;
 }
 
-const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'" };
-
 function htmlToText(html: string): string {
   return basicClean(
     html
       .replace(/<\/p>(?=\s*<\/t[dh]>)/gi, "") // paragraph inside a table cell
+      .replace(/<li[^>]*>/gi, "• ")
       .replace(/<\/t[dh]>/gi, " | ")
-      .replace(/<\/(p|li|tr|h[1-6])>/gi, "\n")
+      .replace(/<\/(p|li|tr|h[1-6]|div)>/gi, "\n")
       .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<[^>]+>/g, "")
-      .replace(/&(amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m),
+      .replace(/<[^>]+>/g, ""),
   )
     .split("\n")
-    .map((l) => l.replace(/(\s*\|\s*)+$/, "").trim())
+    .map((l) => l.replace(/^(\s*\|\s*)+|(\s*\|\s*)+$/g, "").replace(/(?:\s*\|\s*){2,}/g, " | ").trim())
     .filter(Boolean)
     .join("\n\n");
 }
 
+const PSEUDO_HEADING_RE =
+  /<p[^>]*>\s*<(?:strong|b)[^>]*>\s*((?:chương|phần|mục|bài|chuyên đề|phụ lục|chapter|section|part|module|(?:[ivxlcdm]+|\d+)(?:\.\d+)*[.)])\s*[^<]{2,110}?)\s*<\/(?:strong|b)>\s*<\/p>/gi;
+
 /**
- * Split DOCX HTML (from mammoth) into sections by h1–h3 headings.
+ * Split DOCX HTML (from mammoth) into sections by h1–h6 headings or standalone bold heading paragraphs.
+ * Strips the leading heading from the section body when there is body content so the title is not duplicated.
  * Documents without headings are split into ~4000-char parts.
  */
 export function splitDocxHtml(html: string): ParsedUnit[] {
-  const parts = html.split(/(?=<h[1-3][^>]*>)/i).filter((p) => p.trim());
+  const promotedHtml = html.replace(PSEUDO_HEADING_RE, "<h2>$1</h2>");
+  const parts = promotedHtml.split(/(?=<h[1-6][^>]*>)/i).filter((p) => p.trim());
   const units: ParsedUnit[] = [];
   for (const part of parts) {
-    const m = part.match(/^<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i);
-    const title = m ? htmlToText(m[1]) : "";
-    const text = htmlToText(part);
+    const m = part.match(/^<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/i);
+    const title = m ? htmlToText(m[1]).replace(/\n+/g, " ").trim() : "";
+    const remainderHtml = m ? part.slice(m[0].length) : part;
+    const remainderText = htmlToText(remainderHtml);
+    const fullText = htmlToText(part);
+    const text = m && remainderText.length >= 12 ? remainderText : fullText;
     if (!text) continue;
     if (!m && text.length > 4000) {
       // no headings: chunk paragraphs into parts

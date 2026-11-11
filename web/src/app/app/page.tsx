@@ -4,11 +4,12 @@ import { connection } from "next/server";
 import { ArrowUpRight, FileText, Layers, Library, MessageSquareQuote, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { listMyDocuments } from "@/features/documents/queries";
+import { listMyDocumentsWithClassification } from "@/features/documents/queries";
 import { getCurrentUser, requireUser } from "@/server/dal/session";
 import { getDeps } from "@/server/container";
 import { listDueFlashcards } from "@/features/flashcards/service";
 import { StatusBadge } from "@/features/documents/components/status-badge";
+import { CategoryBadge } from "@/features/classification/components/category-badge";
 
 export default function DashboardPage() {
   return (
@@ -47,12 +48,12 @@ async function Greeting() {
 
 async function Overview() {
   await connection();
-  const [docs, user, deps] = await Promise.all([listMyDocuments(), requireUser(), getDeps()]);
+  const [items, user, deps] = await Promise.all([listMyDocumentsWithClassification(), requireUser(), getDeps()]);
   const { due, totalCards } = await listDueFlashcards(deps, user.id);
-  const ready = docs.filter((d) => d.status === "ready").length;
-  const units = docs.reduce((s, d) => s + d.unitCount, 0);
+  const ready = items.filter((item) => item.doc.status === "ready").length;
+  const units = items.reduce((s, item) => s + item.doc.unitCount, 0);
   const stats = [
-    { label: "Tổng tài liệu", value: docs.length, icon: Library },
+    { label: "Tổng tài liệu", value: items.length, icon: Library },
     { label: "Sẵn sàng để hỏi", value: ready, icon: MessageSquareQuote },
     { label: "Trang / mục đã đọc", value: units, icon: FileText },
     { label: `Thẻ cần ôn hôm nay (${totalCards} tổng)`, value: due.length, icon: Layers },
@@ -84,7 +85,7 @@ async function Overview() {
           </Link>
         </div>
 
-        {docs.length === 0 ? (
+        {items.length === 0 ? (
           <div className="rounded-xl border border-dashed bg-card py-10 text-center text-sm text-muted-foreground">
             Chưa có tài liệu nào.{" "}
             <Link href="/app/documents" className="font-medium text-primary hover:underline">
@@ -93,7 +94,7 @@ async function Overview() {
           </div>
         ) : (
           <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-2xs">
-            {docs.slice(0, 6).map((d) => (
+            {items.slice(0, 6).map(({ doc: d, classification }) => (
               <li key={d.id}>
                 <Link
                   href={`/app/documents/${d.id}`}
@@ -101,7 +102,10 @@ async function Overview() {
                 >
                   <FileText className="size-4 shrink-0 text-primary" aria-hidden />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium text-foreground">{d.title}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate font-medium text-foreground">{d.title}</p>
+                      {classification && <CategoryBadge classification={classification} compact />}
+                    </div>
                     <p className="font-mono text-[11px] text-muted-foreground">
                       {d.kind.toUpperCase()} · {d.unitCount} {d.kind === "pdf" ? "trang" : "mục"}
                     </p>

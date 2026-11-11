@@ -6,13 +6,51 @@
 const BULLET_RE = /^([-•▪●◦*–]|\d+[.)]|[a-zA-Z][.)])\s/;
 const SENTENCE_END_RE = /[.!?:;…"”')\]]$/;
 const STARTS_UPPER_RE = /^[\p{Lu}\d"“(\[]/u;
+const PAGE_NUM_ONLY_RE =
+  /^\s*(?:-\s*\d{1,4}\s*-|(?:trang|page)\s+\d{1,4}(?:\s*(?:\/|of|trên)\s*\d{1,4})?)\s*$/i;
 
-/** Unicode NFC + unify line endings + strip control/soft-hyphen chars. */
+const NAMED_ENTITIES: Record<string, string> = {
+  "&nbsp;": " ",
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&apos;": "'",
+  "&#39;": "'",
+  "&ndash;": "–",
+  "&mdash;": "—",
+  "&ldquo;": "“",
+  "&rdquo;": "”",
+  "&lsquo;": "‘",
+  "&rsquo;": "’",
+  "&hellip;": "…",
+  "&bull;": "•",
+};
+
+/** Decode named, decimal (`&#160;`), and hex (`&#x2019;`) HTML entities. */
+export function decodeHtmlEntities(raw: string): string {
+  return raw
+    .replace(
+      /&(?:nbsp|amp|lt|gt|quot|apos|#39|ndash|mdash|ldquo|rdquo|lsquo|rsquo|hellip|bull);/gi,
+      (m) => NAMED_ENTITIES[m.toLowerCase()] ?? m,
+    )
+    .replace(/&#(\d{1,7});/g, (_, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return code === 160 ? " " : code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&#x([0-9a-f]{1,6});/gi, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return code === 0xa0 ? " " : code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "";
+    });
+}
+
+/** Unicode NFC + decode HTML entities + unify line endings + strip control/soft-hyphen chars. */
 export function basicClean(input: string): string {
-  return input
+  return decodeHtmlEntities(input)
     .normalize("NFC")
     .replace(/\r\n?/g, "\n")
     .replace(/\u00AD/g, "") // soft hyphen
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFD]/g, "")
     .replace(/[\u200B-\u200D\uFEFF]/g, "") // zero-width chars
     .replace(/\t/g, " ")
     .replace(/[ \u00A0]+/g, " ");
@@ -25,9 +63,11 @@ export function basicClean(input: string): string {
  * Otherwise lines are joined with a space; "word-\nword" hyphenation is merged.
  */
 export function reflowLines(input: string): string {
-  const lines = basicClean(input)
+  const rawLines = basicClean(input)
     .split("\n")
     .map((l) => l.trim());
+  const nonPageLines = rawLines.filter((l) => !PAGE_NUM_ONLY_RE.test(l));
+  const lines = nonPageLines.some((l) => l.length > 0) ? nonPageLines : rawLines;
 
   const maxLen = lines.reduce((m, l) => Math.max(m, l.length), 0);
   const paragraphs: string[] = [];

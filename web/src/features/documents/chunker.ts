@@ -4,10 +4,10 @@ import type { Chunk, ParsedUnit } from "./types";
 export const CHUNK_TARGET_CHARS = 1800; // ≈ 450–500 tokens for mixed VI/EN text
 export const CHUNK_OVERLAP_CHARS = 200; // ≈ 50–60 tokens
 
-/** Split text into sentences (VI/EN), keeping punctuation. */
+/** Split text into sentences (VI/EN), keeping punctuation and respecting bulleted lines. */
 export function splitSentences(text: string): string[] {
   return text
-    .split(/(?<=[.!?…])\s+(?=[\p{Lu}\d"“(])/u)
+    .split(/(?<=[.!?…])\s+(?=[\p{Lu}\d"“(•\-*])|\n+(?=[•\-*]\s|\d+[.)]\s)/u)
     .map((s) => s.trim())
     .filter(Boolean);
 }

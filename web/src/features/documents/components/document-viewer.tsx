@@ -18,6 +18,17 @@ interface Props {
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
+function stripDuplicateLeadingHeading(label: string, text: string): string {
+  const headingSuffix = label.replace(/^(?:Mục|Phần|Trang)\s+\d+(?::\s*)?/i, "").trim();
+  if (!headingSuffix) return text;
+  const lines = text.split("\n");
+  if (lines.length > 1 && lines[0].trim().toLowerCase() === headingSuffix.toLowerCase()) {
+    const rest = lines.slice(1).join("\n").trim();
+    if (rest.length > 0) return rest;
+  }
+  return text;
+}
+
 /** Top Context Bar for `/app/documents/[id]` — always visible across all tools. */
 export async function DocumentHeaderBar({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -135,7 +146,7 @@ export async function DocumentViewer({ params, searchParams }: Props) {
                 className="max-w-[74ch] whitespace-pre-line font-serif text-[16px] leading-8 text-foreground/95"
                 data-testid="unit-text"
               >
-                {highlightSegments(current.text, quote).map((seg, j) =>
+                {highlightSegments(stripDuplicateLeadingHeading(current.label, current.text), quote).map((seg, j) =>
                   seg.hit ? (
                     <mark
                       key={j}
