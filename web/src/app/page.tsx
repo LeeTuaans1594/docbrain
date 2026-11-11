@@ -22,15 +22,15 @@ const STEPS = [
   },
   {
     step: "2",
-    title: "Tìm kiếm lai (Hybrid RAG)",
-    text: "Kết hợp vector ngữ nghĩa 768 chiều và tìm kiếm toàn văn bỏ dấu bằng thuật toán RRF trên pgvector.",
-    icon: MessageSquareQuote,
+    title: "Tự động phân loại Lĩnh vực",
+    text: "Mô hình AI tự động nhận diện lĩnh vực chuyên ngành (CNTT, Toán, Kinh tế, Khoa học, Luật) và cô lập tài liệu ngoài luồng.",
+    icon: ShieldCheck,
   },
   {
     step: "3",
-    title: "Kiểm chứng NLI độc lập",
-    text: "Mô hình suy luận ngôn ngữ tự nhiên đối chiếu từng câu với trang gốc để gắn nhãn ✅ Có trong bài · ⚠️ Chưa đủ căn cứ · ❌ Mâu thuẫn.",
-    icon: ShieldCheck,
+    title: "Truy hồi lai & Liên kết cùng ngành",
+    text: "Kết hợp vector ngữ nghĩa 768 chiều và tìm kiếm từ khóa RRF xuyên qua các tài liệu cùng lĩnh vực chuyên ngành.",
+    icon: MessageSquareQuote,
   },
   {
     step: "4",
@@ -48,8 +48,8 @@ const FEATURES = [
   },
   {
     icon: ShieldCheck,
-    title: "Nhãn kiểm chứng độ tin cậy NLI",
-    text: "Đối chiếu độc lập câu trả lời của AI với văn bản gốc để cảnh báo ngay khi có suy diễn ngoài bài hoặc mâu thuẫn số liệu.",
+    title: "Phân loại lĩnh vực & Liên kết tri thức",
+    text: "Tự động gắn lĩnh vực chuyên ngành khi tải tài liệu, kết nối kiến thức giữa các bài cùng môn và cô lập ghi chú ngoài luồng.",
   },
   {
     icon: Sparkles,
@@ -97,14 +97,14 @@ export default function LandingPage() {
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 lg:grid-cols-12 lg:py-20">
           <div className="space-y-5 lg:col-span-6">
             <p className="text-xs font-medium text-primary">
-              Không gian đọc học thuật & kiểm chứng trích dẫn cho sinh viên
+              Không gian học tập tài liệu học thuật & liên kết tri thức chuyên ngành cho sinh viên
             </p>
             <h1 className="font-serif text-4xl font-semibold leading-[1.15] tracking-tight text-foreground sm:text-5xl">
               Học nhanh hơn từ chính giáo trình của bạn.
             </h1>
             <p className="max-w-xl text-base leading-relaxed text-muted-foreground">
-              Tải giáo trình PDF hoặc báo cáo Word (tiếng Việt & tiếng Anh) lên. DocBrain đặt trang sách gốc cạnh 6 công
-              cụ học tập AI và tự động kiểm chứng từng câu trả lời bằng mô hình suy luận ngôn ngữ tự nhiên (NLI).
+              Tải giáo trình PDF hoặc báo cáo Word (tiếng Việt & tiếng Anh) lên. DocBrain tự động phân loại lĩnh vực
+              chuyên ngành, đặt trang sách gốc cạnh 6 công cụ học tập AI và dẫn nguồn chính xác tới từng mục.
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
               <Button asChild size="lg">
@@ -156,8 +156,8 @@ export default function LandingPage() {
                 </div>
                 <div className="space-y-2 rounded-lg border bg-card p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300">
-                      ✅ Có trong bài <span className="font-mono">(96%)</span>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-medium text-blue-800 dark:border-blue-800/60 dark:bg-blue-950/60 dark:text-blue-300">
+                      💻 CNTT & Dữ liệu
                     </span>
                     <span className="rounded border border-primary/20 bg-primary/10 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-primary">
                       Trang 2
@@ -234,7 +234,7 @@ export default function LandingPage() {
 
       <footer className="border-t bg-card py-6 text-center text-xs text-muted-foreground">
         <div className="mx-auto max-w-6xl px-4">
-          DocBrain · Không gian học tập tài liệu học thuật có kiểm chứng trích dẫn (Hybrid RAG + NLI)
+          DocBrain · Không gian học tập tài liệu học thuật & liên kết tri thức chuyên ngành (Hybrid RAG + AI Domain Classification)
         </div>
       </footer>
     </div>

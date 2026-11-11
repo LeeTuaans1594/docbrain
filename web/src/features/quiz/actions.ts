@@ -34,7 +34,7 @@ export async function generateQuizAction(input: {
   try {
     const { id: userId } = await requireUser();
     const deps = await getDeps();
-    const res = await getOrGenerateQuiz(deps, { userId, ...parsed.data });
+    const res = await getOrGenerateQuiz({ repo: deps.repo, llm: deps.llm }, { userId, ...parsed.data });
     return { ok: true, ...res };
   } catch (err) {
     const code = err instanceof Error ? err.message : "unknown";

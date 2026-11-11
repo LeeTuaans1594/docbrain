@@ -7,9 +7,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, splitCitations, type Source } from "../citations";
 import { NOT_FOUND } from "../prompts";
-import type { NliVerdict } from "@/server/ports/nli";
-import { verifyAnswerAction } from "@/features/verification/actions";
-import { NliBadge } from "@/features/verification/components/nli-badge";
 import { getDocumentClassificationAction } from "@/features/classification/actions";
 import { CATEGORY_META, type ClassificationArtifact } from "@/features/classification/classifier";
 import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
@@ -19,7 +16,6 @@ interface Message {
   role: "user" | "assistant";
   text: string;
   sources?: Source[];
-  verdict?: NliVerdict;
   pending?: boolean;
   error?: string;
 }
@@ -83,8 +79,6 @@ export function ChatPanel() {
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
-      let fullText = "";
-      let collectedSources: Source[] = [];
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -100,21 +94,14 @@ export function ChatPanel() {
             | { type: "done" }
             | { type: "error"; error: string };
           if (ev.type === "sources") {
-            collectedSources = ev.sources;
             patch(aid, (m) => ({ ...m, sources: ev.sources }));
           } else if (ev.type === "delta") {
-            fullText += ev.text;
             patch(aid, (m) => ({ ...m, text: m.text + ev.text }));
           } else if (ev.type === "error") throw new Error(ev.error);
         }
         listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
       }
       patch(aid, (m) => ({ ...m, pending: false }));
-      if (fullText.trim() && fullText.trim() !== NOT_FOUND && collectedSources.length > 0) {
-        void verifyAnswerAction({ documentId: id, text: fullText, sources: collectedSources }).then((vRes) => {
-          if (vRes.ok) patch(aid, (m) => ({ ...m, verdict: vRes.overall }));
-        });
-      }
     } catch (err) {
       const code = err instanceof Error ? err.message : "unknown";
       patch(aid, (m) => ({ ...m, pending: false, error: ERRORS[code] ?? "Có lỗi xảy ra, hãy thử lại." }));
@@ -157,8 +144,9 @@ export function ChatPanel() {
           <div className="rounded-xl border border-dashed bg-muted/25 p-4 text-xs leading-relaxed text-muted-foreground">
             <p className="font-medium text-foreground">Đặt câu hỏi bất kỳ về nội dung bài học</p>
             <p className="mt-1">
-              Hệ thống tự động đối chiếu tài liệu này và các tài liệu cùng <b>lĩnh vực chuyên ngành</b>, đính kèm kiểm
-              chứng độ tin cậy NLI và chỉ mục <span className="font-mono text-primary">[Trang/Mục N]</span> để mở đoạn gốc.
+              Hệ thống tự động tổng hợp kiến thức chính xác từ tài liệu này và các tài liệu cùng{" "}
+              <b>lĩnh vực chuyên ngành</b>, kèm chỉ mục <span className="font-mono text-primary">[Trang/Mục N]</span> để
+              bấm mở đoạn gốc đối chiếu ngay.
             </p>
           </div>
         )}
@@ -242,11 +230,6 @@ function AnswerBody({
           );
         })}
       </div>
-      {!m.pending && m.verdict && (
-        <div className="flex items-center border-t border-border/60 pt-1.5">
-          <NliBadge verdict={m.verdict} />
-        </div>
-      )}
     </div>
   );
 }

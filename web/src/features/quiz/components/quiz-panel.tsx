@@ -6,7 +6,6 @@ import { CheckCircle2, HelpCircle, Loader2, RefreshCw, XCircle } from "lucide-re
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
-import { NliBadge } from "@/features/verification/components/nli-badge";
 import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
 import { generateQuizAction } from "../actions";
 import {
@@ -222,18 +221,15 @@ export function QuizPanel() {
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold">Giải thích:</span>
-                        <div className="flex items-center gap-1.5">
-                          {q.verdict && <NliBadge verdict={q.verdict} />}
-                          <button
-                            type="button"
-                            onClick={() => openSource(q.source)}
-                            data-testid="citation"
-                            className="shrink-0 whitespace-nowrap rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-xs font-medium text-primary hover:bg-primary/20"
-                            title={`${q.source.label} — ${q.source.snippet} (Bấm để mở trang gốc đối chiếu)`}
-                          >
-                            {shortCiteLabel(q.source.label, q.source.unitStart)}
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openSource(q.source)}
+                          data-testid="citation"
+                          className="shrink-0 whitespace-nowrap rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-xs font-medium text-primary hover:bg-primary/20"
+                          title={`${q.source.label} — ${q.source.snippet} (Bấm để mở trang gốc đối chiếu)`}
+                        >
+                          {shortCiteLabel(q.source.label, q.source.unitStart)}
+                        </button>
                       </div>
                       <p className="leading-relaxed text-muted-foreground">{q.explanation}</p>
                     </div>

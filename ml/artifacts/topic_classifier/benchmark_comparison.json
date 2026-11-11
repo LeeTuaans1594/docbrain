@@ -1,0 +1,40 @@
+{
+  "models": [
+    {
+      "model_name": "multinomial_nb_tfidf",
+      "val_accuracy": 1.0,
+      "val_macro_f1": 1.0,
+      "test_accuracy": 1.0,
+      "test_macro_f1": 1.0,
+      "train_time_ms": 20.6,
+      "avg_inference_ms_per_doc": 0.0869
+    },
+    {
+      "model_name": "logistic_regression_word_char",
+      "val_accuracy": 1.0,
+      "val_macro_f1": 1.0,
+      "test_accuracy": 1.0,
+      "test_macro_f1": 1.0,
+      "train_time_ms": 151.91,
+      "avg_inference_ms_per_doc": 0.4316
+    },
+    {
+      "model_name": "calibrated_linear_svc_word_char",
+      "val_accuracy": 1.0,
+      "val_macro_f1": 1.0,
+      "test_accuracy": 1.0,
+      "test_macro_f1": 1.0,
+      "train_time_ms": 151.58,
+      "avg_inference_ms_per_doc": 0.422
+    },
+    {
+      "model_name": "random_forest_tfidf",
+      "val_accuracy": 0.9444,
+      "val_macro_f1": 0.9429,
+      "test_accuracy": 1.0,
+      "test_macro_f1": 1.0,
+      "train_time_ms": 177.49,
+      "avg_inference_ms_per_doc": 0.6268
+    }
+  ]
+}

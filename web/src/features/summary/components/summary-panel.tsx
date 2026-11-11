@@ -6,7 +6,6 @@ import { FileText, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
-import { NliBadge } from "@/features/verification/components/nli-badge";
 import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
 import { useIsSplitView } from "@/features/study/workspace-shell";
 import { generateSummaryAction } from "../actions";
@@ -139,11 +138,10 @@ export function SummaryPanel() {
                   className="flex flex-col justify-between rounded-xl border bg-background/70 p-4 transition-colors hover:border-primary/30"
                 >
                   <div>
-                    {/* Dedicated Provenance Rail: NLI Stamp + Citation Index Chip sit on their own top line */}
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        {b.verdict && <NliBadge verdict={b.verdict} />}
-                      </div>
+                    <div className="mb-1.5 flex items-start justify-between gap-2.5">
+                      <h4 className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-foreground">
+                        {b.heading}
+                      </h4>
                       <button
                         type="button"
                         onClick={() => openSource(b.source)}
@@ -154,11 +152,6 @@ export function SummaryPanel() {
                         {shortCiteLabel(b.source.label, b.source.unitStart)}
                       </button>
                     </div>
-
-                    {/* Full-width Heading: never collides with badges regardless of length */}
-                    <h4 className="mb-1.5 w-full text-[15px] font-semibold leading-snug text-foreground">
-                      {b.heading}
-                    </h4>
 
                     <p className="text-[13.5px] leading-relaxed text-muted-foreground">{b.body}</p>
                   </div>

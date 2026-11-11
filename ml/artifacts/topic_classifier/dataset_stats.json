@@ -1,0 +1,26 @@
+{
+  "total_samples": 120,
+  "num_classes": 6,
+  "labels": [
+    "cntt",
+    "toan",
+    "kinh-te",
+    "khoa-hoc",
+    "xa-hoi",
+    "khac"
+  ],
+  "class_distribution": {
+    "cntt": 20,
+    "toan": 20,
+    "kinh-te": 20,
+    "khoa-hoc": 20,
+    "xa-hoi": 20,
+    "khac": 20
+  },
+  "splits": {
+    "train": 84,
+    "val": 18,
+    "test": 18
+  },
+  "leakage_overlap_train_test": 0
+}
