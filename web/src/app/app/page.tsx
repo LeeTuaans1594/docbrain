@@ -10,6 +10,7 @@ import { getDeps } from "@/server/container";
 import { listDueFlashcards } from "@/features/flashcards/service";
 import { StatusBadge } from "@/features/documents/components/status-badge";
 import { CategoryBadge } from "@/features/classification/components/category-badge";
+import { DOCUMENT_CATEGORIES } from "@/features/classification/classifier";
 
 export default function DashboardPage() {
   return (
@@ -77,12 +78,31 @@ async function Overview() {
         ))}
       </div>
 
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-serif text-lg font-semibold text-foreground">Tài liệu gần đây</h2>
-          <Link href="/app/documents" className="text-xs font-medium text-primary hover:underline">
-            Xem toàn bộ thư viện
-          </Link>
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="dashboard-domain-shortcuts">
+            {DOCUMENT_CATEGORIES.map((cat) => {
+              const cnt = items.filter((it) => it.classification?.category === cat.id).length;
+              if (cnt === 0) return null;
+              return (
+                <Link
+                  key={cat.id}
+                  href={`/app/documents?cat=${cat.id}`}
+                  data-testid={`dashboard-filter-${cat.id}`}
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted hover:text-foreground"
+                  title={`Xem nhanh tài liệu ${cat.label}`}
+                >
+                  <span aria-hidden>{cat.icon}</span>
+                  <span>{cat.shortLabel}</span>
+                  <span className="font-mono text-[11px] opacity-80">({cnt})</span>
+                </Link>
+              );
+            })}
+            <Link href="/app/documents" className="ml-1 text-xs font-medium text-primary hover:underline">
+              Xem toàn bộ thư viện
+            </Link>
+          </div>
         </div>
 
         {items.length === 0 ? (
