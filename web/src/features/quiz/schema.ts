@@ -61,3 +61,84 @@ export function gradeQuiz(questions: QuizQuestion[], answers: Record<number, num
   return { score, total: questions.length, wrongIds };
 }
 
+export const QUIZ_HISTORY_KEY = "quiz_history" as const;
+
+export interface WeakUnitStat {
+  unitStart: number;
+  label: string;
+  snippet: string;
+  missCount: number;
+}
+
+export interface QuizAttemptRecord {
+  id: string;
+  score: number;
+  total: number;
+  percentage: number;
+  difficulty: QuizDifficulty;
+  wrongUnits: { unitStart: number; label: string; snippet: string }[];
+  attemptedAt: string;
+}
+
+export interface QuizHistoryArtifact {
+  attempts: QuizAttemptRecord[];
+  weakUnits: WeakUnitStat[];
+  masteryPercentage: number;
+  updatedAt: string;
+}
+
+export function recordQuizAttempt(
+  existing: QuizHistoryArtifact | null | undefined,
+  attempt: {
+    score: number;
+    total: number;
+    difficulty: QuizDifficulty;
+    wrongUnits: { unitStart: number; label: string; snippet: string }[];
+  },
+): QuizHistoryArtifact {
+  const now = new Date().toISOString();
+  const percentage = attempt.total > 0 ? Math.round((attempt.score / attempt.total) * 100) : 0;
+  const newRecord: QuizAttemptRecord = {
+    id: `att_${Date.now()}`,
+    score: attempt.score,
+    total: attempt.total,
+    percentage,
+    difficulty: attempt.difficulty,
+    wrongUnits: attempt.wrongUnits,
+    attemptedAt: now,
+  };
+
+  const attempts = [newRecord, ...(existing?.attempts ?? [])].slice(0, 15);
+  const totalScore = attempts.reduce((s, a) => s + a.score, 0);
+  const totalQuestions = attempts.reduce((s, a) => s + a.total, 0);
+  const masteryPercentage = totalQuestions > 0 ? Math.round((totalScore / totalQuestions) * 100) : 0;
+
+  const weakMap = new Map<number, WeakUnitStat>();
+  for (const att of attempts) {
+    for (const w of att.wrongUnits) {
+      const prev = weakMap.get(w.unitStart);
+      if (prev) {
+        prev.missCount += 1;
+      } else {
+        weakMap.set(w.unitStart, {
+          unitStart: w.unitStart,
+          label: w.label,
+          snippet: w.snippet,
+          missCount: 1,
+        });
+      }
+    }
+  }
+  const weakUnits = Array.from(weakMap.values())
+    .sort((a, b) => b.missCount - a.missCount || a.unitStart - b.unitStart)
+    .slice(0, 6);
+
+  return {
+    attempts,
+    weakUnits,
+    masteryPercentage,
+    updatedAt: now,
+  };
+}
+
+

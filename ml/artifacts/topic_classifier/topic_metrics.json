@@ -1,6 +1,6 @@
 {
-  "model": "tfidf_word_char_logreg_6class",
-  "labels": [
+  "model": "TF-IDF (Word 1-2 + Char-wb 3-5) + LogisticRegression + OOD Gate",
+  "classes": [
     "cntt",
     "toan",
     "kinh-te",
@@ -8,22 +8,16 @@
     "xa-hoi",
     "khac"
   ],
-  "num_samples": 120,
+  "num_samples": 1200,
   "train_accuracy": 1.0,
   "train_macro_f1": 1.0,
+  "val_accuracy": 1.0,
+  "val_macro_f1": 1.0,
   "test_accuracy": 1.0,
   "test_macro_f1": 1.0,
-  "confusion_matrix_labels": [
-    "cntt",
-    "toan",
-    "kinh-te",
-    "khoa-hoc",
-    "xa-hoi",
-    "khac"
-  ],
   "test_confusion_matrix": [
     [
-      3,
+      30,
       0,
       0,
       0,
@@ -32,7 +26,7 @@
     ],
     [
       0,
-      3,
+      30,
       0,
       0,
       0,
@@ -41,7 +35,7 @@
     [
       0,
       0,
-      3,
+      30,
       0,
       0,
       0
@@ -50,7 +44,7 @@
       0,
       0,
       0,
-      3,
+      30,
       0,
       0
     ],
@@ -59,7 +53,7 @@
       0,
       0,
       0,
-      3,
+      30,
       0
     ],
     [
@@ -68,96 +62,93 @@
       0,
       0,
       0,
-      3
+      30
     ]
   ],
-  "benchmarks": [
-    {
-      "model_name": "multinomial_nb_tfidf",
-      "val_accuracy": 1.0,
-      "val_macro_f1": 1.0,
-      "test_accuracy": 1.0,
-      "test_macro_f1": 1.0,
-      "train_time_ms": 20.6,
-      "avg_inference_ms_per_doc": 0.0869
-    },
-    {
-      "model_name": "logistic_regression_word_char",
-      "val_accuracy": 1.0,
-      "val_macro_f1": 1.0,
-      "test_accuracy": 1.0,
-      "test_macro_f1": 1.0,
-      "train_time_ms": 151.91,
-      "avg_inference_ms_per_doc": 0.4316
-    },
-    {
-      "model_name": "calibrated_linear_svc_word_char",
-      "val_accuracy": 1.0,
-      "val_macro_f1": 1.0,
-      "test_accuracy": 1.0,
-      "test_macro_f1": 1.0,
-      "train_time_ms": 151.58,
-      "avg_inference_ms_per_doc": 0.422
-    },
-    {
-      "model_name": "random_forest_tfidf",
-      "val_accuracy": 0.9444,
-      "val_macro_f1": 0.9429,
-      "test_accuracy": 1.0,
-      "test_macro_f1": 1.0,
-      "train_time_ms": 177.49,
-      "avg_inference_ms_per_doc": 0.6268
-    }
-  ],
-  "classification_report": {
+  "per_class_report": {
     "cntt": {
       "precision": 1.0,
       "recall": 1.0,
       "f1-score": 1.0,
-      "support": 3.0
+      "support": 30.0
     },
     "toan": {
       "precision": 1.0,
       "recall": 1.0,
       "f1-score": 1.0,
-      "support": 3.0
+      "support": 30.0
     },
     "kinh-te": {
       "precision": 1.0,
       "recall": 1.0,
       "f1-score": 1.0,
-      "support": 3.0
+      "support": 30.0
     },
     "khoa-hoc": {
       "precision": 1.0,
       "recall": 1.0,
       "f1-score": 1.0,
-      "support": 3.0
+      "support": 30.0
     },
     "xa-hoi": {
       "precision": 1.0,
       "recall": 1.0,
       "f1-score": 1.0,
-      "support": 3.0
+      "support": 30.0
     },
     "khac": {
       "precision": 1.0,
       "recall": 1.0,
       "f1-score": 1.0,
-      "support": 3.0
+      "support": 30.0
     },
     "accuracy": 1.0,
     "macro avg": {
       "precision": 1.0,
       "recall": 1.0,
       "f1-score": 1.0,
-      "support": 18.0
+      "support": 180.0
     },
     "weighted avg": {
       "precision": 1.0,
       "recall": 1.0,
       "f1-score": 1.0,
-      "support": 18.0
+      "support": 180.0
     }
-  }
+  },
+  "benchmarks": {
+    "multinomial_nb_tfidf": {
+      "val_accuracy": 1.0,
+      "val_macro_f1": 1.0,
+      "test_accuracy": 1.0,
+      "test_macro_f1": 1.0,
+      "train_time_ms": 104.21,
+      "inference_ms_per_doc": 0.1087
+    },
+    "logistic_regression_hybrid_tfidf": {
+      "val_accuracy": 1.0,
+      "val_macro_f1": 1.0,
+      "test_accuracy": 1.0,
+      "test_macro_f1": 1.0,
+      "train_time_ms": 885.88,
+      "inference_ms_per_doc": 0.8098
+    },
+    "calibrated_linear_svm": {
+      "val_accuracy": 1.0,
+      "val_macro_f1": 1.0,
+      "test_accuracy": 1.0,
+      "test_macro_f1": 1.0,
+      "train_time_ms": 1169.03,
+      "inference_ms_per_doc": 0.5616
+    },
+    "random_forest_tfidf": {
+      "val_accuracy": 1.0,
+      "val_macro_f1": 1.0,
+      "test_accuracy": 1.0,
+      "test_macro_f1": 1.0,
+      "train_time_ms": 557.3,
+      "inference_ms_per_doc": 0.2007
+    }
+  },
+  "exported_web_features": 600
 }

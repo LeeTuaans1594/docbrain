@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { MemoryDocumentRepo } from "@/server/adapters/mock/memory-repo";
 import { MockLlm } from "@/server/adapters/mock/mock-llm";
-import { gradeQuiz } from "./schema";
+import { gradeQuiz, recordQuizAttempt } from "./schema";
 import { getOrGenerateQuiz } from "./service";
 
 async function seedReadyDoc(repo: MemoryDocumentRepo, userId = "u1") {
@@ -46,6 +46,32 @@ describe("F06 getOrGenerateQuiz & gradeQuiz", () => {
     // Grading logic
     const grade = gradeQuiz(first.artifact.questions, { 1: 0, 2: 1, 3: 0 });
     expect(grade).toEqual({ score: 2, total: 3, wrongIds: [2] });
+  });
+
+  it("records quiz attempts and aggregates weak-spot units (F19)", () => {
+    const h1 = recordQuizAttempt(null, {
+      score: 2,
+      total: 3,
+      difficulty: "medium",
+      wrongUnits: [{ unitStart: 2, label: "Trang 2", snippet: "Sai số bình phương trung bình" }],
+    });
+    expect(h1.attempts).toHaveLength(1);
+    expect(h1.masteryPercentage).toBe(67);
+    expect(h1.weakUnits[0]).toMatchObject({ unitStart: 2, missCount: 1 });
+
+    const h2 = recordQuizAttempt(h1, {
+      score: 1,
+      total: 3,
+      difficulty: "hard",
+      wrongUnits: [
+        { unitStart: 2, label: "Trang 2", snippet: "Sai số bình phương trung bình" },
+        { unitStart: 1, label: "Trang 1", snippet: "Hồi quy tuyến tính" },
+      ],
+    });
+    expect(h2.attempts).toHaveLength(2);
+    expect(h2.masteryPercentage).toBe(50);
+    expect(h2.weakUnits[0]).toMatchObject({ unitStart: 2, missCount: 2 });
+    expect(h2.weakUnits[1]).toMatchObject({ unitStart: 1, missCount: 1 });
   });
 });
 

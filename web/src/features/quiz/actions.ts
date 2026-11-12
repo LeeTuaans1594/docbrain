@@ -4,7 +4,15 @@ import { z } from "zod";
 import { getDeps } from "@/server/container";
 import { requireUser } from "@/server/dal/session";
 import { log } from "@/server/logger";
-import { QuizCountSchema, QuizDifficultySchema, type QuizArtifact, type QuizDifficulty } from "./schema";
+import {
+  QUIZ_HISTORY_KEY,
+  QuizCountSchema,
+  QuizDifficultySchema,
+  recordQuizAttempt,
+  type QuizArtifact,
+  type QuizDifficulty,
+  type QuizHistoryArtifact,
+} from "./schema";
 import { getOrGenerateQuiz } from "./service";
 
 const RequestSchema = z.object({
@@ -40,5 +48,41 @@ export async function generateQuizAction(input: {
     const code = err instanceof Error ? err.message : "unknown";
     log("error", "quiz.failed", { code });
     return { ok: false, error: ERRORS[code] ?? "AI gặp lỗi khi tạo câu hỏi, hãy thử lại." };
+  }
+}
+
+export async function getQuizHistoryAction(documentId: string): Promise<QuizHistoryArtifact | null> {
+  try {
+    const { id: userId } = await requireUser();
+    const deps = await getDeps();
+    return await deps.repo.getArtifact<QuizHistoryArtifact>(userId, documentId, QUIZ_HISTORY_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveQuizAttemptAction(input: {
+  documentId: string;
+  score: number;
+  total: number;
+  difficulty: QuizDifficulty;
+  wrongUnits: { unitStart: number; label: string; snippet: string }[];
+}): Promise<{ ok: true; history: QuizHistoryArtifact } | { ok: false; error: string }> {
+  try {
+    const { id: userId } = await requireUser();
+    const deps = await getDeps();
+    const existing = await deps.repo.getArtifact<QuizHistoryArtifact>(userId, input.documentId, QUIZ_HISTORY_KEY);
+    const updated = recordQuizAttempt(existing, {
+      score: input.score,
+      total: input.total,
+      difficulty: input.difficulty,
+      wrongUnits: input.wrongUnits,
+    });
+    await deps.repo.saveArtifact(userId, input.documentId, QUIZ_HISTORY_KEY, updated);
+    return { ok: true, history: updated };
+  } catch (err) {
+    const code = err instanceof Error ? err.message : "unknown";
+    log("error", "quiz.history_failed", { code });
+    return { ok: false, error: "Không thể lưu lịch sử làm bài." };
   }
 }

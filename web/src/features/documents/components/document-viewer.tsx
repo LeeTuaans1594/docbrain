@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { shortCiteLabel } from "@/features/chat/citations";
 import { CategoryBadge } from "@/features/classification/components/category-badge";
 import { ReaderModeBanner, WorkspaceModeToggle } from "@/features/study/workspace-shell";
+import { StudyGuideToolbar } from "@/features/study/study-guide-toolbar";
 import { getMyDocument } from "../queries";
 import { StatusBadge } from "./status-badge";
 import { highlightSegments } from "../highlight";
@@ -55,6 +56,7 @@ export async function DocumentHeaderBar({ params }: { params: Promise<{ id: stri
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         {classification && <CategoryBadge classification={classification} compact />}
+        <StudyGuideToolbar documentId={doc.id} />
         <WorkspaceModeToggle />
         <StatusBadge status={doc.status} />
       </div>

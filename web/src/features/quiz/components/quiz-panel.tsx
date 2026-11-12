@@ -1,22 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { CheckCircle2, HelpCircle, Loader2, RefreshCw, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, HelpCircle, Loader2, RefreshCw, Target, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
 import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
-import { generateQuizAction } from "../actions";
+import { generateQuizAction, getQuizHistoryAction, saveQuizAttemptAction } from "../actions";
 import {
   gradeQuiz,
   QUIZ_COUNTS,
   QUIZ_DIFFICULTY_LABELS,
   type QuizArtifact,
   type QuizDifficulty,
+  type QuizHistoryArtifact,
 } from "../schema";
 
-/** F06: Interactive MCQ quiz with count/difficulty controls, grading, wrong-answer filter, and page citations. */
+/** F06 + F19: Interactive MCQ quiz with grading, attempt history, and weak-spot unit diagnosis. */
 export function QuizPanel() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -28,6 +29,13 @@ export function QuizPanel() {
   const [onlyWrong, setOnlyWrong] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [history, setHistory] = useState<QuizHistoryArtifact | null>(null);
+
+  useEffect(() => {
+    void getQuizHistoryAction(id).then((h) => {
+      if (h) setHistory(h);
+    });
+  }, [id]);
 
   async function startQuiz(force = false) {
     setLoading(true);
@@ -42,6 +50,29 @@ export function QuizPanel() {
     setAnswers({});
     setSubmitted(false);
     setOnlyWrong(false);
+  }
+
+  async function handleSubmitQuiz() {
+    if (!artifact) return;
+    setSubmitted(true);
+    const g = gradeQuiz(artifact.questions, answers);
+    const wrongUnits = artifact.questions
+      .filter((q) => g.wrongIds.includes(q.id))
+      .map((q) => ({
+        unitStart: q.source.unitStart,
+        label: q.source.label,
+        snippet: q.source.snippet,
+      }));
+    const saved = await saveQuizAttemptAction({
+      documentId: id,
+      score: g.score,
+      total: g.total,
+      difficulty: artifact.difficulty,
+      wrongUnits,
+    });
+    if (saved.ok) {
+      setHistory(saved.history);
+    }
   }
 
   const openSource = (s: Source) => {
@@ -121,6 +152,53 @@ export function QuizPanel() {
       </div>
 
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto pr-1" aria-live="polite">
+        {history && history.attempts.length > 0 && (
+          <div
+            className="space-y-2 rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-xs"
+            data-testid="quiz-history-banner"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+                <Target className="size-3.5 text-primary" aria-hidden />
+                Mức độ nắm vững: <span className="font-mono text-primary">{history.masteryPercentage}%</span> (qua{" "}
+                {history.attempts.length} lần làm đề)
+              </span>
+              <span className="font-mono text-[11px] text-muted-foreground">
+                Gần nhất: {history.attempts[0].score}/{history.attempts[0].total} câu đúng
+              </span>
+            </div>
+            {history.weakUnits.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1" data-testid="quiz-weak-units">
+                <span className="inline-flex items-center gap-1 font-medium text-amber-800 dark:text-amber-300">
+                  <AlertCircle className="size-3.5 shrink-0" aria-hidden />
+                  Mục cần ôn lại:
+                </span>
+                {history.weakUnits.map((w) => (
+                  <button
+                    key={w.unitStart}
+                    type="button"
+                    data-testid={`weak-unit-${w.unitStart}`}
+                    onClick={() =>
+                      openSource({
+                        sid: w.unitStart,
+                        unitStart: w.unitStart,
+                        unitEnd: w.unitStart,
+                        label: w.label,
+                        snippet: w.snippet,
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-900 transition-colors hover:bg-amber-500/20 dark:text-amber-200"
+                    title={`${w.label} — Bấm để mở phần này và đọc lại`}
+                  >
+                    <span>{shortCiteLabel(w.label, w.unitStart)}</span>
+                    <span className="opacity-75">(sai {w.missCount} lần)</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {loading && (
           <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground" data-testid="quiz-loading">
             <Loader2 className="size-4 animate-spin" /> Đang tạo {count} câu hỏi trắc nghiệm…
@@ -244,7 +322,7 @@ export function QuizPanel() {
                 className="w-full"
                 data-testid="quiz-submit"
                 disabled={Object.keys(answers).length < artifact.questions.length}
-                onClick={() => setSubmitted(true)}
+                onClick={() => void handleSubmitQuiz()}
               >
                 Chấm điểm ({Object.keys(answers).length}/{artifact.questions.length} câu đã chọn)
               </Button>

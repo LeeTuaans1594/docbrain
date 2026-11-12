@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { classifyDocumentText } from "./classifier";
+import { classifyDocumentText, predictWithTrainedMlWeights } from "./classifier";
 
-describe("F17 / ML04 classifyDocumentText across all 6 domains", () => {
+describe("F17 / ML04 / ML05 classifyDocumentText & trained ML weights", () => {
+  it("executes mathematical TF-IDF + LogisticRegression inference from exported ml-weights.json (ML05)", () => {
+    const mathPred = predictWithTrainedMlWeights(
+      "Định lý cơ bản của giải tích Newton-Leibniz tính tích phân xác định, đạo hàm riêng và ma trận khả nghịch",
+    );
+    expect(mathPred.category).toBe("toan");
+    expect(mathPred.probability).toBeGreaterThan(0.5);
+
+    const csPred = predictWithTrainedMlWeights(
+      "Kiến trúc hệ thống cơ sở dữ liệu vector pgvector, thuật toán học máy machine learning và mạng nơ-ron",
+    );
+    expect(csPred.category).toBe("cntt");
+    expect(csPred.probability).toBeGreaterThan(0.5);
+  });
   it("classifies mathematics textbook into `toan`", () => {
     const res = classifyDocumentText(
       "Giao-trinh-Giai-tich-va-Dai-so-tuyen-tinh.pdf",

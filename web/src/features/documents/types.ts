@@ -2,6 +2,8 @@
 
 export type DocumentKind = "pdf" | "docx";
 
+export type FileFormat = "pdf" | "docx" | "pptx" | "md" | "txt";
+
 export type DocumentStatus = "uploaded" | "parsing" | "embedding" | "ready" | "failed";
 
 /** A citable unit: a PDF page or a DOCX section. `index` is 1-based. */
@@ -63,17 +65,29 @@ export const LIMITS = {
   minCharsPerPage: 20,
 } as const;
 
-export const ACCEPTED_MIME: Record<string, DocumentKind> = {
+export const ACCEPTED_MIME: Record<string, FileFormat> = {
   "application/pdf": "pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+  "text/markdown": "md",
+  "text/plain": "txt",
 };
 
-export function detectKind(file: { name: string; type: string }): DocumentKind | null {
-  if (ACCEPTED_MIME[file.type]) return ACCEPTED_MIME[file.type];
+export function detectFormat(file: { name: string; type: string }): FileFormat | null {
   const ext = file.name.toLowerCase().split(".").pop();
   if (ext === "pdf") return "pdf";
   if (ext === "docx") return "docx";
+  if (ext === "pptx") return "pptx";
+  if (ext === "md" || ext === "markdown") return "md";
+  if (ext === "txt") return "txt";
+  if (ACCEPTED_MIME[file.type]) return ACCEPTED_MIME[file.type];
   return null;
+}
+
+export function detectKind(file: { name: string; type: string }): DocumentKind | null {
+  const fmt = detectFormat(file);
+  if (!fmt) return null;
+  return fmt === "pdf" ? "pdf" : "docx";
 }
 
 /** Client-side pre-checks before parsing. Returns the kind or an error code. */

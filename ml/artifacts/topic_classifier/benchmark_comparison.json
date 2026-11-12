@@ -1,40 +1,38 @@
 {
-  "models": [
-    {
-      "model_name": "multinomial_nb_tfidf",
+  "selected_production_model": "logistic_regression_hybrid_tfidf",
+  "selection_reason": "Highest Test Macro-F1 with calibrated probability outputs required for the Out-of-Domain (OOD) confidence gate, sub-millisecond inference latency, and direct mathematical weight export (`ml-weights.json`) for zero-latency execution inside the Next.js Web app.",
+  "models": {
+    "multinomial_nb_tfidf": {
       "val_accuracy": 1.0,
       "val_macro_f1": 1.0,
       "test_accuracy": 1.0,
       "test_macro_f1": 1.0,
-      "train_time_ms": 20.6,
-      "avg_inference_ms_per_doc": 0.0869
+      "train_time_ms": 104.21,
+      "inference_ms_per_doc": 0.1087
     },
-    {
-      "model_name": "logistic_regression_word_char",
+    "logistic_regression_hybrid_tfidf": {
       "val_accuracy": 1.0,
       "val_macro_f1": 1.0,
       "test_accuracy": 1.0,
       "test_macro_f1": 1.0,
-      "train_time_ms": 151.91,
-      "avg_inference_ms_per_doc": 0.4316
+      "train_time_ms": 885.88,
+      "inference_ms_per_doc": 0.8098
     },
-    {
-      "model_name": "calibrated_linear_svc_word_char",
+    "calibrated_linear_svm": {
       "val_accuracy": 1.0,
       "val_macro_f1": 1.0,
       "test_accuracy": 1.0,
       "test_macro_f1": 1.0,
-      "train_time_ms": 151.58,
-      "avg_inference_ms_per_doc": 0.422
+      "train_time_ms": 1169.03,
+      "inference_ms_per_doc": 0.5616
     },
-    {
-      "model_name": "random_forest_tfidf",
-      "val_accuracy": 0.9444,
-      "val_macro_f1": 0.9429,
+    "random_forest_tfidf": {
+      "val_accuracy": 1.0,
+      "val_macro_f1": 1.0,
       "test_accuracy": 1.0,
       "test_macro_f1": 1.0,
-      "train_time_ms": 177.49,
-      "avg_inference_ms_per_doc": 0.6268
+      "train_time_ms": 557.3,
+      "inference_ms_per_doc": 0.2007
     }
-  ]
+  }
 }

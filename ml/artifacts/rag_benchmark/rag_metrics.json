@@ -1,0 +1,128 @@
+{
+  "benchmark_name": "DocBrain Multi-Document RAG Retrieval Evaluation (ML06)",
+  "num_chunks": 45,
+  "num_queries": 60,
+  "rrf_constant_k": 60,
+  "methods": {
+    "lexical_exact_tfidf": {
+      "recall_at_1": 0.8333,
+      "recall_at_3": 0.9,
+      "recall_at_5": 0.9167,
+      "mrr_at_5": 0.8708,
+      "ndcg_at_5": 0.8805,
+      "avg_latency_ms": 3.6476,
+      "breakdown_by_query_type": {
+        "vi_diacritic": {
+          "recall_at_1": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0
+        },
+        "vi_no_diacritic": {
+          "recall_at_1": 0.4,
+          "mrr_at_5": 0.5167,
+          "ndcg_at_5": 0.5549
+        },
+        "bilingual_en_vi": {
+          "recall_at_1": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0
+        },
+        "noise_resilience": {
+          "recall_at_1": 0.9333,
+          "mrr_at_5": 0.9667,
+          "ndcg_at_5": 0.9672
+        }
+      }
+    },
+    "lexical_unaccent_bm25": {
+      "recall_at_1": 0.9833,
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "mrr_at_5": 0.9917,
+      "ndcg_at_5": 0.9918,
+      "avg_latency_ms": 2.9591,
+      "breakdown_by_query_type": {
+        "vi_diacritic": {
+          "recall_at_1": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0
+        },
+        "vi_no_diacritic": {
+          "recall_at_1": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0
+        },
+        "bilingual_en_vi": {
+          "recall_at_1": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0
+        },
+        "noise_resilience": {
+          "recall_at_1": 0.9333,
+          "mrr_at_5": 0.9667,
+          "ndcg_at_5": 0.9672
+        }
+      }
+    },
+    "dense_semantic_vector": {
+      "recall_at_1": 0.9167,
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "mrr_at_5": 0.9583,
+      "ndcg_at_5": 0.9574,
+      "avg_latency_ms": 6.0483,
+      "breakdown_by_query_type": {
+        "vi_diacritic": {
+          "recall_at_1": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0
+        },
+        "vi_no_diacritic": {
+          "recall_at_1": 0.9333,
+          "mrr_at_5": 0.9667,
+          "ndcg_at_5": 0.9754
+        },
+        "bilingual_en_vi": {
+          "recall_at_1": 0.9333,
+          "mrr_at_5": 0.9667,
+          "ndcg_at_5": 0.9754
+        },
+        "noise_resilience": {
+          "recall_at_1": 0.8,
+          "mrr_at_5": 0.9,
+          "ndcg_at_5": 0.8788
+        }
+      }
+    },
+    "docbrain_domain_hybrid_rrf": {
+      "recall_at_1": 1.0,
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "mrr_at_5": 1.0,
+      "ndcg_at_5": 0.9973,
+      "avg_latency_ms": 0.1077,
+      "breakdown_by_query_type": {
+        "vi_diacritic": {
+          "recall_at_1": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0
+        },
+        "vi_no_diacritic": {
+          "recall_at_1": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0
+        },
+        "bilingual_en_vi": {
+          "recall_at_1": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 1.0
+        },
+        "noise_resilience": {
+          "recall_at_1": 1.0,
+          "mrr_at_5": 1.0,
+          "ndcg_at_5": 0.9893
+        }
+      }
+    }
+  }
+}

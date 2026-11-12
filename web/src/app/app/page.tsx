@@ -11,6 +11,8 @@ import { listDueFlashcards } from "@/features/flashcards/service";
 import { StatusBadge } from "@/features/documents/components/status-badge";
 import { CategoryBadge } from "@/features/classification/components/category-badge";
 import { resolveCategoryMeta, type ResolvedCategoryMeta } from "@/features/classification/classifier";
+import { QUIZ_HISTORY_KEY, type QuizHistoryArtifact } from "@/features/quiz/schema";
+import { shortCiteLabel } from "@/features/chat/citations";
 
 export default function DashboardPage() {
   return (
@@ -77,6 +79,32 @@ async function Overview() {
     return b.count - a.count || a.meta.shortLabel.localeCompare(b.meta.shortLabel);
   });
 
+  // Aggregate Weak-Spot Units across all documents with quiz_history
+  const globalWeakSpots: {
+    docId: string;
+    docTitle: string;
+    unitStart: number;
+    label: string;
+    snippet: string;
+    missCount: number;
+  }[] = [];
+  for (const item of items) {
+    const qh = item.doc.progress.artifacts?.[QUIZ_HISTORY_KEY] as QuizHistoryArtifact | undefined;
+    if (qh?.weakUnits?.length) {
+      for (const w of qh.weakUnits) {
+        globalWeakSpots.push({
+          docId: item.doc.id,
+          docTitle: item.doc.title,
+          unitStart: w.unitStart,
+          label: w.label,
+          snippet: w.snippet,
+          missCount: w.missCount,
+        });
+      }
+    }
+  }
+  globalWeakSpots.sort((a, b) => b.missCount - a.missCount);
+
   return (
     <div className="space-y-6">
       {/* Unified 4-column Scholarly Ledger Bar */}
@@ -128,30 +156,66 @@ async function Overview() {
           </div>
         ) : (
           <ul className="divide-y overflow-hidden rounded-xl border bg-card shadow-2xs">
-            {items.slice(0, 6).map(({ doc: d, classification }) => (
-              <li key={d.id}>
-                <Link
-                  href={`/app/documents/${d.id}`}
-                  className="flex items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-muted/40"
-                >
-                  <FileText className="size-4 shrink-0 text-primary" aria-hidden />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate font-medium text-foreground">{d.title}</p>
-                      {classification && <CategoryBadge classification={classification} compact />}
+            {items.slice(0, 6).map(({ doc: d, classification }) => {
+              const qh = d.progress.artifacts?.[QUIZ_HISTORY_KEY] as QuizHistoryArtifact | undefined;
+              return (
+                <li key={d.id}>
+                  <Link
+                    href={`/app/documents/${d.id}`}
+                    className="flex items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-muted/40"
+                  >
+                    <FileText className="size-4 shrink-0 text-primary" aria-hidden />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate font-medium text-foreground">{d.title}</p>
+                        {classification && <CategoryBadge classification={classification} compact />}
+                        {qh && qh.attempts.length > 0 && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-800 dark:text-emerald-300"
+                            data-testid="doc-mastery-badge"
+                          >
+                            🎯 Đạt {qh.masteryPercentage}% ({qh.attempts.length} đề)
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-mono text-[11px] text-muted-foreground">
+                        {d.kind.toUpperCase()} · {d.unitCount} {d.kind === "pdf" ? "trang" : "mục"}
+                      </p>
                     </div>
-                    <p className="font-mono text-[11px] text-muted-foreground">
-                      {d.kind.toUpperCase()} · {d.unitCount} {d.kind === "pdf" ? "trang" : "mục"}
-                    </p>
-                  </div>
-                  <StatusBadge status={d.status} />
-                  <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                </Link>
-              </li>
-            ))}
+                    <StatusBadge status={d.status} />
+                    <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
+
+      {globalWeakSpots.length > 0 && (
+        <section className="space-y-2.5 rounded-xl border border-amber-500/25 bg-amber-500/5 p-4" data-testid="dashboard-weak-spots">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-serif text-base font-semibold text-foreground">
+              🎯 Chẩn đoán lỗ hổng kiến thức (Mục cần củng cố)
+            </h2>
+            <span className="text-xs text-muted-foreground">Bấm để mở ngay trang/mục hay làm sai khi thi Quiz</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {globalWeakSpots.slice(0, 6).map((w, idx) => (
+              <Link
+                key={`${w.docId}-${w.unitStart}-${idx}`}
+                href={`/app/documents/${w.docId}?u=${w.unitStart}&q=${encodeURIComponent(w.snippet)}`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-background px-3 py-1.5 text-xs transition-colors hover:border-amber-500 hover:bg-amber-500/10"
+              >
+                <span className="max-w-[200px] truncate font-medium text-foreground">{w.docTitle}</span>
+                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-900 dark:text-amber-200">
+                  {shortCiteLabel(w.label, w.unitStart)} (sai {w.missCount} lần)
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

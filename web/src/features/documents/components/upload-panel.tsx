@@ -22,7 +22,7 @@ type Phase =
   | { name: "error"; message: string };
 
 const MESSAGES: Record<string, string> = {
-  unsupported: "Chỉ hỗ trợ file PDF (.pdf) và Word (.docx).",
+  unsupported: "Chỉ hỗ trợ file PDF (.pdf), Word (.docx), PowerPoint (.pptx), Markdown (.md) và Văn bản (.txt).",
   too_large: `File quá lớn (tối đa ${LIMITS.maxFileBytes / 1024 / 1024} MB).`,
   empty: "File rỗng.",
   old_browser: "Trình duyệt quá cũ để đọc tài liệu. Hãy cập nhật Chrome/Edge/Firefox/Safari bản mới.",
@@ -148,11 +148,13 @@ export function UploadPanel() {
         >
           <UploadCloud className="size-10 text-primary" aria-hidden />
           <p className="font-medium">Kéo thả file vào đây hoặc bấm để chọn</p>
-          <p className="text-xs text-muted-foreground">PDF có chữ hoặc Word (.docx) · tối đa 50 MB</p>
+          <p className="text-xs text-muted-foreground">
+            Hỗ trợ PDF (.pdf), Word (.docx), Slide PowerPoint (.pptx), Markdown (.md) & Text (.txt) · tối đa 50 MB
+          </p>
           <input
             ref={inputRef}
             type="file"
-            accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            accept=".pdf,.docx,.pptx,.md,.markdown,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/markdown,text/plain"
             className="hidden"
             data-testid="file-input"
             onChange={(e) => {

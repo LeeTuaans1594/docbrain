@@ -4,8 +4,8 @@
  * Messages are namespaced with `source: "docbrain"` because PDF.js, when loaded
  * inside a worker, posts its own internal messages on the same channel.
  */
-import { parseDocx, parsePdf } from "./parsers";
-import type { DocumentKind, ParsedDocument } from "../types";
+import { parseDocx, parseMarkdownOrText, parsePdf, parsePptx } from "./parsers";
+import { detectFormat, type DocumentKind, type ParsedDocument } from "../types";
 
 export const SOURCE = "docbrain" as const;
 
@@ -25,10 +25,15 @@ self.addEventListener("message", async (e: MessageEvent<WorkerRequest>) => {
   try {
     const buf = await file.arrayBuffer();
     const onProgress = (done: number, total: number) => post({ type: "progress", done, total });
+    const fmt = detectFormat({ name: file.name, type: file.type });
     const doc =
-      kind === "pdf"
+      kind === "pdf" || fmt === "pdf"
         ? await parsePdf(new Uint8Array(buf), file.name, onProgress)
-        : await parseDocx(buf, file.name, onProgress);
+        : fmt === "pptx"
+          ? await parsePptx(buf, file.name, onProgress)
+          : fmt === "md" || fmt === "txt"
+            ? await parseMarkdownOrText(buf, file.name, onProgress)
+            : await parseDocx(buf, file.name, onProgress);
     post({ type: "done", doc });
   } catch (err) {
     console.error("[parser.worker]", err);

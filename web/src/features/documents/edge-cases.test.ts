@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import JSZip from "jszip";
 import { basicClean, decodeHtmlEntities, reflowLines } from "@/lib/text-normalize";
-import { splitDocxHtml } from "./parsing/parsers";
+import { parseMarkdownOrText, parsePptx, splitDocxHtml } from "./parsing/parsers";
 import { splitSentences } from "./chunker";
 import { highlightSegments } from "./highlight";
 import { buildUnitSources, extractRepresentativeSnippet } from "@/features/study/sources";
@@ -170,6 +171,50 @@ describe("Edge-case & Non-standard Document Hardening Suite", () => {
       const tinyFile = classifyDocumentText("note.pdf", "Alo 1 2 3");
       expect(tinyFile.category).toBe("khac");
       expect(tinyFile.isNoise).toBe(true);
+    });
+  });
+
+  describe("6. Multi-format Ingestion: PowerPoint (.pptx) & Markdown/Text (.md, .txt)", () => {
+    it("parses .pptx slide decks in numerical slide order with speaker notes", async () => {
+      const zip = new JSZip();
+      zip.file(
+        "ppt/slides/slide1.xml",
+        `<p:sld><p:cSld><p:spTree><p:sp><p:txBody>
+          <a:p><a:r><a:t>Bài giảng 1: Mạng Nơ-ron Tích chập (CNN)</a:t></a:r></a:p>
+          <a:p><a:r><a:t>CNN sử dụng phép tích chập 2D để trích xuất đặc trưng không gian từ ảnh.</a:t></a:r></a:p>
+        </p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
+      );
+      zip.file(
+        "ppt/slides/slide2.xml",
+        `<p:sld><p:cSld><p:spTree><p:sp><p:txBody>
+          <a:p><a:r><a:t>Cơ chế Pooling &amp; Fully Connected</a:t></a:r></a:p>
+          <a:p><a:r><a:t>Max Pooling giúp giảm chiều dữ liệu và bất biến với phép tịnh tiến nhỏ.</a:t></a:r></a:p>
+        </p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
+      );
+      zip.file(
+        "ppt/notesSlides/notesSlide1.xml",
+        `<p:notes><p:cSld><p:spTree><p:sp><p:txBody>
+          <a:p><a:r><a:t>Nhấn mạnh sự khác biệt giữa kernel 3x3 và 5x5 cho sinh viên.</a:t></a:r></a:p>
+        </p:txBody></p:sp></p:spTree></p:cSld></p:notes>`,
+      );
+      const buf = await zip.generateAsync({ type: "arraybuffer" });
+      const parsed = await parsePptx(buf, "Slide_AI_CNN.pptx");
+      expect(parsed.title).toBe("Slide_AI_CNN");
+      expect(parsed.units).toHaveLength(2);
+      expect(parsed.units[0].label).toBe("Slide 1: Bài giảng 1: Mạng Nơ-ron Tích chập (CNN)");
+      expect(parsed.units[0].text).toContain("CNN sử dụng phép tích chập 2D");
+      expect(parsed.units[0].text).toContain("Ghi chú slide: Nhấn mạnh sự khác biệt giữa kernel 3x3");
+      expect(parsed.units[1].label).toBe("Slide 2: Cơ chế Pooling & Fully Connected");
+    });
+
+    it("parses Markdown (.md) into heading-labelled sections", async () => {
+      const md = `# Chương 1: Kiến trúc RAG\nRetrieval-Augmented Generation kết hợp tìm kiếm và sinh văn bản.\n\n## 1.1. Hybrid Search\nKết hợp BM25 và pgvector bằng thuật toán RRF.`;
+      const ab = new TextEncoder().encode(md).buffer as ArrayBuffer;
+      const parsed = await parseMarkdownOrText(ab, "Tai_lieu_RAG.md");
+      expect(parsed.title).toBe("Tai_lieu_RAG");
+      expect(parsed.units).toHaveLength(2);
+      expect(parsed.units[0].label).toBe("Mục 1: Chương 1: Kiến trúc RAG");
+      expect(parsed.units[1].label).toBe("Mục 2: 1.1. Hybrid Search");
     });
   });
 });

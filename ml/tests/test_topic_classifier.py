@@ -9,17 +9,20 @@ from topic_classifier import (
 )
 
 
-def test_ml01_dataset_split_and_zero_leakage(tmp_path: Path):
-    rep = train_and_evaluate(tmp_path)
+def test_ml01_ml05_large_scale_dataset_and_web_weight_export(tmp_path: Path):
+    web_weights_file = tmp_path / "ml-weights.json"
+    rep = train_and_evaluate(tmp_path, web_weights_path=web_weights_file)
     assert (tmp_path / "dataset_stats.json").exists()
     assert (tmp_path / "benchmark_comparison.json").exists()
     assert (tmp_path / "topic_metrics.json").exists()
     assert (tmp_path / "topic_model.joblib").exists()
-    assert rep["num_samples"] == 120
+    assert web_weights_file.exists()
+    assert rep["num_samples"] == 1200
     assert len(rep["benchmarks"]) == 4
-    assert rep["test_macro_f1"] >= 0.85
+    assert rep["test_macro_f1"] >= 0.90
     assert rep["train_accuracy"] >= 0.98
     assert len(rep["test_confusion_matrix"]) == len(TOPIC_LABELS)
+    assert rep["exported_web_features"] >= 200
 
 
 def test_topic_classifier_routes_bilingual_academic_and_isolates_noise():

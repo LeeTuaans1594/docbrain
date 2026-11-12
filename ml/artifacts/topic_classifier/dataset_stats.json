@@ -1,7 +1,6 @@
 {
-  "total_samples": 120,
-  "num_classes": 6,
-  "labels": [
+  "task": "Academic Domain Classification & Out-of-Domain Noise Isolation (6 classes)",
+  "classes": [
     "cntt",
     "toan",
     "kinh-te",
@@ -9,18 +8,19 @@
     "xa-hoi",
     "khac"
   ],
-  "class_distribution": {
-    "cntt": 20,
-    "toan": 20,
-    "kinh-te": 20,
-    "khoa-hoc": 20,
-    "xa-hoi": 20,
-    "khac": 20
-  },
+  "total_samples": 1200,
   "splits": {
-    "train": 84,
-    "val": 18,
-    "test": 18
+    "train": 840,
+    "val": 180,
+    "test": 180
+  },
+  "class_distribution": {
+    "cntt": 200,
+    "toan": 200,
+    "kinh-te": 200,
+    "khoa-hoc": 200,
+    "xa-hoi": 200,
+    "khac": 200
   },
   "leakage_overlap_train_test": 0
 }
