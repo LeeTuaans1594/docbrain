@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { shortCiteLabel, splitCitations, type Source } from "../citations";
 import { NOT_FOUND } from "../prompts";
 import { getDocumentClassificationAction } from "@/features/classification/actions";
-import { CATEGORY_META, type ClassificationArtifact } from "@/features/classification/classifier";
+import { resolveCategoryMeta, type ClassificationArtifact } from "@/features/classification/classifier";
 import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
 
 interface Message {
@@ -116,7 +116,7 @@ export function ChatPanel() {
     });
   };
 
-  const catMeta = clsInfo ? CATEGORY_META[clsInfo.classification.category] : null;
+  const catMeta = clsInfo ? resolveCategoryMeta(clsInfo.classification) : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="chat-panel">

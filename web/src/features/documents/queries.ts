@@ -13,7 +13,7 @@ export async function listMyDocuments() {
 export async function listMyDocumentsWithClassification() {
   const user = await requireUser();
   const deps = await getDeps();
-  return listClassifiedDocuments(deps.repo, user.id);
+  return listClassifiedDocuments(deps.repo, user.id, deps.llm);
 }
 
 export async function getMyDocument(id: string) {
@@ -25,7 +25,7 @@ export async function getMyDocument(id: string) {
   let classification: DocumentClassification | null = null;
   if (doc.status === "ready") {
     try {
-      classification = await getOrClassifyDocument(deps.repo, user.id, id);
+      classification = await getOrClassifyDocument(deps.repo, user.id, id, deps.llm);
     } catch {
       classification = null;
     }

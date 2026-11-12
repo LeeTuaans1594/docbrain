@@ -104,7 +104,7 @@ export async function ingestBatch(
       progress: { unitsReceived, chunksTotal: counts.total, chunksEmbedded: counts.embedded },
     });
     if (done) {
-      await getOrClassifyDocument(deps.repo, user.id, docId).catch(() => null);
+      await getOrClassifyDocument(deps.repo, user.id, docId, deps.llm).catch(() => null);
     }
     return updated!;
   } catch (err) {

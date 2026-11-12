@@ -10,7 +10,7 @@ import { getDeps } from "@/server/container";
 import { listDueFlashcards } from "@/features/flashcards/service";
 import { StatusBadge } from "@/features/documents/components/status-badge";
 import { CategoryBadge } from "@/features/classification/components/category-badge";
-import { DOCUMENT_CATEGORIES } from "@/features/classification/classifier";
+import { resolveCategoryMeta, type ResolvedCategoryMeta } from "@/features/classification/classifier";
 
 export default function DashboardPage() {
   return (
@@ -59,6 +59,24 @@ async function Overview() {
     { label: "Trang / mục đã đọc", value: units, icon: FileText },
     { label: `Thẻ cần ôn hôm nay (${totalCards} tổng)`, value: due.length, icon: Layers },
   ];
+
+  // Dynamically derive existing categories from the user's documents
+  const catMap = new Map<string, { meta: ResolvedCategoryMeta; count: number }>();
+  for (const item of items) {
+    const meta = resolveCategoryMeta(item.classification);
+    const prev = catMap.get(meta.id);
+    if (prev) {
+      prev.count += 1;
+    } else {
+      catMap.set(meta.id, { meta, count: 1 });
+    }
+  }
+  const existingCategories = Array.from(catMap.values()).sort((a, b) => {
+    if (a.meta.id === "khac") return 1;
+    if (b.meta.id === "khac") return -1;
+    return b.count - a.count || a.meta.shortLabel.localeCompare(b.meta.shortLabel);
+  });
+
   return (
     <div className="space-y-6">
       {/* Unified 4-column Scholarly Ledger Bar */}
@@ -82,23 +100,19 @@ async function Overview() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-serif text-lg font-semibold text-foreground">Tài liệu gần đây</h2>
           <div className="flex flex-wrap items-center gap-1.5" data-testid="dashboard-domain-shortcuts">
-            {DOCUMENT_CATEGORIES.map((cat) => {
-              const cnt = items.filter((it) => it.classification?.category === cat.id).length;
-              if (cnt === 0) return null;
-              return (
-                <Link
-                  key={cat.id}
-                  href={`/app/documents?cat=${cat.id}`}
-                  data-testid={`dashboard-filter-${cat.id}`}
-                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted hover:text-foreground"
-                  title={`Xem nhanh tài liệu ${cat.label}`}
-                >
-                  <span aria-hidden>{cat.icon}</span>
-                  <span>{cat.shortLabel}</span>
-                  <span className="font-mono text-[11px] opacity-80">({cnt})</span>
-                </Link>
-              );
-            })}
+            {existingCategories.map(({ meta, count }) => (
+              <Link
+                key={meta.id}
+                href={`/app/documents?cat=${meta.id}`}
+                data-testid={`dashboard-filter-${meta.id}`}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted hover:text-foreground"
+                title={`Xem nhanh tài liệu ${meta.label}`}
+              >
+                <span aria-hidden>{meta.icon}</span>
+                <span>{meta.shortLabel}</span>
+                <span className="font-mono text-[11px] opacity-80">({count})</span>
+              </Link>
+            ))}
             <Link href="/app/documents" className="ml-1 text-xs font-medium text-primary hover:underline">
               Xem toàn bộ thư viện
             </Link>

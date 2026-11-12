@@ -7,9 +7,9 @@ import { FileText, FileType2, Search, X } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import {
-  DOCUMENT_CATEGORIES,
-  type DocumentCategory,
+  resolveCategoryMeta,
   type DocumentClassification,
+  type ResolvedCategoryMeta,
 } from "@/features/classification/classifier";
 import { CategoryBadge } from "@/features/classification/components/category-badge";
 import type { DocumentRecord } from "../types";
@@ -20,20 +20,6 @@ export interface LibraryItem {
   doc: DocumentRecord;
   classification: DocumentClassification;
 }
-
-const SEARCH_ALIASES: Record<DocumentCategory, string> = {
-  cntt: "cntt it cs computer science ai ml data lap trinh phan mem co so du lieu",
-  toan: "toan math mathematics calculus algebra statistics giai tich dai so xac suat thong ke",
-  "kinh-te": "kinh te econ economics finance business accounting marketing tai chinh ke toan quan tri",
-  "khoa-hoc": "khoa hoc science physics chemistry biology vat ly hoa hoc sinh hoc",
-  "xa-hoi": "xa hoi law legal history philosophy psychology luat phap luat lich su triet hoc",
-  "the-thao":
-    "the thao the hinh gym fitness workout hypertrophy push pull legs squat deadlift bench press cardio calo protein dinh duong giao an tap lich tap yoga",
-  "y-sinh": "y sinh y khoa y hoc duoc hoc suc khoe medical health anatomy pharmacology benh hoc",
-  "ngoai-ngu": "ngoai ngu tieng anh ielts toeic toefl jlpt hsk english language grammar vocabulary ngu phap tu vung",
-  "nghe-thuat": "nghe thuat thiet ke art design architecture photography music kien truc my thuat am nhac",
-  khac: "khac other noise ngoai chuyen nganh ghi chu chuyen de",
-};
 
 function foldSearch(s: string): string {
   return s
@@ -46,37 +32,42 @@ function foldSearch(s: string): string {
 
 export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
   const searchParams = useSearchParams();
-  const initialCat = searchParams.get("cat") as DocumentCategory | null;
-  const validInitial =
-    initialCat && DOCUMENT_CATEGORIES.some((c) => c.id === initialCat) ? initialCat : "all";
+  const initialCat = searchParams.get("cat");
 
-  const [selectedCat, setSelectedCat] = useState<DocumentCategory | "all">(validInitial);
-  const [query, setQuery] = useState("");
-
-  const counts = useMemo(() => {
-    const map: Record<string, number> = { all: items.length };
-    for (const c of DOCUMENT_CATEGORIES) map[c.id] = 0;
+  // Dynamically derive the categories that actually exist across the user's uploaded documents
+  const dynamicCategories = useMemo(() => {
+    const map = new Map<string, { meta: ResolvedCategoryMeta; count: number }>();
     for (const item of items) {
-      const cat = item.classification?.category ?? "khac";
-      map[cat] = (map[cat] ?? 0) + 1;
+      const meta = resolveCategoryMeta(item.classification);
+      const prev = map.get(meta.id);
+      if (prev) {
+        prev.count += 1;
+      } else {
+        map.set(meta.id, { meta, count: 1 });
+      }
     }
-    return map;
+    // Sort: non-khac categories by count descending, and `khac` always last
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.meta.id === "khac") return 1;
+      if (b.meta.id === "khac") return -1;
+      return b.count - a.count || a.meta.shortLabel.localeCompare(b.meta.shortLabel);
+    });
   }, [items]);
 
-  // Only show categories that actually have at least 1 document in the user's library (or the currently active filter)
-  const visibleCategories = useMemo(
-    () => DOCUMENT_CATEGORIES.filter((cat) => (counts[cat.id] ?? 0) > 0 || selectedCat === cat.id),
-    [counts, selectedCat],
-  );
+  const validInitial =
+    initialCat && dynamicCategories.some((c) => c.meta.id === initialCat) ? initialCat : "all";
+
+  const [selectedCat, setSelectedCat] = useState<string>(validInitial);
+  const [query, setQuery] = useState("");
 
   const filtered = useMemo(() => {
     const q = foldSearch(query);
     return items.filter(({ doc, classification }) => {
-      const cat = classification?.category ?? "khac";
-      if (selectedCat !== "all" && cat !== selectedCat) return false;
+      const meta = resolveCategoryMeta(classification);
+      if (selectedCat !== "all" && meta.id !== selectedCat) return false;
       if (!q) return true;
       const haystack = foldSearch(
-        `${doc.title} ${classification?.customLabel ?? ""} ${classification?.reason ?? ""} ${(classification?.matchedTerms ?? []).join(" ")} ${SEARCH_ALIASES[cat] ?? ""}`,
+        `${doc.title} ${meta.label} ${meta.shortLabel} ${meta.searchAliases} ${classification?.reason ?? ""} ${(classification?.matchedTerms ?? []).join(" ")}`,
       );
       return haystack.includes(q);
     });
@@ -84,7 +75,7 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
 
   return (
     <div className="space-y-3.5" data-testid="library-filter-container">
-      {/* Search + Dynamic Domain Filter Bar (hides 0-count tags automatically) */}
+      {/* Search + Dynamic Domain Filter Bar (built purely from existing documents) */}
       <div className="space-y-2.5 rounded-xl border bg-card p-3 shadow-2xs">
         <div className="relative">
           <Search
@@ -130,28 +121,27 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
             )}
           >
             <span>Tất cả</span>
-            <span className="font-mono text-[11px] opacity-85">({counts.all})</span>
+            <span className="font-mono text-[11px] opacity-85">({items.length})</span>
           </button>
 
-          {visibleCategories.map((cat) => {
-            const count = counts[cat.id] ?? 0;
-            const active = selectedCat === cat.id;
+          {dynamicCategories.map(({ meta, count }) => {
+            const active = selectedCat === meta.id;
             return (
               <button
-                key={cat.id}
+                key={meta.id}
                 type="button"
-                data-testid={`filter-category-${cat.id}`}
-                onClick={() => setSelectedCat(active ? "all" : cat.id)}
+                data-testid={`filter-category-${meta.id}`}
+                onClick={() => setSelectedCat(active ? "all" : meta.id)}
                 className={cn(
                   "inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
                   active
                     ? "border-primary bg-primary text-primary-foreground shadow-2xs"
                     : "bg-background text-foreground/85 hover:bg-muted",
                 )}
-                title={cat.description}
+                title={meta.label}
               >
-                <span aria-hidden>{cat.icon}</span>
-                <span>{cat.shortLabel}</span>
+                <span aria-hidden>{meta.icon}</span>
+                <span>{meta.shortLabel}</span>
                 <span className="font-mono text-[11px] opacity-80">({count})</span>
               </button>
             );
@@ -179,46 +169,45 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
         </Card>
       ) : (
         <ul className="grid gap-3" data-testid="library-list">
-          {filtered.map(({ doc: d, classification }) => (
-            <li key={d.id}>
-              <Card className="transition-shadow hover:shadow-md">
-                <CardContent className="flex flex-wrap items-center gap-3 py-3">
-                  {d.kind === "pdf" ? (
-                    <FileText className="size-8 shrink-0 text-red-500" aria-hidden />
-                  ) : (
-                    <FileType2 className="size-8 shrink-0 text-blue-600" aria-hidden />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <Link href={`/app/documents/${d.id}`} className="block truncate font-medium hover:underline">
-                      {d.title}
-                    </Link>
-                    <p className="text-xs text-muted-foreground">
-                      {d.kind.toUpperCase()} · {d.unitCount} {d.kind === "pdf" ? "trang" : "mục"} ·{" "}
-                      {(d.sizeBytes / 1024 / 1024).toFixed(2)} MB
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    {classification && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedCat((prev) =>
-                            prev === classification.category ? "all" : classification.category,
-                          )
-                        }
-                        title={`Bấm để lọc riêng lĩnh vực: ${classification.reason}`}
-                        className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      >
-                        <CategoryBadge classification={classification} compact />
-                      </button>
+          {filtered.map(({ doc: d, classification }) => {
+            const meta = resolveCategoryMeta(classification);
+            return (
+              <li key={d.id}>
+                <Card className="transition-shadow hover:shadow-md">
+                  <CardContent className="flex flex-wrap items-center gap-3 py-3">
+                    {d.kind === "pdf" ? (
+                      <FileText className="size-8 shrink-0 text-red-500" aria-hidden />
+                    ) : (
+                      <FileType2 className="size-8 shrink-0 text-blue-600" aria-hidden />
                     )}
-                    <StatusBadge status={d.status} />
-                    <DeleteDocumentButton id={d.id} title={d.title} />
-                  </div>
-                </CardContent>
-              </Card>
-            </li>
-          ))}
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/app/documents/${d.id}`} className="block truncate font-medium hover:underline">
+                        {d.title}
+                      </Link>
+                      <p className="text-xs text-muted-foreground">
+                        {d.kind.toUpperCase()} · {d.unitCount} {d.kind === "pdf" ? "trang" : "mục"} ·{" "}
+                        {(d.sizeBytes / 1024 / 1024).toFixed(2)} MB
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {classification && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCat((prev) => (prev === meta.id ? "all" : meta.id))}
+                          title={`Bấm để lọc riêng lĩnh vực: ${classification.reason}`}
+                          className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          <CategoryBadge classification={classification} compact />
+                        </button>
+                      )}
+                      <StatusBadge status={d.status} />
+                      <DeleteDocumentButton id={d.id} title={d.title} />
+                    </div>
+                  </CardContent>
+                </Card>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

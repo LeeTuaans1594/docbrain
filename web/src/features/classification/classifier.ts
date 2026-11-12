@@ -1,165 +1,74 @@
 /**
- * F17 / ML04: Automatic Domain Classification, Dynamic Topic Labeling & Out-of-Domain Noise Isolation.
- * Automatically identifies the field (`Lĩnh vực`) of uploaded documents — covering academic subjects,
- * fitness/gym training plans, languages, healthcare, design, and dynamic topics — while isolating random noise.
+ * F17 / ML04: Open-Domain Automatic Document Classification & Unclassifiable/Noise Isolation (`Khác`).
+ *
+ * Design principles:
+ * 1. NO hardcoded default category list in the UI — filter tags are derived 100% dynamically
+ *    from the actual documents present in the user's library.
+ * 2. Any valid real-world document (whether foundational academic subjects or any market domain
+ *    like Gym/Fitness, Chess, Culinary, Medicine, Photography, Languages, etc.) is automatically
+ *    classified into its true domain (`category` slug + `label` + `shortLabel` + `icon`) via
+ *    semantic domain analysis + title-body topical coherence + Gemini LLM open-domain inference.
+ * 3. Documents that are invalid, gibberish, incoherent, or unclassifiable on the market
+ *    are strictly isolated into `category: "khac"` (`Khác`, `isNoise: true`).
  */
 
-export type DocumentCategory =
-  | "toan"
-  | "cntt"
-  | "kinh-te"
-  | "khoa-hoc"
-  | "xa-hoi"
-  | "the-thao"
-  | "y-sinh"
-  | "ngoai-ngu"
-  | "nghe-thuat"
-  | "khac";
+export type DocumentCategory = string;
 
 export interface DocumentClassification {
   category: DocumentCategory;
+  label?: string;
+  shortLabel?: string;
+  icon?: string;
+  searchAliases?: string;
   confidence: number;
   isNoise: boolean;
   matchedTerms: string[];
   reason: string;
-  customLabel?: string;
-  customShortLabel?: string;
   manualOverride?: boolean;
   classifiedAt: string;
 }
 
-export interface CategoryMeta {
-  id: DocumentCategory;
+export type ClassificationArtifact = DocumentClassification;
+
+export interface ResolvedCategoryMeta {
+  id: string;
   label: string;
   shortLabel: string;
   icon: string;
-  description: string;
-  badgeClass: string;
+  searchAliases: string;
   allowCrossRag: boolean;
 }
 
-export const DOCUMENT_CATEGORIES: CategoryMeta[] = [
+interface DomainSignature {
+  id: string;
+  label: string;
+  shortLabel: string;
+  icon: string;
+  searchAliases: string;
+  terms: { phrase: string; display: string; weight: number }[];
+}
+
+const FALLBACK_KHAC_META: ResolvedCategoryMeta = {
+  id: "khac",
+  label: "Khác / Không xác định",
+  shortLabel: "Khác",
+  icon: "🗂️",
+  searchAliases: "khac other noise ngoai chuyen nganh chua phan loai",
+  allowCrossRag: false,
+};
+
+/**
+ * Core academic domain signatures for fast offline recognition of foundational university subjects.
+ * All other real-world market domains are inferred dynamically via `inferOpenDomainTopic` and Gemini AI.
+ */
+const CORE_ACADEMIC_SIGNATURES: DomainSignature[] = [
   {
     id: "cntt",
     label: "Công nghệ thông tin & Dữ liệu",
     shortLabel: "CNTT & Dữ liệu",
     icon: "💻",
-    description: "Lập trình, kỹ thuật phần mềm, cơ sở dữ liệu, hệ thống thông tin, mạng máy tính, học máy",
-    badgeClass:
-      "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800/60 dark:bg-blue-950/60 dark:text-blue-300",
-    allowCrossRag: true,
-  },
-  {
-    id: "toan",
-    label: "Toán học & Thống kê",
-    shortLabel: "Toán & Thống kê",
-    icon: "📐",
-    description: "Giải tích, đại số tuyến tính, xác suất thống kê, phương trình vi phân, tối ưu hóa",
-    badgeClass:
-      "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800/60 dark:bg-indigo-950/60 dark:text-indigo-300",
-    allowCrossRag: true,
-  },
-  {
-    id: "kinh-te",
-    label: "Kinh tế & Quản trị",
-    shortLabel: "Kinh tế & Quản trị",
-    icon: "📈",
-    description: "Kinh tế vi mô, kinh tế vĩ mô, tài chính doanh nghiệp, kế toán, quản trị kinh doanh, thương mại",
-    badgeClass:
-      "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300",
-    allowCrossRag: true,
-  },
-  {
-    id: "khoa-hoc",
-    label: "Khoa học Tự nhiên & Kỹ thuật",
-    shortLabel: "Khoa học tự nhiên",
-    icon: "🔬",
-    description: "Vật lý, hóa học, sinh học phân tử, kỹ thuật điện tử, cơ khí, môi trường",
-    badgeClass:
-      "border-cyan-200 bg-cyan-50 text-cyan-800 dark:border-cyan-800/60 dark:bg-cyan-950/60 dark:text-cyan-300",
-    allowCrossRag: true,
-  },
-  {
-    id: "xa-hoi",
-    label: "Khoa học Xã hội & Pháp luật",
-    shortLabel: "Xã hội & Luật",
-    icon: "⚖️",
-    description: "Pháp luật, lịch sử, triết học, văn học, tâm lý học, xã hội học, giáo dục",
-    badgeClass:
-      "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/60 dark:text-amber-300",
-    allowCrossRag: true,
-  },
-  {
-    id: "the-thao",
-    label: "Thể hình & Huấn luyện Thể chất",
-    shortLabel: "Thể hình & Gym",
-    icon: "🏋️",
-    description: "Giáo án tập gym, thể hình, fitness, lịch tập hypertrophy, dinh dưỡng thể thao, cardio, vận động",
-    badgeClass:
-      "border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-800/60 dark:bg-orange-950/60 dark:text-orange-300",
-    allowCrossRag: true,
-  },
-  {
-    id: "y-sinh",
-    label: "Y dược & Chăm sóc Sức khỏe",
-    shortLabel: "Y dược & Sức khỏe",
-    icon: "🩺",
-    description: "Y khoa, dược lý, giải phẫu học, bệnh học lâm sàng, điều dưỡng, chăm sóc sức khỏe",
-    badgeClass:
-      "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/60 dark:text-rose-300",
-    allowCrossRag: true,
-  },
-  {
-    id: "ngoai-ngu",
-    label: "Ngoại ngữ & Luyện thi",
-    shortLabel: "Ngoại ngữ",
-    icon: "🌐",
-    description: "Tiếng Anh, IELTS, TOEIC, HSK, JLPT, ngữ pháp, từ vựng, dịch thuật và giao tiếp quốc tế",
-    badgeClass:
-      "border-violet-200 bg-violet-50 text-violet-800 dark:border-violet-800/60 dark:bg-violet-950/60 dark:text-violet-300",
-    allowCrossRag: true,
-  },
-  {
-    id: "nghe-thuat",
-    label: "Thiết kế, Kiến trúc & Nghệ thuật",
-    shortLabel: "Thiết kế & Nghệ thuật",
-    icon: "🎨",
-    description: "Thiết kế đồ họa, UI/UX, kiến trúc, mỹ thuật, nhiếp ảnh, âm nhạc, sáng tạo nội dung",
-    badgeClass:
-      "border-pink-200 bg-pink-50 text-pink-800 dark:border-pink-800/60 dark:bg-pink-950/60 dark:text-pink-300",
-    allowCrossRag: true,
-  },
-  {
-    id: "khac",
-    label: "Ngoài chuyên ngành",
-    shortLabel: "Ngoài chuyên ngành",
-    icon: "🗂️",
-    description: "Văn bản tự do, chuyên đề riêng hoặc ghi chú rời rạc — tra cứu độc lập theo từng bài",
-    badgeClass:
-      "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300",
-    allowCrossRag: false,
-  },
-];
-
-export const CATEGORY_MAP: Record<DocumentCategory, CategoryMeta> = Object.fromEntries(
-  DOCUMENT_CATEGORIES.map((c) => [c.id, c]),
-) as Record<DocumentCategory, CategoryMeta>;
-
-export const CATEGORY_META = CATEGORY_MAP;
-export type ClassificationArtifact = DocumentClassification;
-export const DOCUMENT_CATEGORY_IDS: DocumentCategory[] = DOCUMENT_CATEGORIES.map((c) => c.id);
-
-function fold(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d");
-}
-
-const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: string; display: string; weight: number }[]> =
-  {
-    cntt: [
+    searchAliases: "cntt it cs computer science ai ml data lap trinh phan mem co so du lieu",
+    terms: [
       { phrase: "hoc may", display: "học máy", weight: 3 },
       { phrase: "machine learning", display: "machine learning", weight: 3 },
       { phrase: "deep learning", display: "deep learning", weight: 3 },
@@ -192,7 +101,14 @@ const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: strin
       { phrase: "du lieu", display: "dữ liệu", weight: 1.5 },
       { phrase: "mo hinh", display: "mô hình", weight: 1.5 },
     ],
-    toan: [
+  },
+  {
+    id: "toan",
+    label: "Toán học & Thống kê",
+    shortLabel: "Toán & Thống kê",
+    icon: "📐",
+    searchAliases: "toan math mathematics calculus algebra statistics giai tich dai so xac suat thong ke",
+    terms: [
       { phrase: "toan hoc", display: "toán học", weight: 3 },
       { phrase: "mathematics", display: "mathematics", weight: 3 },
       { phrase: "giai tich", display: "giải tích", weight: 3.2 },
@@ -220,7 +136,14 @@ const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: strin
       { phrase: "khong gian vecto", display: "không gian vectơ", weight: 2.8 },
       { phrase: "newton-leibniz", display: "Newton-Leibniz", weight: 3 },
     ],
-    "kinh-te": [
+  },
+  {
+    id: "kinh-te",
+    label: "Kinh tế & Quản trị",
+    shortLabel: "Kinh tế & Quản trị",
+    icon: "📈",
+    searchAliases: "kinh te econ economics finance business accounting marketing tai chinh ke toan quan tri",
+    terms: [
       { phrase: "kinh te", display: "kinh tế", weight: 3 },
       { phrase: "kinh te vi mo", display: "kinh tế vi mô", weight: 3.2 },
       { phrase: "microeconomics", display: "microeconomics", weight: 3 },
@@ -246,7 +169,14 @@ const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: strin
       { phrase: "loi nhuan", display: "lợi nhuận", weight: 2.2 },
       { phrase: "dau tu", display: "đầu tư", weight: 2 },
     ],
-    "khoa-hoc": [
+  },
+  {
+    id: "khoa-hoc",
+    label: "Khoa học Tự nhiên & Kỹ thuật",
+    shortLabel: "Khoa học tự nhiên",
+    icon: "🔬",
+    searchAliases: "khoa hoc science physics chemistry biology vat ly hoa hoc sinh hoc",
+    terms: [
       { phrase: "vat ly", display: "vật lý", weight: 3 },
       { phrase: "physics", display: "physics", weight: 3 },
       { phrase: "hoa hoc", display: "hóa học", weight: 3 },
@@ -267,7 +197,14 @@ const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: strin
       { phrase: "quang hop", display: "quang hợp", weight: 2.5 },
       { phrase: "photosynthesis", display: "photosynthesis", weight: 2.6 },
     ],
-    "xa-hoi": [
+  },
+  {
+    id: "xa-hoi",
+    label: "Khoa học Xã hội & Pháp luật",
+    shortLabel: "Xã hội & Luật",
+    icon: "⚖️",
+    searchAliases: "xa hoi law legal history philosophy psychology luat phap luat lich su triet hoc",
+    terms: [
       { phrase: "phap luat", display: "pháp luật", weight: 3 },
       { phrase: "constitutional law", display: "constitutional law", weight: 3 },
       { phrase: "civil law", display: "civil law", weight: 2.8 },
@@ -287,109 +224,212 @@ const DOMAIN_LEXICONS: Record<Exclude<DocumentCategory, "khac">, { phrase: strin
       { phrase: "quyen dan su", display: "quyền dân sự", weight: 2.8 },
       { phrase: "to tung", display: "tố tụng", weight: 2.6 },
     ],
-    "the-thao": [
-      { phrase: "gym", display: "gym", weight: 3.2 },
-      { phrase: "the hinh", display: "thể hình", weight: 3.2 },
-      { phrase: "giao an tap", display: "giáo án tập", weight: 3.2 },
-      { phrase: "lich tap", display: "lịch tập", weight: 3 },
-      { phrase: "fitness", display: "fitness", weight: 3 },
-      { phrase: "workout", display: "workout", weight: 3 },
-      { phrase: "hypertrophy", display: "hypertrophy", weight: 3.2 },
-      { phrase: "push pull legs", display: "Push Pull Legs", weight: 3.2 },
-      { phrase: "upper lower", display: "Upper Lower", weight: 2.8 },
-      { phrase: "squat", display: "squat", weight: 2.8 },
-      { phrase: "deadlift", display: "deadlift", weight: 2.8 },
-      { phrase: "bench press", display: "bench press", weight: 2.8 },
-      { phrase: "cardio", display: "cardio", weight: 2.6 },
-      { phrase: "co bap", display: "cơ bắp", weight: 2.6 },
-      { phrase: "tang co", display: "tăng cơ", weight: 2.8 },
-      { phrase: "giam mo", display: "giảm mỡ", weight: 2.8 },
-      { phrase: "dinh duong the hinh", display: "dinh dưỡng thể hình", weight: 3 },
-      { phrase: "protein", display: "protein", weight: 2.4 },
-      { phrase: "calo", display: "calo", weight: 2.2 },
-      { phrase: "calories", display: "calories", weight: 2.2 },
-      { phrase: "macro", display: "macro", weight: 2.2 },
-      { phrase: "whey", display: "whey", weight: 2.5 },
-      { phrase: "creatine", display: "creatine", weight: 2.5 },
-      { phrase: "reps", display: "reps", weight: 2.4 },
-      { phrase: "sets", display: "sets", weight: 2.2 },
-      { phrase: "progressive overload", display: "progressive overload", weight: 3 },
-      { phrase: "qua tai luy tien", display: "quá tải lũy tiến", weight: 3 },
-      { phrase: "yoga", display: "yoga", weight: 2.8 },
-      { phrase: "calisthenics", display: "calisthenics", weight: 3 },
-    ],
-    "y-sinh": [
-      { phrase: "y khoa", display: "y khoa", weight: 3 },
-      { phrase: "y hoc", display: "y học", weight: 3 },
-      { phrase: "duoc ly", display: "dược lý", weight: 3 },
-      { phrase: "duoc hoc", display: "dược học", weight: 3 },
-      { phrase: "giai phau", display: "giải phẫu", weight: 3 },
-      { phrase: "benh hoc", display: "bệnh học", weight: 3 },
-      { phrase: "lam sang", display: "lâm sàng", weight: 2.8 },
-      { phrase: "trieu chung", display: "triệu chứng", weight: 2.5 },
-      { phrase: "chan doan benh", display: "chẩn đoán bệnh", weight: 3 },
-      { phrase: "dieu tri", display: "điều trị", weight: 2.4 },
-      { phrase: "khang sinh", display: "kháng sinh", weight: 2.8 },
-      { phrase: "dieu duong", display: "điều dưỡng", weight: 2.8 },
-      { phrase: "sinh ly benh", display: "sinh lý bệnh", weight: 3 },
-      { phrase: "pharmacology", display: "pharmacology", weight: 3 },
-      { phrase: "pathology", display: "pathology", weight: 3 },
-      { phrase: "anatomy", display: "anatomy", weight: 3 },
-      { phrase: "clinical", display: "clinical", weight: 2.6 },
-    ],
-    "ngoai-ngu": [
-      { phrase: "ielts", display: "IELTS", weight: 3.2 },
-      { phrase: "toeic", display: "TOEIC", weight: 3.2 },
-      { phrase: "toefl", display: "TOEFL", weight: 3.2 },
-      { phrase: "jlpt", display: "JLPT", weight: 3.2 },
-      { phrase: "hsk", display: "HSK", weight: 3.2 },
-      { phrase: "tieng anh", display: "tiếng Anh", weight: 2.8 },
-      { phrase: "ngoai ngu", display: "ngoại ngữ", weight: 3 },
-      { phrase: "ngu phap", display: "ngữ pháp", weight: 2.8 },
-      { phrase: "tu vung", display: "từ vựng", weight: 2.8 },
-      { phrase: "grammar", display: "grammar", weight: 2.8 },
-      { phrase: "vocabulary", display: "vocabulary", weight: 2.8 },
-      { phrase: "reading comprehension", display: "reading comprehension", weight: 2.8 },
-      { phrase: "luyen nghe", display: "luyện nghe", weight: 2.6 },
-      { phrase: "phat am", display: "phát âm", weight: 2.6 },
-      { phrase: "pronunciation", display: "pronunciation", weight: 2.6 },
-    ],
-    "nghe-thuat": [
-      { phrase: "thiet ke do hoa", display: "thiết kế đồ họa", weight: 3.2 },
-      { phrase: "graphic design", display: "graphic design", weight: 3 },
-      { phrase: "ui/ux", display: "UI/UX", weight: 2.8 },
-      { phrase: "kien truc", display: "kiến trúc", weight: 2.4 },
-      { phrase: "my thuat", display: "mỹ thuật", weight: 3 },
-      { phrase: "nhiep anh", display: "nhiếp ảnh", weight: 3 },
-      { phrase: "photography", display: "photography", weight: 2.8 },
-      { phrase: "am nhac", display: "âm nhạc", weight: 2.8 },
-      { phrase: "nhac ly", display: "nhạc lý", weight: 3 },
-      { phrase: "dien anh", display: "điện ảnh", weight: 2.8 },
-      { phrase: "bo cuc", display: "bố cục", weight: 2.2 },
-      { phrase: "typography", display: "typography", weight: 2.6 },
-    ],
+  },
+];
+
+const SIGNATURE_BY_ID: Record<string, DomainSignature> = Object.fromEntries(
+  CORE_ACADEMIC_SIGNATURES.map((s) => [s.id, s]),
+);
+
+function sanitizeIcon(raw?: string | null, fallback = "🏷️"): string {
+  if (!raw) return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed || /[a-zA-Z0-9]{2,}/.test(trimmed)) return fallback;
+  return trimmed;
+}
+
+/**
+ * Resolves full display metadata (`label`, `shortLabel`, `icon`, `searchAliases`) for any
+ * `DocumentClassification` object — whether it came from Gemini AI open-domain classification,
+ * dynamic topic inference, or core academic signatures.
+ */
+export function resolveCategoryMeta(cls?: DocumentClassification | null): ResolvedCategoryMeta {
+  if (!cls || !cls.category || cls.category === "khac" || cls.isNoise) {
+    return {
+      ...FALLBACK_KHAC_META,
+      label: cls?.label ?? FALLBACK_KHAC_META.label,
+      shortLabel: cls?.shortLabel ?? FALLBACK_KHAC_META.shortLabel,
+      icon: sanitizeIcon(cls?.icon, FALLBACK_KHAC_META.icon),
+    };
+  }
+  const known = SIGNATURE_BY_ID[cls.category];
+  return {
+    id: cls.category,
+    label: cls.label ?? known?.label ?? cls.category,
+    shortLabel: cls.shortLabel ?? known?.shortLabel ?? cls.label ?? cls.category,
+    icon: sanitizeIcon(cls.icon, known?.icon ?? "🏷️"),
+    searchAliases:
+      cls.searchAliases ?? known?.searchAliases ?? `${cls.category} ${cls.shortLabel ?? ""} ${cls.label ?? ""}`,
+    allowCrossRag: true,
   };
+}
+
+export function slugifyCategory(input: string): string {
+  const s = input
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return s || "khac";
+}
+
+function fold(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d");
+}
 
 const NOISE_PATTERNS =
   /\b(asdf|qwerty|haha|hihi|hehe|lol|spam|test123|bla bla|xam xi|tam bay|linh tinh|di cho|mua rau|tra sua)\b/i;
 const REPEATED_CHAR_RE = /(.)\1{6,}/;
 
+const GENERIC_TITLE_STOPWORDS = new Set([
+  "giao",
+  "trinh",
+  "an",
+  "tai",
+  "lieu",
+  "bai",
+  "giang",
+  "cam",
+  "nang",
+  "huong",
+  "dan",
+  "nhap",
+  "mon",
+  "co",
+  "ban",
+  "nang",
+  "cao",
+  "chuyen",
+  "de",
+  "tap",
+  "luyen",
+  "thi",
+  "va",
+  "cho",
+  "nguoi",
+  "moi",
+  "bat",
+  "dau",
+  "tuan",
+  "thang",
+  "nam",
+  "ngay",
+  "buoi",
+  "chuong",
+  "muc",
+  "phan",
+  "file",
+  "ghi",
+  "chep",
+  "chu",
+  "tu",
+  "do",
+  "ngoai",
+  "luong",
+  "khong",
+  "ro",
+  "loai",
+  "sai",
+  "lech",
+  "nhap",
+  "thu",
+  "test",
+  "doc",
+  "docx",
+  "pdf",
+]);
+
+const INSTRUCTIONAL_MARKERS_RE =
+  /\b(chuong\s+\d+|bai\s+\d+|muc\s+\d+|phan\s+\d+|giao\s+trinh|giao\s+an|cam\s+nang|nguyen\s+ly|phuong\s+phap|ky\s+thuat|lich\s+tap|chien\s+thuat|ngu\s+phap|tu\s+vung|dinh\s+duong|chapter\s+\d+|section\s+\d+|handbook|curriculum|guide)\b/i;
+
 /**
- * Extracts a clean dynamic subject label from the title of a structured document
- * when it belongs to a specialized field outside the 9 built-in domains.
+ * Open-Domain Topic Inference:
+ * For any valid document outside the 5 core university fields (e.g., a Gym workout plan,
+ * an IELTS guide, a Chess manual, a Cooking handbook), checks whether:
+ * 1. The document has genuine instructional/structured markers (`Chương`, `Bài`, `Giáo án`, `Cẩm nang`, `Nguyên lý`...), AND
+ * 2. Key content words from the document's title actually recur inside the body text (Title-Body Topical Coherence).
+ * If coherent, dynamically constructs a category slug & human-readable label for that topic.
+ * Otherwise returns `null` so the document is isolated into `khac` (`Khác`).
  */
-function extractDynamicTopicLabel(cleanTitle: string): string | null {
-  const normalized = cleanTitle
+function inferOpenDomainTopic(
+  cleanTitle: string,
+  foldedTitle: string,
+  foldedBody: string,
+  fullText: string,
+): DocumentClassification | null {
+  if (!INSTRUCTIONAL_MARKERS_RE.test(`${foldedTitle}\n${foldedBody}`)) {
+    return null;
+  }
+
+  const rawTitleWords = cleanTitle
     .replace(/[-_]+/g, " ")
-    .replace(/\b(giao trinh|giao an|tai lieu|bai giang|cam nang|huong dan|nhap mon|co ban|nang cao|chuyen de)\b/gi, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (normalized.length < 3 || normalized.length > 36) return null;
-  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+    .split(/\s+/)
+    .map((w) => w.replace(/[^\p{L}\p{N}.]/gu, ""))
+    .filter(Boolean);
+
+  const significantPairs: { display: string; folded: string }[] = [];
+  for (const w of rawTitleWords) {
+    const fw = fold(w);
+    if (fw.length < 3 || /^\d+$/.test(fw) || GENERIC_TITLE_STOPWORDS.has(fw)) continue;
+    significantPairs.push({ display: w, folded: fw });
+  }
+
+  if (significantPairs.length === 0) return null;
+
+  // Verify that the title's subject terms actually appear in the body text (or are reinforced by body terms)
+  const verifiedTerms = significantPairs.filter((p) => foldedBody.includes(p.folded));
+  const bodyWords = foldedBody.match(/[\p{L}]{4,}/gu) ?? [];
+  const freq = new Map<string, number>();
+  for (const bw of bodyWords) {
+    if (!GENERIC_TITLE_STOPWORDS.has(bw)) {
+      freq.set(bw, (freq.get(bw) ?? 0) + 1);
+    }
+  }
+
+  if (verifiedTerms.length === 0 && significantPairs.length < 2) {
+    return null;
+  }
+
+  // Build a concise 1–3 word subject label from the verified/significant title terms
+  const chosen = (verifiedTerms.length > 0 ? verifiedTerms : significantPairs).slice(0, 3);
+  const topicName = chosen
+    .map((c) => c.display.charAt(0).toUpperCase() + c.display.slice(1))
+    .join(" ");
+
+  const slug = slugifyCategory(chosen.map((c) => c.folded).join("-"));
+  if (!slug || slug === "khac" || topicName.length < 2) return null;
+
+  const aliases = [
+    ...significantPairs.map((p) => p.folded),
+    ...Array.from(freq.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map((e) => e[0]),
+  ].join(" ");
+
+  return {
+    category: slug,
+    label: topicName,
+    shortLabel: topicName,
+    icon: "🏷️",
+    searchAliases: aliases,
+    confidence: Math.min(0.92, 0.76 + Math.min(verifiedTerms.length, 3) * 0.05),
+    isNoise: false,
+    matchedTerms: chosen.map((c) => c.display),
+    reason: `Lĩnh vực được tự động nhận diện từ cấu trúc & nội dung tài liệu: ${topicName} (${fullText.length > 0 ? "đã đối chiếu nội dung" : "theo tiêu đề"}).`,
+    classifiedAt: new Date().toISOString(),
+  };
 }
 
 /**
- * Automatically classify a document into its field (`Lĩnh vực`) based on title and content.
+ * Classifies a document into its domain if there is strong semantic or structural evidence,
+ * or isolates it into `khac` (`Khác`, `isNoise: true`) when it is invalid, gibberish, or unclassifiable.
  */
 export function classifyDocumentText(title: string, fullText: string): DocumentClassification {
   const now = new Date().toISOString();
@@ -404,79 +444,68 @@ export function classifyDocumentText(title: string, fullText: string): DocumentC
   const hasExplicitNoise = NOISE_PATTERNS.test(fold(combined)) || REPEATED_CHAR_RE.test(foldedBody);
   const isTooShort = words.length < 10 || uniqueWords.size < 6;
 
-  const domainKeys = Object.keys(DOMAIN_LEXICONS) as Exclude<DocumentCategory, "khac">[];
-  const scores = Object.fromEntries(domainKeys.map((k) => [k, 0])) as Record<
-    Exclude<DocumentCategory, "khac">,
-    number
-  >;
-  const matchedByCat = Object.fromEntries(domainKeys.map((k) => [k, [] as string[]])) as Record<
-    Exclude<DocumentCategory, "khac">,
-    string[]
-  >;
+  const scores: Record<string, number> = {};
+  const matchedByCat: Record<string, string[]> = {};
 
-  for (const [cat, entries] of Object.entries(DOMAIN_LEXICONS) as [
-    Exclude<DocumentCategory, "khac">,
-    typeof DOMAIN_LEXICONS.cntt,
-  ][]) {
-    for (const item of entries) {
+  for (const sig of CORE_ACADEMIC_SIGNATURES) {
+    scores[sig.id] = 0;
+    matchedByCat[sig.id] = [];
+    for (const item of sig.terms) {
       const inTitle = foldedTitle.includes(item.phrase);
       const bodyMatches = foldedBody.split(item.phrase).length - 1;
       if (inTitle || bodyMatches > 0) {
         const pts = (inTitle ? item.weight * 2.5 : 0) + Math.min(bodyMatches, 6) * item.weight;
-        scores[cat] += pts;
-        if (matchedByCat[cat].length < 5) {
-          matchedByCat[cat].push(item.display);
+        scores[sig.id] += pts;
+        if (matchedByCat[sig.id].length < 5) {
+          matchedByCat[sig.id].push(item.display);
         }
       }
     }
   }
 
-  const ranked = (Object.entries(scores) as [Exclude<DocumentCategory, "khac">, number][]).sort(
-    (a, b) => b[1] - a[1],
-  );
-  const [bestCat, bestScore] = ranked[0];
+  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+  const [bestCat, bestScore] = ranked[0] ?? ["khac", 0];
   const secondScore = ranked[1]?.[1] ?? 0;
 
-  if ((hasExplicitNoise && bestScore < 8) || (isTooShort && bestScore < 4) || bestScore < 2.2) {
-    // If the document is genuinely structured (not spam/gibberish and has real content), give it a dynamic topic label
-    if (!hasExplicitNoise && !isTooShort && words.length >= 25) {
-      const dynamicTopic = extractDynamicTopicLabel(cleanTitle);
-      if (dynamicTopic) {
-        return {
-          category: "khac",
-          confidence: 0.85,
-          isNoise: false,
-          matchedTerms: [dynamicTopic],
-          customLabel: `Chuyên đề: ${dynamicTopic}`,
-          customShortLabel: dynamicTopic,
-          reason: `Chuyên đề riêng: ${dynamicTopic} — được nhận diện tự động từ cấu trúc tài liệu.`,
-          classifiedAt: now,
-        };
-      }
-    }
+  if (!hasExplicitNoise && !isTooShort && bestScore >= 3.0) {
+    const margin = (bestScore - secondScore) / (bestScore + secondScore + 4);
+    const confidence = Math.min(0.98, Math.max(0.68, Math.round((0.72 + margin * 0.26) * 100) / 100));
+    const terms = matchedByCat[bestCat] ?? [];
+    const sig = SIGNATURE_BY_ID[bestCat]!;
 
     return {
-      category: "khac",
-      confidence: hasExplicitNoise ? 0.94 : 0.82,
-      isNoise: true,
-      matchedTerms: [],
-      reason:
-        "Văn bản tự do hoặc không thuộc các lĩnh vực chuyên ngành — hệ thống tra cứu độc lập để tránh nhiễu.",
+      category: sig.id,
+      label: sig.label,
+      shortLabel: sig.shortLabel,
+      icon: sig.icon,
+      searchAliases: sig.searchAliases,
+      confidence,
+      isNoise: false,
+      matchedTerms: terms,
+      reason: `Lĩnh vực: ${sig.label} (${Math.round(confidence * 100)}%) — từ khóa nhận diện: ${terms.slice(0, 4).join(", ")}.`,
       classifiedAt: now,
     };
   }
 
-  const margin = (bestScore - secondScore) / (bestScore + secondScore + 4);
-  const confidence = Math.min(0.98, Math.max(0.68, Math.round((0.72 + margin * 0.26) * 100) / 100));
-  const terms = matchedByCat[bestCat];
-  const meta = CATEGORY_MAP[bestCat];
+  // Open-Domain Inference for any valid structured market document outside the 5 university signatures
+  if (!hasExplicitNoise && !isTooShort) {
+    const openDomain = inferOpenDomainTopic(cleanTitle, foldedTitle, foldedBody, fullText);
+    if (openDomain) {
+      return openDomain;
+    }
+  }
 
   return {
-    category: bestCat,
-    confidence,
-    isNoise: false,
-    matchedTerms: terms,
-    reason: `Lĩnh vực: ${meta.label} (${Math.round(confidence * 100)}%) — từ khóa chuyên ngành: ${terms.slice(0, 4).join(", ")}.`,
+    category: "khac",
+    label: FALLBACK_KHAC_META.label,
+    shortLabel: FALLBACK_KHAC_META.shortLabel,
+    icon: FALLBACK_KHAC_META.icon,
+    searchAliases: FALLBACK_KHAC_META.searchAliases,
+    confidence: hasExplicitNoise ? 0.94 : 0.82,
+    isNoise: true,
+    matchedTerms: [],
+    reason:
+      "Tài liệu không khớp với lĩnh vực chuyên môn xác định hoặc chứa nội dung tự do/ngoài luồng — đặt vào mục Khác để tra cứu độc lập.",
     classifiedAt: now,
   };
 }

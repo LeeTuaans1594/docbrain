@@ -4,16 +4,13 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getDeps } from "@/server/container";
 import { requireUser } from "@/server/dal/session";
-import {
-  DOCUMENT_CATEGORY_IDS,
-  type DocumentCategory,
-  type DocumentClassification,
-} from "./classifier";
+import { type DocumentCategory, type DocumentClassification } from "./classifier";
 import { getOrClassifyDocument, setDocumentCategory } from "./service";
 
 const UpdateCategorySchema = z.object({
   documentId: z.uuid(),
-  category: z.enum(DOCUMENT_CATEGORY_IDS as [DocumentCategory, ...DocumentCategory[]]),
+  category: z.string().trim().min(1).max(64),
+  customLabel: z.string().trim().max(80).optional(),
 });
 
 export async function getDocumentClassificationAction(input: { documentId: string }): Promise<
@@ -28,17 +25,17 @@ export async function getDocumentClassificationAction(input: { documentId: strin
   try {
     const user = await requireUser();
     const deps = await getDeps();
-    const classification = await getOrClassifyDocument(deps.repo, user.id, input.documentId);
+    const classification = await getOrClassifyDocument(deps.repo, user.id, input.documentId, deps.llm);
     if (!classification) return { ok: false };
 
     const sameCategoryDocs: { id: string; title: string }[] = [];
-    if (classification.category !== "khac") {
+    if (classification.category !== "khac" && !classification.isNoise) {
       const allDocs = await deps.repo.list(user.id);
       const readyDocs = allDocs.filter((d) => d.status === "ready" && d.id !== input.documentId);
       const peerClassifications = await Promise.all(
         readyDocs.map(async (d) => ({
           doc: d,
-          cls: await getOrClassifyDocument(deps.repo, user.id, d.id),
+          cls: await getOrClassifyDocument(deps.repo, user.id, d.id, deps.llm),
         })),
       );
       for (const p of peerClassifications) {
@@ -62,6 +59,7 @@ export async function getDocumentClassificationAction(input: { documentId: strin
 export async function updateDocumentCategoryAction(input: {
   documentId: string;
   category: DocumentCategory;
+  customLabel?: string;
 }): Promise<{ ok: true; classification: DocumentClassification } | { ok: false; error: string }> {
   const parsed = UpdateCategorySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Nhãn phân loại không hợp lệ." };
@@ -73,6 +71,7 @@ export async function updateDocumentCategoryAction(input: {
       user.id,
       parsed.data.documentId,
       parsed.data.category,
+      parsed.data.customLabel,
     );
     revalidatePath("/app/documents");
     revalidatePath(`/app/documents/${parsed.data.documentId}`);
