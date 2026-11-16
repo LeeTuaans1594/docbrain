@@ -3,6 +3,7 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { EMBEDDING_DIM, type EmbedTask, type LlmPort, type TextGenRequest } from "@/server/ports/llm";
 import { statusOf, withRetry } from "@/server/retry";
+import { log } from "@/server/logger";
 
 const FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"];
 
@@ -36,15 +37,17 @@ export class GeminiLlm implements LlmPort {
 
   async embed(texts: string[], task: EmbedTask): Promise<number[][]> {
     if (texts.length === 0) return [];
-    const res = await withRetry(() =>
-      this.client.models.embedContent({
-        model: this.cfg.embedModel,
-        contents: texts,
-        config: {
-          taskType: task === "document" ? "RETRIEVAL_DOCUMENT" : "RETRIEVAL_QUERY",
-          outputDimensionality: EMBEDDING_DIM,
-        },
-      }),
+    const res = await withRetry(
+      () =>
+        this.client.models.embedContent({
+          model: this.cfg.embedModel,
+          contents: texts,
+          config: {
+            taskType: task === "document" ? "RETRIEVAL_DOCUMENT" : "RETRIEVAL_QUERY",
+            outputDimensionality: EMBEDDING_DIM,
+          },
+        }),
+      { honorRetryAfter: true },
     );
     const vectors = (res.embeddings ?? []).map((e) => e.values ?? []);
     if (vectors.length !== texts.length || vectors.some((v) => v.length !== EMBEDDING_DIM)) {
@@ -89,8 +92,11 @@ export class GeminiLlm implements LlmPort {
   }
 
   async generateJson<T>(req: TextGenRequest, schema: z.ZodType<T>): Promise<T> {
-    const res = await this.withModelFallback((model) =>
-      this.client.models.generateContent({
+    const t0 = Date.now();
+    let used = "";
+    const res = await this.withModelFallback((model) => {
+      used = model;
+      return this.client.models.generateContent({
         model,
         contents: req.prompt,
         config: {
@@ -100,8 +106,9 @@ export class GeminiLlm implements LlmPort {
           responseMimeType: "application/json",
           responseJsonSchema: z.toJSONSchema(schema),
         },
-      }),
-    );
+      });
+    });
+    log("info", "llm.generate_json", { model: used, ms: Date.now() - t0, promptChars: req.prompt.length, outChars: res.text?.length ?? 0 });
     return schema.parse(JSON.parse(res.text ?? "{}"));
   }
 }

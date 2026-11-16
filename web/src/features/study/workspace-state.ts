@@ -4,21 +4,22 @@ import { useSyncExternalStore } from "react";
 
 export type WorkspaceTab =
   | "chat"
-  | "reader"
   | "summary"
   | "quiz"
   | "flashcards"
   | "glossary"
   | "mindmap";
 
+export type WorkspaceLayoutMode = "auto" | "split" | "study-full" | "reader-full";
+
 interface WorkspaceState {
   tab: WorkspaceTab;
-  manualSplit: boolean | null;
+  layout: WorkspaceLayoutMode;
 }
 
 let state: WorkspaceState = {
   tab: "chat",
-  manualSplit: null,
+  layout: "auto",
 };
 
 const listeners = new Set<() => void>();
@@ -28,17 +29,23 @@ function emit() {
 }
 
 export function setWorkspaceTab(tab: WorkspaceTab) {
-  // When switching to a dedicated study tool, reset manualSplit so it defaults to spacious full-width
-  // (unless it's chat, which defaults to split view).
   state = {
     tab,
-    manualSplit: tab === "chat" ? true : null,
+    layout: tab === "chat" ? "split" : "auto",
   };
   emit();
 }
 
+export function setWorkspaceLayout(layout: WorkspaceLayoutMode) {
+  state = { ...state, layout };
+  emit();
+}
+
 export function setWorkspaceManualSplit(open: boolean | null) {
-  state = { ...state, manualSplit: open };
+  state = {
+    ...state,
+    layout: open === true ? "split" : open === false ? "study-full" : "auto",
+  };
   emit();
 }
 
@@ -52,4 +59,3 @@ export function useWorkspaceState(): WorkspaceState {
     () => state,
   );
 }
-

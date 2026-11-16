@@ -9,11 +9,9 @@ import { FlashcardPanel } from "@/features/flashcards/components/flashcard-panel
 import { GlossaryPanel } from "@/features/glossary/components/glossary-panel";
 import { MindmapPanel } from "@/features/mindmap/components/mindmap-panel";
 import { setWorkspaceTab, type WorkspaceTab } from "./workspace-state";
-import { useIsSplitView } from "./workspace-shell";
+import { useIsSplitView, ZoomStudyButton } from "./workspace-shell";
 
-type StudyTab = Exclude<WorkspaceTab, "reader">;
-
-const MOBILE_TABS: { id: StudyTab; label: string; icon: typeof MessageCircleQuestion }[] = [
+const MOBILE_TABS: { id: WorkspaceTab; label: string; icon: typeof MessageCircleQuestion }[] = [
   { id: "chat", label: "Hỏi đáp", icon: MessageCircleQuestion },
   { id: "summary", label: "Tóm tắt", icon: FileText },
   { id: "quiz", label: "Quiz", icon: HelpCircle },
@@ -22,15 +20,26 @@ const MOBILE_TABS: { id: StudyTab; label: string; icon: typeof MessageCircleQues
   { id: "mindmap", label: "Sơ đồ", icon: GitBranch },
 ];
 
+const TAB_TITLES: Record<WorkspaceTab, { title: string; icon: typeof MessageCircleQuestion }> = {
+  chat: { title: "Hỏi đáp & Đối chiếu", icon: MessageCircleQuestion },
+  summary: { title: "Tóm tắt 3 cấp độ", icon: FileText },
+  quiz: { title: "Trắc nghiệm (Quiz)", icon: HelpCircle },
+  flashcards: { title: "Thẻ ghi nhớ (Flashcard)", icon: Layers },
+  glossary: { title: "Từ điển thuật ngữ", icon: BookOpen },
+  mindmap: { title: "Sơ đồ tư duy", icon: GitBranch },
+};
+
 /**
  * Clean Study Workspace for `/app/documents/[id]`:
- * - On Desktop (`md:` and up), navigation between the 6 tools lives exclusively in the Left Sidebar
- *   so the function panel is never crowded with duplicate tab bars.
- * - On Mobile (`< 768px` where the Left Sidebar is hidden), a compact horizontal switcher appears.
+ * - Desktop tool navigation lives in the Left Sidebar.
+ * - Top bar inside StudyPanel shows the active tool title + an intuitive Zoom/Expand toggle.
  */
 export function StudyPanel() {
-  const { tab: rawTab, isSplit } = useIsSplitView();
-  const tab: StudyTab = rawTab === "reader" ? "chat" : rawTab;
+  const { tab, isSplit, showStudy } = useIsSplitView();
+  if (!showStudy) return null;
+
+  const meta = TAB_TITLES[tab];
+  const Icon = meta.icon;
 
   return (
     <div
@@ -38,12 +47,12 @@ export function StudyPanel() {
         "flex flex-col overflow-hidden rounded-xl border bg-card shadow-2xs transition-all",
         isSplit
           ? "h-[calc(100vh-8.5rem)] min-h-[560px] lg:sticky lg:top-18"
-          : "min-h-[calc(100vh-9rem)]",
+          : "min-h-[calc(100vh-8.5rem)]",
       )}
       data-testid="study-panel"
       data-layout-mode={isSplit ? "split" : "full"}
     >
-      {/* Only visible on mobile screens (<768px) where the Left Sidebar is hidden */}
+      {/* Mobile-only switcher (<768px where Left Sidebar is hidden) */}
       <div
         role="tablist"
         aria-label="Công cụ học tập (di động)"
@@ -70,6 +79,15 @@ export function StudyPanel() {
             </button>
           );
         })}
+      </div>
+
+      {/* Clean Pane Toolbar with Zoom/Split toggle */}
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/25 px-4 py-2">
+        <span className="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
+          <Icon className="size-3.5 text-primary" aria-hidden />
+          <span>{meta.title}</span>
+        </span>
+        <ZoomStudyButton />
       </div>
 
       <div className={cn("flex min-h-0 flex-1 flex-col", isSplit ? "p-4" : "p-5 sm:p-6")}>

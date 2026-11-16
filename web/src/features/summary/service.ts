@@ -3,7 +3,7 @@ import type { DocumentRepo } from "@/server/ports/repos";
 import type { ParsedUnit } from "@/features/documents/types";
 import type { LlmPort } from "@/server/ports/llm";
 import type { NliPort } from "@/server/ports/nli";
-import { buildUnitSources, resolveSource } from "@/features/study/sources";
+import { buildUnitSources } from "@/features/study/sources";
 import { SummaryLlmSchema, type SummaryArtifact, type SummaryBullet, type SummaryLevel } from "./schema";
 
 export interface SummaryDeps {
@@ -91,7 +91,7 @@ export async function getOrGenerateSummary(
   const units = await deps.repo.getUnits(input.userId, input.documentId);
   if (units.length === 0) throw new Error("document_not_ready");
 
-  const { blocks, sources } = buildUnitSources(units);
+  const { blocks, resolve } = buildUnitSources(units);
   const raw = await deps.llm.generateJson(
     {
       system: SYSTEM_PROMPT,
@@ -105,7 +105,7 @@ export async function getOrGenerateSummary(
   const initialBullets: SummaryBullet[] = raw.bullets.map((b) => ({
     heading: cleanCite(b.heading),
     body: cleanCite(b.body),
-    source: resolveSource(sources, b.sourceId),
+    source: resolve(b.sourceId, `${b.heading} ${b.body}`),
   }));
 
   const artifact: SummaryArtifact = {

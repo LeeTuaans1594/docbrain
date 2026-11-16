@@ -1,7 +1,7 @@
 import "server-only";
 import type { DocumentRepo } from "@/server/ports/repos";
 import type { LlmPort } from "@/server/ports/llm";
-import { buildUnitSources, resolveSource } from "@/features/study/sources";
+import { buildUnitSources } from "@/features/study/sources";
 import { MindmapLlmSchema, type MindmapArtifact, type MindmapBranch } from "./schema";
 
 export interface MindmapDeps {
@@ -41,7 +41,7 @@ export async function getOrGenerateMindmap(
   const units = await deps.repo.getUnits(input.userId, input.documentId);
   if (units.length === 0) throw new Error("document_not_ready");
 
-  const { blocks, sources } = buildUnitSources(units);
+  const { blocks, resolve } = buildUnitSources(units);
   const raw = await deps.llm.generateJson(
     {
       system: SYSTEM_PROMPT,
@@ -56,11 +56,11 @@ export async function getOrGenerateMindmap(
     id: `b-${bIdx + 1}`,
     title: cleanCite(b.title),
     summary: cleanCite(b.summary),
-    source: resolveSource(sources, b.sourceId),
+    source: resolve(b.sourceId, `${b.title} ${b.summary}`),
     children: b.children.map((c, cIdx) => ({
       id: `b-${bIdx + 1}-c-${cIdx + 1}`,
       label: cleanCite(c.label),
-      source: resolveSource(sources, c.sourceId),
+      source: resolve(c.sourceId, c.label),
     })),
   }));
 

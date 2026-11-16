@@ -14,6 +14,28 @@ export interface Source {
 
 export type AnswerPart = { type: "text"; text: string } | { type: "cite"; sid: number };
 
+/** True when the model said NOT_FOUND, even if it appended stray citations ("NOT_FOUND [S1]"). */
+export function isNotFoundAnswer(text: string): boolean {
+  return text.replace(/NOT_FOUND|\[S\d+\]|[\s.•*-]/g, "") === "" && text.includes("NOT_FOUND");
+}
+
+/**
+ * Answers are shown as plain text, so strip Markdown/LaTeX leftovers the model may still emit:
+ * `**bold**` → bold text, leading `* `/`- ` bullets → `• `, `$x^2$` → `x^2`, `\beta_1` → `β_1`.
+ */
+export function plainifyAnswer(text: string): string {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/^(\s*)[*-]\s+/gm, "$1• ")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\\(alpha|beta|gamma|delta|epsilon|lambda|mu|sigma|theta|pi)(?![a-zA-Z])/g, (_m, g: string) =>
+      ({ alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", lambda: "λ", mu: "μ", sigma: "σ", theta: "θ", pi: "π" })[g] ?? g,
+    )
+    .replace(/\$([^$\n]+)\$/g, "$1")
+    .replace(/\s*NOT_FOUND\s*/g, " ")
+    .trim();
+}
+
 const CITE_RE = /\[S(\d+)\]/g;
 
 /** Split an answer into text and citation parts, dropping citations to unknown sources. */
@@ -37,7 +59,9 @@ export function citedSids(text: string, validSids: Set<number>): number[] {
 
 /** First ~maxChars of the chunk, cut at a word boundary (must exist verbatim in the unit text). */
 export function makeSnippet(content: string, maxChars = 120): string {
-  const firstPara = content.split(/\n{2,}/)[0].trim();
+  // Skip the "§ heading" line the chunker prepends (it is not part of the unit body text).
+  const body = content.startsWith("§ ") ? content.replace(/^§ [^\n]*\n+/, "") : content;
+  const firstPara = body.split(/\n{2,}/)[0].trim();
   if (firstPara.length <= maxChars) return firstPara;
   const cut = firstPara.slice(0, maxChars);
   const sp = cut.lastIndexOf(" ");

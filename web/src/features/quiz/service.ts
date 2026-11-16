@@ -3,7 +3,7 @@ import type { DocumentRepo } from "@/server/ports/repos";
 import type { ParsedUnit } from "@/features/documents/types";
 import type { LlmPort } from "@/server/ports/llm";
 import type { NliPort } from "@/server/ports/nli";
-import { buildUnitSources, resolveSource } from "@/features/study/sources";
+import { buildUnitSources } from "@/features/study/sources";
 import {
   QUIZ_DIFFICULTY_LABELS,
   QuizLlmSchema,
@@ -80,7 +80,7 @@ export async function getOrGenerateQuiz(
   const units = await deps.repo.getUnits(input.userId, input.documentId);
   if (units.length === 0) throw new Error("document_not_ready");
 
-  const { blocks, sources } = buildUnitSources(units);
+  const { blocks, resolve } = buildUnitSources(units);
   const raw = await deps.llm.generateJson(
     {
       system: SYSTEM_PROMPT,
@@ -102,7 +102,7 @@ export async function getOrGenerateQuiz(
     options: [q.options[0], q.options[1], q.options[2], q.options[3]] as [string, string, string, string],
     correctIndex: q.correctIndex,
     explanation: cleanCite(q.explanation),
-    source: resolveSource(sources, q.sourceId),
+    source: resolve(q.sourceId, `${q.question} ${q.options[q.correctIndex]} ${q.explanation}`),
   }));
 
   const questions = await attachQuestionVerdicts(deps.nli, units, initialQuestions);

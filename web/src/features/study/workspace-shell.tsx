@@ -2,100 +2,146 @@
 
 import type { ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { BookOpenText, Columns2, Maximize2, Sparkles } from "lucide-react";
+import { Columns2, Maximize2, Minimize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
-  setWorkspaceManualSplit,
-  setWorkspaceTab,
+  setWorkspaceLayout,
   useWorkspaceState,
+  type WorkspaceTab,
 } from "./workspace-state";
 
 export function useIsSplitView(): {
-  tab: ReturnType<typeof useWorkspaceState>["tab"];
+  tab: WorkspaceTab;
   isSplit: boolean;
-  isReaderOnly: boolean;
-  isToolFullWidth: boolean;
+  isReaderZoomed: boolean;
+  isStudyZoomed: boolean;
+  showReader: boolean;
+  showStudy: boolean;
 } {
-  const { tab, manualSplit } = useWorkspaceState();
+  const { tab, layout } = useWorkspaceState();
   const sp = useSearchParams();
   const hasQuote = Boolean(sp.get("q"));
 
-  if (tab === "reader") {
-    return { tab, isSplit: false, isReaderOnly: true, isToolFullWidth: false };
+  if (layout === "reader-full") {
+    return {
+      tab,
+      isSplit: false,
+      isReaderZoomed: true,
+      isStudyZoomed: false,
+      showReader: true,
+      showStudy: false,
+    };
   }
-  if (tab === "chat") {
-    const isSplit = manualSplit ?? true;
-    return { tab, isSplit, isReaderOnly: false, isToolFullWidth: !isSplit };
+  if (layout === "study-full") {
+    return {
+      tab,
+      isSplit: false,
+      isReaderZoomed: false,
+      isStudyZoomed: true,
+      showReader: false,
+      showStudy: true,
+    };
   }
-  // For summary, quiz, flashcards, glossary, mindmap:
-  // Default to spacious full-width unless a quote citation (?q=...) is active or user toggled split on.
-  const isSplit = manualSplit ?? hasQuote;
-  return { tab, isSplit, isReaderOnly: false, isToolFullWidth: !isSplit };
+  if (layout === "split" || tab === "chat" || hasQuote) {
+    return {
+      tab,
+      isSplit: true,
+      isReaderZoomed: false,
+      isStudyZoomed: false,
+      showReader: true,
+      showStudy: true,
+    };
+  }
+
+  // Default for Summary/Quiz/Flashcards/Glossary/Mindmap when no citation is active: spacious study view
+  return {
+    tab,
+    isSplit: false,
+    isReaderZoomed: false,
+    isStudyZoomed: true,
+    showReader: false,
+    showStudy: true,
+  };
 }
 
-/** Header action button to toggle between side-by-side split view and spacious full-width mode. */
-export function WorkspaceModeToggle() {
-  const { tab, isSplit, isReaderOnly } = useIsSplitView();
-
-  if (isReaderOnly) {
-    return (
-      <button
-        type="button"
-        data-testid="toggle-split-reader"
-        onClick={() => setWorkspaceTab("chat")}
-        className="inline-flex items-center gap-1.5 rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/20"
-      >
-        <Sparkles className="size-3.5" aria-hidden />
-        <span>Mở Hỏi đáp & Công cụ AI</span>
-      </button>
-    );
-  }
+/** Zoom/Expand button placed directly on the Document Reader pane toolbar. */
+export function ZoomReaderButton() {
+  const { isReaderZoomed } = useIsSplitView();
 
   return (
     <button
       type="button"
-      data-testid="toggle-split-reader"
-      onClick={() => setWorkspaceManualSplit(!isSplit)}
-      title={
-        isSplit
-          ? "Ẩn trang văn bản gốc để mở rộng công cụ học tập toàn màn hình"
-          : "Mở trang văn bản gốc bên cạnh để đối chiếu trích dẫn"
-      }
+      data-testid="zoom-reader-btn"
+      onClick={() => setWorkspaceLayout(isReaderZoomed ? "split" : "reader-full")}
+      title={isReaderZoomed ? "Thu gọn về chế độ song song" : "Phóng to khung đọc tài liệu"}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
-        isSplit
-          ? "border-border bg-muted/60 text-foreground hover:bg-muted"
-          : "border-primary/25 bg-primary/10 text-primary hover:bg-primary/20",
+        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors",
+        isReaderZoomed
+          ? "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
+          : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
-      {isSplit ? (
+      {isReaderZoomed ? (
         <>
-          <Maximize2 className="size-3.5 shrink-0" aria-hidden />
-          <span className="hidden sm:inline">
-            {tab === "chat" ? "Mở rộng khung Hỏi đáp" : "Đóng văn bản gốc (Toàn màn hình)"}
-          </span>
+          <Minimize2 className="size-3.5 shrink-0" aria-hidden />
+          <span className="hidden sm:inline">Thu gọn</span>
         </>
       ) : (
         <>
-          <Columns2 className="size-3.5 shrink-0" aria-hidden />
-          <span className="hidden sm:inline">Mở trang gốc đối chiếu</span>
+          <Maximize2 className="size-3.5 shrink-0" aria-hidden />
+          <span className="hidden sm:inline">Phóng to</span>
         </>
       )}
     </button>
   );
 }
 
-/** Wraps the Monograph Reading Sheet inside DocumentViewer so it hides when a tool is in full-width mode. */
+/** Zoom/Expand button placed directly on the Study Tool pane header. */
+export function ZoomStudyButton() {
+  const { isSplit } = useIsSplitView();
+
+  return (
+    <button
+      type="button"
+      data-testid="toggle-split-reader"
+      onClick={() => setWorkspaceLayout(isSplit ? "study-full" : "split")}
+      title={
+        isSplit
+          ? "Phóng to khung công cụ (ẩn tạm tài liệu gốc)"
+          : "Mở tài liệu gốc song song để đối chiếu"
+      }
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+        isSplit
+          ? "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+          : "border-primary/25 bg-primary/10 text-primary hover:bg-primary/20",
+      )}
+    >
+      {isSplit ? (
+        <>
+          <Maximize2 className="size-3.5 shrink-0" aria-hidden />
+          <span className="hidden sm:inline">Phóng to</span>
+        </>
+      ) : (
+        <>
+          <Columns2 className="size-3.5 shrink-0" aria-hidden />
+          <span className="hidden sm:inline">Xem tài liệu gốc</span>
+        </>
+      )}
+    </button>
+  );
+}
+
+/** Wraps the Monograph Reading Sheet inside DocumentViewer so it hides when study pane is zoomed. */
 export function ViewerReadingContainer({ children }: { children: ReactNode }) {
-  const { isSplit, isReaderOnly } = useIsSplitView();
-  if (!isSplit && !isReaderOnly) {
-    return null;
-  }
+  const { showReader, isReaderZoomed } = useIsSplitView();
+  if (!showReader) return null;
+
   return (
     <div
       className={cn(
         "transition-all duration-200",
-        isReaderOnly ? "mx-auto w-full max-w-5xl" : "w-full",
+        isReaderZoomed ? "mx-auto w-full max-w-4xl" : "w-full",
       )}
     >
       {children}
@@ -103,7 +149,7 @@ export function ViewerReadingContainer({ children }: { children: ReactNode }) {
   );
 }
 
-/** Grid container for the lower workspace area (Reading Sheet + StudyPanel). */
+/** Grid container for the workspace body (Continuous Reader + StudyPanel). */
 export function WorkspaceBodyGrid({
   viewerBody,
   studyPanel,
@@ -111,41 +157,20 @@ export function WorkspaceBodyGrid({
   viewerBody: ReactNode;
   studyPanel: ReactNode;
 }) {
-  const { isSplit, isReaderOnly } = useIsSplitView();
+  const { showReader, showStudy } = useIsSplitView();
 
-  if (isReaderOnly) {
+  if (showReader && !showStudy) {
     return <div className="w-full">{viewerBody}</div>;
   }
 
-  if (!isSplit) {
+  if (!showReader && showStudy) {
     return <div className="w-full">{studyPanel}</div>;
   }
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(480px,0.96fr)] xl:grid-cols-[minmax(0,1.02fr)_minmax(540px,0.98fr)]">
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.04fr)_minmax(480px,0.96fr)] xl:grid-cols-[minmax(0,1.06fr)_minmax(520px,0.94fr)]">
       {viewerBody}
       {studyPanel}
     </div>
   );
 }
-
-export function ReaderModeBanner() {
-  const { isReaderOnly } = useIsSplitView();
-  if (!isReaderOnly) return null;
-  return (
-    <div className="mb-3 flex items-center justify-between rounded-lg border border-primary/20 bg-primary/5 px-3.5 py-2 text-xs text-muted-foreground">
-      <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-        <BookOpenText className="size-3.5 text-primary" aria-hidden />
-        Chế độ đọc toàn màn hình — chọn công cụ bất kỳ ở thanh bên trái để phân tích tài liệu.
-      </span>
-      <button
-        type="button"
-        onClick={() => setWorkspaceTab("chat")}
-        className="font-semibold text-primary hover:underline"
-      >
-        Chuyển sang Hỏi đáp song song →
-      </button>
-    </div>
-  );
-}
-

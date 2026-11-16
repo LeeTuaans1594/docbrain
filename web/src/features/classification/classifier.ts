@@ -546,9 +546,15 @@ export function classifyDocumentText(title: string, fullText: string): DocumentC
 
   if (!hasExplicitNoise && !isTooShort && bestScore >= 3.0) {
     const margin = (bestScore - secondScore) / (bestScore + secondScore + 4);
-    const confidence = Math.min(0.98, Math.max(0.68, Math.round((0.72 + margin * 0.26) * 100) / 100));
     const terms = matchedByCat[bestCat] ?? [];
     const sig = SIGNATURE_BY_ID[bestCat]!;
+    // Evidence is "strong" only with several distinct domain terms (or ML agreement). A single repeated
+    // generic word (e.g. "lịch sử" in a bodybuilding article) must not decide the field on its own.
+    const mlAgrees = mlPred.category === bestCat && mlPred.probability >= 0.5;
+    const strong = terms.length >= 3 || (terms.length >= 2 && mlAgrees);
+    const confidence = strong
+      ? Math.min(0.98, Math.max(0.72, Math.round((0.72 + margin * 0.26) * 100) / 100))
+      : 0.6;
 
     return {
       category: sig.id,

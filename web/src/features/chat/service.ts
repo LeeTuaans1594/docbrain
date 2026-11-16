@@ -79,8 +79,9 @@ export async function prepareAnswer(
         doc: d,
         hit: {
           ...h,
-          // Prioritize the active document when both documents have relevant passages
-          score: h.score + (isPrimary ? 0.05 : 0),
+          // Tiny tie-breaker for the active document (RRF scores are ≤ ~0.04, so a large bonus
+          // would make peer documents unreachable in cross-document answers).
+          score: h.score + (isPrimary ? 0.002 : 0),
         },
       }));
     }),

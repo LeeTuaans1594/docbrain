@@ -118,3 +118,4 @@ export function StudyGuideToolbar({ documentId }: { documentId: string }) {
     </div>
   );
 }
+

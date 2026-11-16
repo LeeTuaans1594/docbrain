@@ -1,7 +1,7 @@
 import "server-only";
 import type { DocumentRepo } from "@/server/ports/repos";
 import type { LlmPort } from "@/server/ports/llm";
-import { buildUnitSources, resolveSource } from "@/features/study/sources";
+import { buildUnitSources } from "@/features/study/sources";
 import { GlossaryLlmSchema, type GlossaryArtifact, type GlossaryTerm } from "./schema";
 
 export interface GlossaryDeps {
@@ -41,7 +41,7 @@ export async function getOrGenerateGlossary(
   const units = await deps.repo.getUnits(input.userId, input.documentId);
   if (units.length === 0) throw new Error("document_not_ready");
 
-  const { blocks, sources } = buildUnitSources(units);
+  const { blocks, resolve } = buildUnitSources(units);
   const raw = await deps.llm.generateJson(
     {
       system: SYSTEM_PROMPT,
@@ -56,7 +56,7 @@ export async function getOrGenerateGlossary(
     term: cleanCite(t.term),
     translation: cleanCite(t.translation),
     definition: cleanCite(t.definition),
-    source: resolveSource(sources, t.sourceId),
+    source: resolve(t.sourceId, `${t.term} ${t.translation} ${t.definition}`),
   }));
 
   const artifact: GlossaryArtifact = {

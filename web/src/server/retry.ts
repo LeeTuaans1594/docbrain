@@ -6,6 +6,18 @@ export interface RetryOptions {
   /** Return true if the error is transient and worth retrying. */
   isRetryable?: (err: unknown) => boolean;
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * Wait as long as the server asks ("Please retry in 39s", capped at 65 s). Used for embeddings,
+   * whose free tier allows only 100 requests/minute, so a 90-page upload needs a real pause.
+   */
+  honorRetryAfter?: boolean;
+}
+
+/** "Please retry in 39.06s" → 39060 ms (from Gemini 429 messages). */
+export function retryAfterMs(err: unknown): number | undefined {
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  const m = msg.match(/retry in\s+(\d+(?:\.\d+)?)\s*s/i);
+  return m ? Math.min(65_000, Math.ceil(Number(m[1]) * 1000) + 500) : undefined;
 }
 
 /** HTTP status from SDK errors (e.g. @google/genai ApiError has `.status`). */
@@ -36,7 +48,8 @@ export async function withRetry<T>(fn: () => Promise<T>, opts: RetryOptions = {}
       return await fn();
     } catch (err) {
       if (attempt >= retries || !isRetryable(err)) throw err;
-      await sleep(Math.random() * baseMs * 2 ** attempt);
+      const hinted = opts.honorRetryAfter ? retryAfterMs(err) : undefined;
+      await sleep(hinted ?? Math.random() * baseMs * 2 ** attempt);
       attempt++;
     }
   }

@@ -114,7 +114,7 @@ export async function parseDocx(
       ? { buffer: globalThis.Buffer.from(data) }
       : { arrayBuffer: data };
   const { value: html } = await mammoth.convertToHtml(input as { arrayBuffer: ArrayBuffer });
-  const units = splitDocxHtml(html);
+  const units = dropTitleOnlyUnit(splitDocxHtml(html));
   onProgress?.(1, 1);
   const warnings: ParseWarning[] = units.length === 0 ? ["no_text"] : [];
   return { kind: "docx", title: stripExt(fileName), units, warnings };
@@ -194,12 +194,47 @@ export async function parsePptx(
 }
 
 /**
+ * Plain .txt notes rarely use Markdown `#`. When a file has no `#` headings, promote short
+ * stand-alone lines such as "1. Định nghĩa", "2.3) Ví dụ", "Chương 2 ..." to `##` — but only if
+ * there are at least 2 of them spaced like real sections (avoids turning a short list into sections).
+ */
+const PLAIN_HEADING_RE =
+  /^(?:(?:chương|chuong|chapter|phần|phan|part|bài|bai|section)\s+[\divxlc]+\b.{0,80}|\d{1,2}(?:\.\d{1,2})*[.)]\s+\S.{1,80})$/i;
+
+function promotePlainHeadings(text: string): string {
+  if (/^#{1,6}\s+\S/m.test(text)) return text;
+  const lines = text.split("\n");
+  const hits = lines.filter((l) => PLAIN_HEADING_RE.test(l.trim()) && !/[.,;:]$/.test(l.trim()));
+  if (hits.length < 2 || text.length / hits.length < 150) return text;
+  return lines
+    .map((l) => (PLAIN_HEADING_RE.test(l.trim()) && !/[.,;:]$/.test(l.trim()) ? `## ${l.trim()}` : l))
+    .join("\n");
+}
+
+/**
+ * Drops a leading unit that only repeats the document title (e.g. a bold title paragraph in Word
+ * or `# Title` with no body) and renumbers labels. Such units carry no content but match almost
+ * every question by keyword, pushing real passages out of the top results.
+ */
+export function dropTitleOnlyUnit(units: ParsedUnit[]): ParsedUnit[] {
+  if (units.length < 2) return units;
+  const first = units[0].text.trim();
+  if (first.length >= 60 || /[.!?;:]/.test(first)) return units;
+  return units.slice(1).map((u, i) => ({
+    ...u,
+    index: i + 1,
+    label: u.label.replace(/^(Mục|Phần)\s+\d+/, (_m, w: string) => `${w} ${i + 1}`),
+  }));
+}
+
+/**
  * Split Markdown (.md) or plain text (.txt) into citable sections by Markdown headings (#..######)
  * or chapter/section lines, falling back to ~3500-char parts.
  */
 export function splitMarkdownText(rawText: string): ParsedUnit[] {
-  const cleaned = basicClean(rawText).replace(/\r\n?/g, "\n").trim();
+  let cleaned = basicClean(rawText).replace(/\r\n?/g, "\n").trim();
   if (!cleaned) return [];
+  cleaned = promotePlainHeadings(cleaned);
 
   const lines = cleaned.split("\n");
   const sections: { title: string; bodyLines: string[] }[] = [];
@@ -253,7 +288,7 @@ export async function parseMarkdownOrText(
   onProgress?: ProgressFn,
 ): Promise<ParsedDocument> {
   const raw = new TextDecoder("utf-8").decode(data);
-  const units = splitMarkdownText(raw);
+  const units = dropTitleOnlyUnit(splitMarkdownText(raw));
   onProgress?.(1, 1);
   const warnings: ParseWarning[] = units.length === 0 ? ["no_text"] : [];
   return { kind: "docx", title: stripExt(fileName), units, warnings };

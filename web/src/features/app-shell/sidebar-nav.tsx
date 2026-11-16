@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BookOpen,
-  BookOpenText,
   FileText,
   GitBranch,
   HelpCircle,
@@ -34,10 +33,9 @@ export const DOC_TOOL_GROUPS: {
   items: { id: WorkspaceTab; testId: string; label: string; icon: typeof MessageCircleQuestion }[];
 }[] = [
   {
-    groupLabel: "Đọc & Tra cứu",
+    groupLabel: "Tra cứu",
     items: [
       { id: "chat", testId: "tab-chat", label: "Hỏi đáp & Đối chiếu", icon: MessageCircleQuestion },
-      { id: "reader", testId: "tab-reader", label: "Đọc toàn màn hình", icon: BookOpenText },
     ],
   },
   {

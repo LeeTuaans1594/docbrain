@@ -5,8 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Loader2, MessageCircleQuestion, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { shortCiteLabel, splitCitations, type Source } from "../citations";
-import { NOT_FOUND } from "../prompts";
+import { isNotFoundAnswer, plainifyAnswer, shortCiteLabel, splitCitations, type Source } from "../citations";
 import { getDocumentClassificationAction } from "@/features/classification/actions";
 import { resolveCategoryMeta, type ClassificationArtifact } from "@/features/classification/classifier";
 import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
@@ -203,7 +202,7 @@ function AnswerBody({
 }) {
   if (m.error) return <span className="text-destructive">{m.error}</span>;
   if (m.pending && !m.text) return <Loader2 className="size-4 animate-spin" aria-label="Đang trả lời" />;
-  if (!m.pending && m.text.trim() === NOT_FOUND) {
+  if (!m.pending && isNotFoundAnswer(m.text)) {
     return <span>Tài liệu không đề cập đến nội dung này. Hãy thử hỏi theo cách khác nhé.</span>;
   }
   const sources = m.sources ?? [];
@@ -211,7 +210,7 @@ function AnswerBody({
   return (
     <div className="space-y-2">
       <div className="whitespace-pre-line leading-relaxed">
-        {splitCitations(m.text, valid).map((p, i) => {
+        {splitCitations(plainifyAnswer(m.text), valid).map((p, i) => {
           if (p.type === "text") return <span key={i}>{p.text}</span>;
           const s = sources.find((x) => x.sid === p.sid)!;
           const isOtherDoc = Boolean(s.documentId && s.documentId !== currentDocId);

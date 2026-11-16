@@ -1,7 +1,7 @@
 import "server-only";
 import type { DocumentRepo } from "@/server/ports/repos";
 import type { LlmPort } from "@/server/ports/llm";
-import { buildUnitSources, resolveSource } from "@/features/study/sources";
+import { buildUnitSources } from "@/features/study/sources";
 import {
   FlashcardLlmSchema,
   sm2Review,
@@ -47,7 +47,7 @@ export async function getOrGenerateFlashcards(
   const units = await deps.repo.getUnits(input.userId, input.documentId);
   if (units.length === 0) throw new Error("document_not_ready");
 
-  const { blocks, sources } = buildUnitSources(units);
+  const { blocks, resolve } = buildUnitSources(units);
   const raw = await deps.llm.generateJson(
     {
       system: SYSTEM_PROMPT,
@@ -63,7 +63,7 @@ export async function getOrGenerateFlashcards(
     id: idx + 1,
     front: cleanCite(c.front),
     back: cleanCite(c.back),
-    source: resolveSource(sources, c.sourceId),
+    source: resolve(c.sourceId, `${c.front} ${c.back}`),
     reps: 0,
     intervalDays: 0,
     easeFactor: 2.5,

@@ -39,10 +39,12 @@ test.describe("F01 + F03 — upload, đọc, xem tài liệu", () => {
 
     await page.getByRole("link", { name: "Mở tài liệu" }).click();
     await expect(page.getByTestId("doc-title")).toHaveText("hoc-may-vi");
-    await expect(page.getByTestId("unit-list").getByRole("link")).toHaveCount(3);
+    await page.getByTestId("toc-toggle-btn").click();
+    await expect(page.getByTestId("unit-list").getByRole("button")).toHaveCount(3);
+    await page.getByTestId("toc-toggle-btn").click();
     await expect(page.getByTestId("unit-text")).toContainText("học từ dữ liệu");
 
-    await page.getByRole("link", { name: /Sau/ }).click();
+    await page.getByRole("button", { name: "Trang sau" }).click();
     await expect(page.getByTestId("unit-label")).toHaveText("Trang 2");
     await expect(page.getByTestId("unit-text")).toContainText(DIACRITICS);
 
@@ -62,7 +64,8 @@ test.describe("F01 + F03 — upload, đọc, xem tài liệu", () => {
     await expect(page.getByTestId("upload-status")).toContainText("2 mục", { timeout: 30_000 });
     await page.getByRole("link", { name: "Mở tài liệu" }).click();
     await expect(page.getByTestId("unit-label")).toContainText("Mục 1: Chương 1");
-    await page.getByRole("link", { name: /Mục 2/ }).click();
+    await page.getByTestId("toc-toggle-btn").click();
+    await page.getByTestId("unit-list").getByRole("button", { name: /Mục 2/ }).click();
     await expect(page.getByTestId("unit-text")).toContainText("MSE | Sai số bình phương trung bình");
   });
 

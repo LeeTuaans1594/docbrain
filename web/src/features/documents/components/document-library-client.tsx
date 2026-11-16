@@ -168,43 +168,48 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
           </CardContent>
         </Card>
       ) : (
-        <ul className="grid gap-3" data-testid="library-list">
+        <ul
+          className="divide-y overflow-hidden rounded-xl border bg-card shadow-2xs"
+          data-testid="library-list"
+        >
           {filtered.map(({ doc: d, classification }) => {
             const meta = resolveCategoryMeta(classification);
             return (
-              <li key={d.id}>
-                <Card className="transition-shadow hover:shadow-md">
-                  <CardContent className="flex flex-wrap items-center gap-3 py-3">
-                    {d.kind === "pdf" ? (
-                      <FileText className="size-8 shrink-0 text-red-500" aria-hidden />
-                    ) : (
-                      <FileType2 className="size-8 shrink-0 text-blue-600" aria-hidden />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <Link href={`/app/documents/${d.id}`} className="block truncate font-medium hover:underline">
-                        {d.title}
-                      </Link>
-                      <p className="text-xs text-muted-foreground">
-                        {d.kind.toUpperCase()} · {d.unitCount} {d.kind === "pdf" ? "trang" : "mục"} ·{" "}
-                        {(d.sizeBytes / 1024 / 1024).toFixed(2)} MB
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {classification && (
-                        <button
-                          type="button"
-                          onClick={() => setSelectedCat((prev) => (prev === meta.id ? "all" : meta.id))}
-                          title={`Bấm để lọc riêng lĩnh vực: ${classification.reason}`}
-                          className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          <CategoryBadge classification={classification} compact />
-                        </button>
-                      )}
-                      <StatusBadge status={d.status} />
-                      <DeleteDocumentButton id={d.id} title={d.title} />
-                    </div>
-                  </CardContent>
-                </Card>
+              <li
+                key={d.id}
+                className="flex flex-wrap items-center gap-3 px-4 py-3.5 transition-colors hover:bg-muted/35"
+              >
+                {d.kind === "pdf" ? (
+                  <FileText className="size-7 shrink-0 text-red-500" aria-hidden />
+                ) : (
+                  <FileType2 className="size-7 shrink-0 text-blue-600" aria-hidden />
+                )}
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/app/documents/${d.id}`}
+                    className="block truncate font-medium text-foreground hover:text-primary hover:underline"
+                  >
+                    {d.title}
+                  </Link>
+                  <p className="font-mono text-[11px] text-muted-foreground">
+                    {d.kind.toUpperCase()} · {d.unitCount} {d.kind === "pdf" ? "trang" : "mục"} ·{" "}
+                    {(d.sizeBytes / 1024 / 1024).toFixed(2)} MB
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {classification && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCat((prev) => (prev === meta.id ? "all" : meta.id))}
+                      title={`Bấm để lọc riêng lĩnh vực: ${classification.reason}`}
+                      className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <CategoryBadge classification={classification} compact />
+                    </button>
+                  )}
+                  <StatusBadge status={d.status} />
+                  <DeleteDocumentButton id={d.id} title={d.title} />
+                </div>
               </li>
             );
           })}

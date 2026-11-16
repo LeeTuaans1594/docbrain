@@ -12,6 +12,7 @@ import {
 } from "./classifier";
 
 export const CLASSIFICATION_ARTIFACT_KEY = "classification";
+const CORE_SLUGS = ["cntt", "toan", "kinh-te", "khoa-hoc", "xa-hoi"];
 
 export interface ClassifiedDocument {
   doc: DocumentRecord;
@@ -68,11 +69,12 @@ export async function getOrClassifyDocument(
   const fullText = units.map((u) => `${u.label}\n${u.text}`).join("\n\n");
   let classification = classifyDocumentText(doc.title, fullText);
 
-  // Stage 2: Open-domain LLM classification for novel real-world topics not in core university signatures
+  // Stage 2: LLM decides for novel real-world topics, and for weak (single-keyword) core matches
   const wordCount = (fullText.match(/[\p{L}\p{N}]+/gu) ?? []).length;
-  const isCoreUniversity = ["cntt", "toan", "kinh-te", "khoa-hoc", "xa-hoi"].includes(classification.category);
+  const isCoreUniversity = CORE_SLUGS.includes(classification.category);
+  const isWeakCore = isCoreUniversity && classification.confidence < 0.7;
   if (
-    !isCoreUniversity &&
+    (!isCoreUniversity || isWeakCore) &&
     wordCount >= 12 &&
     classification.confidence < 0.93 &&
     llm &&
@@ -83,7 +85,7 @@ export async function getOrClassifyDocument(
       const aiRes = await llm.generateJson(
         {
           system:
-            "Bạn là bộ phân loại tài liệu mở (Open-Domain Document Classifier). Nhiệm vụ: xác định tài liệu thuộc lĩnh vực/ngành nghề/chủ đề thực tế nào trên thị trường (ví dụ: Thể hình & Gym, Ẩm thực, Nhiếp ảnh, Bất động sản, Cờ vua, Nông nghiệp, Y khoa, Ngoại ngữ...). Trường `icon` BẮT BUỘC là 1 ký tự Emoji Unicode (ví dụ 🏋️, 🍳, 📷, ♟️, 🩺, 🌐; tuyệt đối không dùng chữ tiếng Anh như 'dumbbell'). Nếu tài liệu là văn bản sai lệch, tạp nham, ghi chú linh tinh hoặc KHÔNG THỂ phân loại vào lĩnh vực thực tế nào trên thị trường, đặt isValidDomain = false.",
+            "Bạn là bộ phân loại tài liệu mở (Open-Domain Document Classifier). Nhiệm vụ: xác định tài liệu thuộc lĩnh vực/ngành nghề/chủ đề thực tế nào trên thị trường. Nếu tài liệu thuộc rõ một trong 5 lĩnh vực đại học sau thì đặt categorySlug ĐÚNG slug đó: cntt (Công nghệ thông tin, lập trình, dữ liệu, AI), toan (Toán học, thống kê), kinh-te (Kinh tế, kinh doanh, quản trị, tài chính), khoa-hoc (Vật lý, hóa học, sinh học, kỹ thuật), xa-hoi (Luật, pháp luật, chính trị, lịch sử, xã hội học, triết học). Nếu không thuộc 5 lĩnh vực trên thì tự đặt lĩnh vực thực tế (ví dụ: Thể hình & Gym, Ẩm thực, Nhiếp ảnh, Cờ vua, Nông nghiệp, Y khoa, Ngoại ngữ...), categorySlug là tên lĩnh vực viết không dấu nối bằng gạch ngang. Trường `icon` BẮT BUỘC là 1 ký tự Emoji Unicode (ví dụ 🏋️, 🍳, 📷, ♟️, 🩺, 🌐; tuyệt đối không dùng chữ tiếng Anh như 'dumbbell'). Nếu tài liệu là văn bản sai lệch, tạp nham, ghi chú linh tinh hoặc KHÔNG THỂ phân loại vào lĩnh vực thực tế nào trên thị trường, đặt isValidDomain = false.",
           prompt: `Tiêu đề: ${doc.title}\n\nNội dung trích xuất:\n${sample}`,
           temperature: 0.1,
           maxOutputTokens: 300,
@@ -92,13 +94,15 @@ export async function getOrClassifyDocument(
       );
       if (aiRes.isValidDomain && aiRes.shortLabel.trim().length >= 2) {
         const slug = slugifyCategory(aiRes.categorySlug || aiRes.shortLabel);
+        const core = CORE_SLUGS.includes(slug);
         if (slug !== "khac") {
+          const meta = core ? resolveCategoryMeta({ ...classification, category: slug, label: undefined, shortLabel: undefined, icon: undefined, searchAliases: undefined }) : null;
           classification = {
             category: slug,
-            label: aiRes.label.trim() || aiRes.shortLabel.trim(),
-            shortLabel: aiRes.shortLabel.trim(),
-            icon: aiRes.icon.trim() || "🏷️",
-            searchAliases: aiRes.searchAliases.trim(),
+            label: meta?.label ?? (aiRes.label.trim() || aiRes.shortLabel.trim()),
+            shortLabel: meta?.shortLabel ?? aiRes.shortLabel.trim(),
+            icon: meta?.icon ?? (aiRes.icon.trim() || "🏷️"),
+            searchAliases: meta?.searchAliases ?? aiRes.searchAliases.trim(),
             confidence: Math.min(0.96, Math.max(0.7, aiRes.confidence || 0.85)),
             isNoise: false,
             matchedTerms: [],
@@ -108,7 +112,7 @@ export async function getOrClassifyDocument(
         }
       }
     } catch {
-      // Fallback cleanly to `classification` (`khac`) if LLM quota/network is unavailable
+      // Fallback cleanly to the stage-1 result if LLM quota/network is unavailable
     }
   }
 

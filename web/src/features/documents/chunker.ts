@@ -42,9 +42,19 @@ export function splitText(text: string, target = CHUNK_TARGET_CHARS, overlap = C
   return chunks;
 }
 
+/** Section heading carried by a unit label ("Mục 8: Các ảnh hưởng tích cực" → "Các ảnh hưởng tích cực"). */
+export function unitHeading(label: string): string {
+  return label.replace(/^(?:Trang|Mục|Phần|Slide)\s+\d+(?::\s*)?/i, "").trim();
+}
+
+/** Marker line prepended to chunk content so search can match section headings. */
+export const HEADING_MARK = "§ ";
+
 /**
  * Chunk a batch of units. Chunks never cross unit (page/section) boundaries, so every
  * citation points to exactly one page (decision D014: citation precision > fewer embeddings).
+ * Each chunk is prefixed with its section heading (`§ heading`) so a question that names the
+ * section ("ảnh hưởng tích cực") finds it even when the body text never repeats those words.
  * Deterministic & idempotent: chunkIndex = unitIndex * 1000 + sequence.
  */
 export async function chunkUnits(
@@ -53,15 +63,17 @@ export async function chunkUnits(
 ): Promise<Chunk[]> {
   const chunks: Chunk[] = [];
   for (const u of [...units].sort((a, b) => a.index - b.index)) {
+    const heading = unitHeading(u.label);
     const parts = splitText(u.text.trim());
     for (let seq = 0; seq < parts.length; seq++) {
+      const content = heading ? `${HEADING_MARK}${heading}\n\n${parts[seq]}` : parts[seq];
       chunks.push({
         ...ids,
         chunkIndex: u.index * 1000 + seq,
         unitStart: u.index,
         unitEnd: u.index,
-        content: parts[seq],
-        contentHash: await sha256Hex(parts[seq]),
+        content,
+        contentHash: await sha256Hex(content),
       });
     }
   }
