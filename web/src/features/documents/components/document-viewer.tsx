@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { CategoryBadge } from "@/features/classification/components/category-badge";
 import { StudyGuideToolbar } from "@/features/study/study-guide-toolbar";
+import { StudyPanel } from "@/features/study/study-panel";
 import { getMyDocument } from "../queries";
 import { StatusBadge } from "./status-badge";
 import { DocumentReaderClient } from "./document-reader-client";
+import { DeleteDocumentButton } from "./delete-document-button";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -40,8 +42,16 @@ export async function DocumentHeaderBar({ params }: { params: Promise<{ id: stri
         {classification && <CategoryBadge classification={classification} compact />}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <StudyGuideToolbar documentId={doc.id} />
-        {doc.status !== "ready" && <StatusBadge status={doc.status} />}
+        {doc.status === "ready" ? (
+          <StudyGuideToolbar
+            documentId={doc.id}
+            initialNote={
+              (doc.progress.artifacts?.study_notes as { content?: string } | undefined)?.content ?? ""
+            }
+          />
+        ) : (
+          <StatusBadge status={doc.status} />
+        )}
       </div>
     </div>
   );
@@ -67,4 +77,48 @@ export async function DocumentViewer({ params, searchParams }: Props) {
   }
 
   return <DocumentReaderClient units={units} initialUnit={requested} quote={quote} />;
+}
+
+/** Guards AI Study tools when a document failed processing or is still embedding (prevents HTTP 400). */
+export async function DocumentStudyGuard({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const data = await getMyDocument(id);
+  if (!data) notFound();
+  const { doc } = data;
+
+  if (doc.status !== "ready") {
+    return (
+      <div
+        className="flex flex-col items-center justify-center gap-4 rounded-xl border border-destructive/25 bg-card p-8 text-center shadow-2xs"
+        data-testid="doc-not-ready-guard"
+      >
+        <div className="flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+          <AlertTriangle className="size-5" aria-hidden />
+        </div>
+        <div className="max-w-md space-y-1.5">
+          <h2 className="text-base font-semibold text-foreground">
+            {doc.status === "failed"
+              ? "Tài liệu chưa thể kích hoạt công cụ AI"
+              : "Tài liệu đang được xử lý..."}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {doc.error
+              ? `Chi tiết kỹ thuật: ${doc.error}`
+              : "Quá trình tạo chỉ mục tìm kiếm cho tài liệu này chưa hoàn tất. Bạn có thể xóa và tải lại tài liệu này (hoặc kiểm tra hạn mức API)."}
+          </p>
+        </div>
+        <div className="flex items-center gap-2.5 pt-1">
+          <Link
+            href="/app/documents"
+            className="inline-flex items-center gap-1.5 rounded-lg border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            <ArrowLeft className="size-3.5" aria-hidden /> Quay lại Thư viện
+          </Link>
+          <DeleteDocumentButton id={doc.id} title={doc.title} />
+        </div>
+      </div>
+    );
+  }
+
+  return <StudyPanel initialArtifacts={doc.progress.artifacts ?? {}} />;
 }

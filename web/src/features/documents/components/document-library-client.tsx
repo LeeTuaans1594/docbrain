@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FileText, FileType2, Search, X } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { cn, formatDocKind, formatFileSize } from "@/lib/utils";
 import {
   resolveCategoryMeta,
   type DocumentClassification,
@@ -192,8 +192,10 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
                     {d.title}
                   </Link>
                   <p className="font-mono text-[11px] text-muted-foreground">
-                    {d.kind.toUpperCase()} · {d.unitCount} {d.kind === "pdf" ? "trang" : "mục"} ·{" "}
-                    {(d.sizeBytes / 1024 / 1024).toFixed(2)} MB
+                    {(() => {
+                      const fmt = formatDocKind(d);
+                      return `${fmt.ext} · ${d.unitCount} ${fmt.unitWord} · ${formatFileSize(d.sizeBytes)}`;
+                    })()}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">

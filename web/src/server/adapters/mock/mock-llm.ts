@@ -60,7 +60,7 @@ export class MockLlm implements LlmPort {
   async generateJson<T>(req: TextGenRequest, schema: z.ZodType<T>): Promise<T> {
     const { passages } = parseQaPrompt(req.prompt);
     const list = passages.length > 0 ? passages : [{ sid: 1, label: "Trang 1", content: "Nội dung mẫu." }];
-    const countMatch = req.prompt.match(/SỐ CÂU:\s*(\d+)/);
+    const countMatch = req.prompt.match(/(?:SỐ CÂU|QUESTION COUNT):\s*(\d+)/);
     if (countMatch) {
       const count = Number(countMatch[1]);
       const questions = Array.from({ length: count }, (_, i) => {
@@ -81,7 +81,45 @@ export class MockLlm implements LlmPort {
       });
       return schema.parse({ questions });
     }
-    if (req.prompt.includes("YÊU CẦU FLASHCARD")) {
+    if (req.prompt.includes("YÊU CẦU SO SÁNH ĐA TÀI LIỆU")) {
+      return schema.parse({
+        summary: "Bảng đối chiếu tự động các điểm chung và khác biệt cốt lõi giữa các tài liệu đã chọn.",
+        rows: [
+          {
+            dimension: "Mục tiêu & Phạm vi",
+            cells: [
+              { docIndex: 1, content: "Tập trung vào nền tảng lý thuyết cơ bản.", unitIndex: 1 },
+              { docIndex: 2, content: "Nhấn mạnh quy trình triển khai thực tế.", unitIndex: 1 },
+            ],
+          },
+        ],
+      });
+    }
+    if (req.prompt.includes("YÊU CẦU CHẤM FEYNMAN")) {
+      return schema.parse({
+        score: 82,
+        strengths: ["Nêu đúng bản chất chính của khái niệm theo tài liệu."],
+        missingGaps: ["Có thể bổ sung thêm ví dụ minh họa cụ thể."],
+        feedback: "Bạn đã nắm vững ý cốt lõi, diễn đạt rõ ràng!",
+      });
+    }
+    if (req.prompt.includes("YÊU CẦU KHÁI NIỆM CỐT LÕI") || req.prompt.includes("CORE CONCEPTS REQUEST")) {
+      const concepts = list.map((p, i) => {
+        const firstSentence = splitSentences(p.content.replace(/\n+/g, " "))[0] ?? p.content.slice(0, 140);
+        return {
+          title: `Khái niệm cốt lõi ${i + 1} (${p.label})`,
+          importance: i === 0 ? "core" : "supporting",
+          takeaway: firstSentence.slice(0, 180),
+          selfCheckQuestion: `Hãy trình bày bản chất của khái niệm ở ${p.label}?`,
+          sourceId: p.sid,
+        };
+      });
+      return schema.parse({
+        summaryLine: `Tổng hợp ${concepts.length} khái niệm trọng tâm từ tài liệu.`,
+        concepts,
+      });
+    }
+    if (req.prompt.includes("YÊU CẦU FLASHCARD") || req.prompt.includes("FLASHCARD REQUEST")) {
       const cards = list.map((p, i) => {
         const firstSentence = splitSentences(p.content.replace(/\n+/g, " "))[0] ?? p.content.slice(0, 120);
         return {
@@ -92,7 +130,7 @@ export class MockLlm implements LlmPort {
       });
       return schema.parse({ cards });
     }
-    if (req.prompt.includes("YÊU CẦU TỪ ĐIỂN THUẬT NGỮ")) {
+    if (req.prompt.includes("YÊU CẦU TỪ ĐIỂN THUẬT NGỮ") || req.prompt.includes("GLOSSARY REQUEST")) {
       const terms = list.map((p, i) => {
         const firstSentence = splitSentences(p.content.replace(/\n+/g, " "))[0] ?? p.content.slice(0, 120);
         return {
@@ -104,7 +142,7 @@ export class MockLlm implements LlmPort {
       });
       return schema.parse({ terms });
     }
-    if (req.prompt.includes("YÊU CẦU SƠ ĐỒ TƯ DUY")) {
+    if (req.prompt.includes("YÊU CẦU SƠ ĐỒ TƯ DUY") || req.prompt.includes("MINDMAP REQUEST")) {
       const branches = list.map((p) => {
         const sents = splitSentences(p.content.replace(/\n+/g, " "));
         return {

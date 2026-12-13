@@ -14,13 +14,15 @@ import { SUMMARY_LEVEL_LABELS, type SummaryArtifact, type SummaryLevel } from ".
 const LEVELS: SummaryLevel[] = ["brief", "section", "detailed"];
 
 /** F04: 3-level grounded summary with dedicated provenance rail and responsive 2-column grid in full-width mode. */
-export function SummaryPanel() {
+export function SummaryPanel({ initialBrief }: { initialBrief?: SummaryArtifact }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { isSplit } = useIsSplitView();
   const [level, setLevel] = useState<SummaryLevel>("brief");
-  const [data, setData] = useState<{ artifact: SummaryArtifact; cached: boolean } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<{ artifact: SummaryArtifact; cached: boolean } | null>(
+    initialBrief ? { artifact: initialBrief, cached: true } : null,
+  );
+  const [loading, setLoading] = useState(!initialBrief);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
@@ -39,6 +41,7 @@ export function SummaryPanel() {
   );
 
   useEffect(() => {
+    if (initialBrief) return;
     let active = true;
     void generateSummaryAction({ documentId: id, level: "brief", force: false }).then((res) => {
       if (!active) return;
@@ -49,7 +52,7 @@ export function SummaryPanel() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, initialBrief]);
 
   const openSource = (s: Source) => {
     setWorkspaceManualSplit(true);

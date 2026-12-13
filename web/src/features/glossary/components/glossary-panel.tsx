@@ -12,13 +12,13 @@ import { generateGlossaryAction } from "../actions";
 import { filterGlossaryTerms, type GlossaryArtifact } from "../schema";
 
 /** F09: Bilingual glossary with instant search and responsive 2-column dictionary grid in full-width mode. */
-export function GlossaryPanel() {
+export function GlossaryPanel({ initialArtifact }: { initialArtifact?: GlossaryArtifact }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { isSplit } = useIsSplitView();
-  const [artifact, setArtifact] = useState<GlossaryArtifact | null>(null);
+  const [artifact, setArtifact] = useState<GlossaryArtifact | null>(initialArtifact ?? null);
   const [query, setQuery] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialArtifact);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(
@@ -37,6 +37,7 @@ export function GlossaryPanel() {
   );
 
   useEffect(() => {
+    if (initialArtifact) return;
     let active = true;
     void generateGlossaryAction({ documentId: id, force: false }).then((res) => {
       if (!active) return;
@@ -47,7 +48,7 @@ export function GlossaryPanel() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, initialArtifact]);
 
   const openSource = (s: Source) => {
     setWorkspaceManualSplit(true);

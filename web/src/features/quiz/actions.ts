@@ -14,6 +14,7 @@ import {
   type QuizHistoryArtifact,
 } from "./schema";
 import { getOrGenerateQuiz } from "./service";
+import { CONCEPTS_CACHE_KEY, type ConceptsArtifact } from "@/features/concepts/schema";
 
 const RequestSchema = z.object({
   documentId: z.uuid(),
@@ -79,6 +80,34 @@ export async function saveQuizAttemptAction(input: {
       wrongUnits: input.wrongUnits,
     });
     await deps.repo.saveArtifact(userId, input.documentId, QUIZ_HISTORY_KEY, updated);
+
+    // Closed-loop mastery: flag concepts linked to missed quiz units as "weak"
+    if (input.wrongUnits.length > 0) {
+      const missedSet = new Set(input.wrongUnits.map((w) => w.unitStart));
+      const conceptsArt = await deps.repo.getArtifact<ConceptsArtifact>(
+        userId,
+        input.documentId,
+        CONCEPTS_CACHE_KEY,
+      );
+      if (conceptsArt && Array.isArray(conceptsArt.concepts)) {
+        let changed = false;
+        const now = new Date().toISOString();
+        const synced: ConceptsArtifact = {
+          ...conceptsArt,
+          concepts: conceptsArt.concepts.map((c) => {
+            if (missedSet.has(c.source.unitStart) && c.status !== "weak") {
+              changed = true;
+              return { ...c, status: "weak", updatedAt: now };
+            }
+            return c;
+          }),
+        };
+        if (changed) {
+          await deps.repo.saveArtifact(userId, input.documentId, CONCEPTS_CACHE_KEY, synced);
+        }
+      }
+    }
+
     return { ok: true, history: updated };
   } catch (err) {
     const code = err instanceof Error ? err.message : "unknown";

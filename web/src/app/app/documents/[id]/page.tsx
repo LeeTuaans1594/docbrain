@@ -1,7 +1,10 @@
 import { Suspense } from "react";
 import { Card, CardContent } from "@/components/ui/card";
-import { DocumentHeaderBar, DocumentViewer } from "@/features/documents/components/document-viewer";
-import { StudyPanel } from "@/features/study/study-panel";
+import {
+  DocumentHeaderBar,
+  DocumentStudyGuard,
+  DocumentViewer,
+} from "@/features/documents/components/document-viewer";
 import { WorkspaceBodyGrid } from "@/features/study/workspace-shell";
 
 export default function DocumentPage({ params, searchParams }: PageProps<"/app/documents/[id]">) {
@@ -19,7 +22,7 @@ export default function DocumentPage({ params, searchParams }: PageProps<"/app/d
           }
           studyPanel={
             <Suspense fallback={null}>
-              <StudyPanel />
+              <DocumentStudyGuard params={params} />
             </Suspense>
           }
         />

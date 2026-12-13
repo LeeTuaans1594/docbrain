@@ -123,7 +123,8 @@ export async function getOrClassifyDocument(
 }
 
 /**
- * Classify all documents of a user and return them with their category metadata.
+ * Return all documents of a user with their cached category metadata in O(1) DB queries.
+ * Never triggers N+1 repo.get()/LLM calls for already-classified or non-ready documents.
  */
 export async function listClassifiedDocuments(
   repo: DocumentRepo,
@@ -133,6 +134,26 @@ export async function listClassifiedDocuments(
   const docs = await repo.list(userId);
   const results = await Promise.all(
     docs.map(async (doc) => {
+      const cached = doc.progress?.artifacts?.[CLASSIFICATION_ARTIFACT_KEY] as
+        | DocumentClassification
+        | undefined;
+      if (cached && cached.category) {
+        const resolved = resolveCategoryMeta(cached);
+        return {
+          doc,
+          classification: {
+            ...cached,
+            label: cached.label ?? resolved.label,
+            shortLabel: cached.shortLabel ?? resolved.shortLabel,
+            icon: cached.icon ?? resolved.icon,
+            searchAliases: cached.searchAliases ?? resolved.searchAliases,
+          },
+        };
+      }
+      // Never query units or LLM for failed/parsing documents on list views
+      if (doc.status !== "ready") {
+        return { doc, classification: classifyDocumentText(doc.title, "") };
+      }
       const classification =
         (await getOrClassifyDocument(repo, userId, doc.id, llm)) ??
         classifyDocumentText(doc.title, "");

@@ -11,7 +11,8 @@
         "test:e2e": "playwright test",
         "test:e2e:real": "playwright test -c playwright.real.config.ts",
         "typecheck": "tsc --noEmit",
-        "fixtures": "node scripts/make-fixtures.mjs"
+        "fixtures": "node scripts/make-fixtures.ts",
+        "smoke": "node --env-file=.env.local scripts/smoke-services.ts"
     },
     "dependencies": {
         "@google/genai": "^3.0.0",

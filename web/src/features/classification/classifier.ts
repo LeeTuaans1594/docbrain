@@ -225,6 +225,12 @@ const CORE_ACADEMIC_SIGNATURES: DomainSignature[] = [
       { phrase: "bo luat", display: "bộ luật", weight: 2.8 },
       { phrase: "quyen dan su", display: "quyền dân sự", weight: 2.8 },
       { phrase: "to tung", display: "tố tụng", weight: 2.6 },
+      { phrase: "hop dong", display: "hợp đồng", weight: 2.8 },
+      { phrase: "dieu khoan", display: "điều khoản", weight: 2.5 },
+      { phrase: "nghia vu", display: "nghĩa vụ", weight: 2.2 },
+      { phrase: "boi thuong", display: "bồi thường", weight: 2.4 },
+      { phrase: "ben cho thue", display: "bên cho thuê", weight: 2.4 },
+      { phrase: "contract", display: "contract", weight: 2.4 },
     ],
   },
 ];

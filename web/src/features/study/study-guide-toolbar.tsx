@@ -6,15 +6,22 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { compileStudyGuideAction, getStudyNoteAction, saveStudyNoteAction } from "./study-guide-actions";
 
-export function StudyGuideToolbar({ documentId }: { documentId: string }) {
+export function StudyGuideToolbar({
+  documentId,
+  initialNote,
+}: {
+  documentId: string;
+  initialNote?: string;
+}) {
   const [notesOpen, setNotesOpen] = useState(false);
-  const [noteText, setNoteText] = useState("");
+  const [noteText, setNoteText] = useState(initialNote ?? "");
   const [savingNote, setSavingNote] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
+    if (initialNote !== undefined) return;
     void getStudyNoteAction(documentId).then((n) => setNoteText(n));
-  }, [documentId]);
+  }, [documentId, initialNote]);
 
   async function handleSaveNote() {
     setSavingNote(true);

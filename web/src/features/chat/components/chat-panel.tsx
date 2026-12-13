@@ -2,13 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Loader2, MessageCircleQuestion, Send } from "lucide-react";
+import { BookmarkPlus, Check, Loader2, Send, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { isNotFoundAnswer, plainifyAnswer, shortCiteLabel, splitCitations, type Source } from "../citations";
+import { clearChatHistoryAction, getChatHistoryAction, saveChatHistoryAction } from "../actions";
+import { appendStudyNoteAction } from "@/features/study/study-guide-actions";
 import { getDocumentClassificationAction } from "@/features/classification/actions";
 import { resolveCategoryMeta, type ClassificationArtifact } from "@/features/classification/classifier";
-import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
+import { clearPendingPrompt, setWorkspaceManualSplit, useWorkspaceState } from "@/features/study/workspace-state";
 
 interface Message {
   id: number;
@@ -39,12 +42,23 @@ export function ChatPanel() {
     classification: ClassificationArtifact;
     peerCount: number;
   } | null>(null);
+  const [pinnedIds, setPinnedIds] = useState<Set<number>>(new Set());
+  const [mode, setMode] = useState<"direct" | "socratic">("direct");
+  const { pendingPrompt } = useWorkspaceState();
   const busy = messages.some((m) => m.pending);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<Message[]>([]);
+  messagesRef.current = messages;
+  const lastPromptIdRef = useRef<number>(0);
 
   useEffect(() => {
     let active = true;
+    void getChatHistoryAction(id).then((saved) => {
+      if (!active || saved.length === 0) return;
+      setMessages(saved);
+      nextId.current = Math.max(...saved.map((m) => m.id), 0) + 1;
+    });
     void getDocumentClassificationAction({ documentId: id }).then((res) => {
       if (!active || !res.ok) return;
       setClsInfo({ classification: res.classification, peerCount: res.peerCount });
@@ -56,6 +70,30 @@ export function ChatPanel() {
 
   const patch = (mid: number, fn: (m: Message) => Message) =>
     setMessages((ms) => ms.map((m) => (m.id === mid ? fn(m) : m)));
+
+  async function pinAnswer(m: Message) {
+    if (!m.text.trim() || pinnedIds.has(m.id)) return;
+    const sources = m.sources ?? [];
+    const citeTags = sources
+      .slice(0, 3)
+      .map((s) => `[${shortCiteLabel(s.label, s.unitStart)}]`)
+      .join(" ");
+    const entry = `${plainifyAnswer(m.text).replace(/\[S\d+\]/g, "").trim()}${citeTags ? `\nNguồn: ${citeTags}` : ""}`;
+    const res = await appendStudyNoteAction(id, entry);
+    if (res.ok) {
+      setPinnedIds((prev) => new Set(prev).add(m.id));
+      toast.success("Đã ghim câu trả lời vào Ghi chú tài liệu.");
+    } else {
+      toast.error(res.error);
+    }
+  }
+
+  async function clearHistory() {
+    setMessages([]);
+    setPinnedIds(new Set());
+    await clearChatHistoryAction(id);
+    toast.success("Đã xóa lịch sử hỏi đáp.");
+  }
 
   async function ask(question: string) {
     const uid = nextId.current++;
@@ -69,7 +107,7 @@ export function ChatPanel() {
       const res = await fetch(`/api/documents/${id}/ask`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ question }),
+        body: JSON.stringify({ question, mode }),
       });
       if (!res.ok || !res.body) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -78,6 +116,8 @@ export function ChatPanel() {
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = "";
+      let finalText = "";
+      let finalSources: Source[] | undefined;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -93,19 +133,37 @@ export function ChatPanel() {
             | { type: "done" }
             | { type: "error"; error: string };
           if (ev.type === "sources") {
+            finalSources = ev.sources;
             patch(aid, (m) => ({ ...m, sources: ev.sources }));
           } else if (ev.type === "delta") {
+            finalText += ev.text;
             patch(aid, (m) => ({ ...m, text: m.text + ev.text }));
           } else if (ev.type === "error") throw new Error(ev.error);
         }
         listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
       }
       patch(aid, (m) => ({ ...m, pending: false }));
+      // Persist completed conversation history cleanly outside setState
+      const clean = [
+        ...messagesRef.current.filter((m) => m.id !== aid && !m.pending && !m.error),
+        { id: aid, role: "assistant" as const, text: finalText, sources: finalSources },
+      ].map((m) => ({ id: m.id, role: m.role, text: m.text, sources: m.sources }));
+      await saveChatHistoryAction(id, clean);
     } catch (err) {
       const code = err instanceof Error ? err.message : "unknown";
       patch(aid, (m) => ({ ...m, pending: false, error: ERRORS[code] ?? "Có lỗi xảy ra, hãy thử lại." }));
     }
   }
+
+  // Consume floating-selection prompts sent from DocumentReaderClient
+  useEffect(() => {
+    if (!pendingPrompt || pendingPrompt.id === lastPromptIdRef.current || busy) return;
+    lastPromptIdRef.current = pendingPrompt.id;
+    const text = pendingPrompt.text;
+    clearPendingPrompt();
+    void ask(text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingPrompt, busy]);
 
   const openSource = (s: Source) => {
     setWorkspaceManualSplit(true);
@@ -119,34 +177,91 @@ export function ChatPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="chat-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <MessageCircleQuestion className="size-4 text-primary" aria-hidden /> Hỏi đáp bám sát tài liệu
-        </h2>
-        {clsInfo && catMeta && (
-          <span
-            className="text-xs text-muted-foreground"
-            data-testid="chat-auto-topic-status"
-            title={clsInfo.classification.reason}
-          >
-            {clsInfo.classification.isNoise
-              ? `${catMeta.icon} ${catMeta.shortLabel} · Tra cứu độc lập`
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground">
+        <span
+          className="min-w-0 truncate"
+          data-testid="chat-auto-topic-status"
+          title={clsInfo?.classification.reason}
+        >
+          {clsInfo && catMeta
+            ? clsInfo.classification.isNoise
+              ? `${catMeta.icon} ${catMeta.shortLabel} · Độc lập`
               : clsInfo.peerCount > 1
-                ? `${catMeta.icon} Cùng lĩnh vực ${catMeta.shortLabel} (${clsInfo.peerCount} tài liệu)`
-                : `${catMeta.icon} Lĩnh vực: ${catMeta.shortLabel}`}
-          </span>
-        )}
+                ? `${catMeta.icon} ${catMeta.shortLabel} (${clsInfo.peerCount} bài)`
+                : `${catMeta.icon} ${catMeta.shortLabel}`
+            : "Hỏi đáp thông minh"}
+        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div
+            className="inline-flex rounded-lg border border-border/70 bg-background p-0.5 text-[11px]"
+            role="group"
+            aria-label="Chế độ trả lời AI"
+          >
+            <button
+              type="button"
+              data-testid="chat-mode-direct"
+              onClick={() => setMode("direct")}
+              className={cn(
+                "rounded-md px-2 py-0.5 font-medium transition-colors",
+                mode === "direct" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Trả lời thẳng
+            </button>
+            <button
+              type="button"
+              data-testid="chat-mode-socratic"
+              onClick={() => setMode("socratic")}
+              title="Gia sư gợi mở bằng câu hỏi giúp bạn tự tư duy sâu thay vì chép đáp án"
+              className={cn(
+                "rounded-md px-2 py-0.5 font-medium transition-colors",
+                mode === "socratic" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Gia sư Socratic
+            </button>
+          </div>
+          {messages.length > 0 && !busy && (
+            <button
+              type="button"
+              data-testid="chat-clear-history"
+              onClick={() => void clearHistory()}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-background hover:text-destructive"
+              title="Xóa lịch sử hội thoại của tài liệu này"
+            >
+              <Trash2 className="size-3" aria-hidden />
+            </button>
+          )}
+        </div>
       </div>
 
       <div ref={listRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
         {messages.length === 0 && (
-          <div className="rounded-xl border border-dashed bg-muted/25 p-4 text-xs leading-relaxed text-muted-foreground">
-            <p className="font-medium text-foreground">Đặt câu hỏi bất kỳ về nội dung bài học</p>
-            <p className="mt-1">
-              Hệ thống tự động tổng hợp kiến thức chính xác từ tài liệu này và các tài liệu cùng{" "}
-              <b>lĩnh vực chuyên ngành</b>, kèm chỉ mục <span className="font-mono text-primary">[Trang/Mục N]</span> để
-              bấm mở đoạn gốc đối chiếu ngay.
-            </p>
+          <div className="flex h-full flex-col justify-center gap-4 px-1 py-6">
+            <div className="space-y-1.5 text-center">
+              <p className="text-sm font-semibold text-foreground">Hỏi đáp bám sát tài liệu</p>
+              <p className="mx-auto max-w-sm text-xs leading-relaxed text-muted-foreground">
+                Mọi câu trả lời đều kèm chỉ mục{" "}
+                <span className="font-mono text-primary">[Trang/Mục N]</span> để bấm mở và tô vàng đoạn gốc ngay lập tức.
+              </p>
+            </div>
+            <div className="mx-auto flex max-w-md flex-wrap justify-center gap-2">
+              {[
+                "Nội dung trọng tâm nhất của tài liệu này là gì?",
+                "Liệt kê các khái niệm và thuật ngữ quan trọng nhất.",
+                "Tài liệu này nêu ra những kết luận hoặc ứng dụng nào?",
+              ].map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void ask(prompt)}
+                  className="rounded-xl border border-border/80 bg-background px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground"
+                >
+                  {prompt}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {messages.map((m) => (
@@ -160,7 +275,34 @@ export function ChatPanel() {
                 : "mr-2 border bg-background/80 text-foreground",
             )}
           >
-            {m.role === "user" ? m.text : <AnswerBody m={m} currentDocId={id} onOpen={openSource} />}
+            {m.role === "user" ? (
+              m.text
+            ) : (
+              <div className="space-y-2">
+                <AnswerBody m={m} currentDocId={id} onOpen={openSource} />
+                {!m.pending && !m.error && !isNotFoundAnswer(m.text) && m.text.trim().length > 0 && (
+                  <div className="flex justify-end border-t border-border/50 pt-1.5">
+                    <button
+                      type="button"
+                      data-testid="pin-answer-btn"
+                      disabled={pinnedIds.has(m.id)}
+                      onClick={() => void pinAnswer(m)}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-primary disabled:text-emerald-600"
+                    >
+                      {pinnedIds.has(m.id) ? (
+                        <>
+                          <Check className="size-3" aria-hidden /> Đã ghim vào ghi chú
+                        </>
+                      ) : (
+                        <>
+                          <BookmarkPlus className="size-3" aria-hidden /> Ghim vào ghi chú
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </div>

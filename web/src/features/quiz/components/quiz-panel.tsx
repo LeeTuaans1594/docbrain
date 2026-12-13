@@ -210,9 +210,40 @@ export function QuizPanel() {
           </p>
         )}
         {!loading && !artifact && !error && (
-          <p className="py-10 text-center text-sm text-muted-foreground">
-            Chọn số câu & độ khó rồi bấm <b>Bắt đầu làm</b> để kiểm tra mức độ hiểu bài.
-          </p>
+          <div className="mx-auto my-6 max-w-lg rounded-2xl border border-border/70 bg-muted/25 p-6 text-center">
+            <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+              <HelpCircle className="size-5" aria-hidden />
+            </div>
+            <h3 className="text-base font-semibold tracking-tight text-foreground">
+              Kiểm tra mức độ hiểu bài bằng Trắc nghiệm AI
+            </h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+              Hệ thống tạo câu hỏi 4 lựa chọn bám sát tài liệu kèm lời giải thích, trích dẫn trang gốc và tự động
+              chẩn đoán các mục bạn còn yếu.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {QUIZ_COUNTS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setCount(c)}
+                  className={cn(
+                    "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                    count === c
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border bg-card text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {c} câu
+                </button>
+              ))}
+            </div>
+            <div className="mt-4">
+              <Button type="button" onClick={() => void startQuiz(false)} className="gap-2">
+                <HelpCircle className="size-4" aria-hidden /> Bắt đầu làm bài ({count} câu)
+              </Button>
+            </div>
+          </div>
         )}
         {!loading && artifact && (
           <div className="space-y-3.5 text-sm" data-testid="quiz-questions">

@@ -1,5 +1,5 @@
-// Generates test fixtures (run once; outputs are committed). Needs a Unicode TTF font.
-// Usage: node scripts/make-fixtures.mjs [path/to/font.ttf]
+// Generates test fixtures (run directly with Node 24: `node scripts/make-fixtures.ts`).
+// @ts-expect-error pdfkit ships without bundled .d.ts types
 import PDFDocument from "pdfkit";
 import { Document, Packer, Paragraph, HeadingLevel, Table, TableRow, TableCell } from "docx";
 import fs from "node:fs";
@@ -8,7 +8,7 @@ const FONT = process.argv[2] ?? "C:/Windows/Fonts/arial.ttf";
 const OUT = new URL("../tests/fixtures/", import.meta.url);
 fs.mkdirSync(OUT, { recursive: true });
 
-function pdf(name, pages) {
+function pdf(name: string, pages: string[]): Promise<void> {
   return new Promise((resolve) => {
     const doc = new PDFDocument({ size: "A4" });
     const stream = fs.createWriteStream(new URL(name, OUT));
@@ -19,7 +19,7 @@ function pdf(name, pages) {
       if (t) doc.fontSize(13).text(t);
     });
     doc.end();
-    stream.on("finish", resolve);
+    stream.on("finish", () => resolve());
   });
 }
 
@@ -28,9 +28,9 @@ await pdf("hoc-may-vi.pdf", [
   "Chương 2: Hồi quy tuyến tính\nPhương trình: y = ax + b. Sai số bình phương trung bình (MSE) được dùng để đánh giá mô hình. Kiểm tra dấu: ắ ằ ẳ ẵ ặ ố ồ ổ ỗ ộ ư ứ ừ ử ữ ự đ Đ.",
   "Chapter 3: Neural Networks\nA neural network consists of layers of neurons. Backpropagation computes gradients efficiently using the chain rule.",
 ]);
-await pdf("scanned-like.pdf", ["", ""]); // pages without a text layer
+await pdf("scanned-like.pdf", ["", ""]);
 
-const cell = (t) => new TableCell({ children: [new Paragraph(t)] });
+const cell = (t: string) => new TableCell({ children: [new Paragraph(t)] });
 const docx = new Document({
   sections: [{
     children: [
@@ -47,4 +47,3 @@ const docx = new Document({
 });
 fs.writeFileSync(new URL("hoc-may-vi.docx", OUT), await Packer.toBuffer(docx));
 console.log("fixtures written to", OUT.pathname);
-

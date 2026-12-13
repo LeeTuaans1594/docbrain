@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 export type WorkspaceTab =
+  | "concepts"
   | "chat"
   | "summary"
   | "quiz"
@@ -15,12 +16,16 @@ export type WorkspaceLayoutMode = "auto" | "split" | "study-full" | "reader-full
 interface WorkspaceState {
   tab: WorkspaceTab;
   layout: WorkspaceLayoutMode;
+  pendingPrompt: { id: number; text: string } | null;
 }
 
 let state: WorkspaceState = {
   tab: "chat",
   layout: "auto",
+  pendingPrompt: null,
 };
+
+let promptSeq = 1;
 
 const listeners = new Set<() => void>();
 
@@ -30,9 +35,25 @@ function emit() {
 
 export function setWorkspaceTab(tab: WorkspaceTab) {
   state = {
+    ...state,
     tab,
     layout: tab === "chat" ? "split" : "auto",
   };
+  emit();
+}
+
+export function askInChat(text: string) {
+  state = {
+    tab: "chat",
+    layout: "split",
+    pendingPrompt: { id: promptSeq++, text },
+  };
+  emit();
+}
+
+export function clearPendingPrompt() {
+  if (!state.pendingPrompt) return;
+  state = { ...state, pendingPrompt: null };
   emit();
 }
 

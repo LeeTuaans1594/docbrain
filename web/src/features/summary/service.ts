@@ -1,18 +1,16 @@
 import "server-only";
 import type { DocumentRepo } from "@/server/ports/repos";
-import type { ParsedUnit } from "@/features/documents/types";
 import type { LlmPort } from "@/server/ports/llm";
-import type { NliPort } from "@/server/ports/nli";
 import { buildUnitSources } from "@/features/study/sources";
+import { analyzeDocumentProfile, domainGuidance, type DocumentProfile } from "@/features/study/doc-profile";
 import { SummaryLlmSchema, type SummaryArtifact, type SummaryBullet, type SummaryLevel } from "./schema";
 
 export interface SummaryDeps {
   repo: DocumentRepo;
   llm: LlmPort;
-  nli?: NliPort;
 }
 
-const LEVEL_INSTRUCTIONS: Record<SummaryLevel, string> = {
+const LEVEL_INSTRUCTIONS_VI: Record<SummaryLevel, string> = {
   brief:
     "Tóm tắt 30 giây: viết 1 câu tổng quan và 3–4 ý cốt lõi nhất của toàn tài liệu để sinh viên đọc trong 30 giây.",
   section:
@@ -21,46 +19,41 @@ const LEVEL_INSTRUCTIONS: Record<SummaryLevel, string> = {
     "Tóm tắt chi tiết học thuật: trình bày đầy đủ các khái niệm, công thức, quy trình hoặc luận điểm quan trọng để ôn thi.",
 };
 
-const SYSTEM_PROMPT = [
-  "Bạn là trợ giảng DocBrain. Nhiệm vụ: tóm tắt tài liệu học tập trung thực 100% dựa trên các đoạn [S#].",
-  "QUY TẮC:",
-  "1. Chỉ dùng thông tin trong các đoạn [S#] được cung cấp, tuyệt đối không bịa thêm.",
-  "2. Mỗi mục trong `bullets` phải gắn `sourceId` là số thứ tự N của đoạn [SN] chứa thông tin đó (không viết ký hiệu [S#] vào trong chuỗi `body` hoặc `overview`).",
-  "3. Viết bằng ngôn ngữ chính của tài liệu (tiếng Việt hoặc tiếng Anh), súc tích, dễ học.",
-].join("\n");
+const LEVEL_INSTRUCTIONS_EN: Record<SummaryLevel, string> = {
+  brief:
+    "30-second summary: write 1 crisp overview sentence and 3–4 core takeaways covering the entire document.",
+  section:
+    "Section-by-section summary: walk through the [S#] passages in order and extract 1 key takeaway per section.",
+  detailed:
+    "Detailed study summary: thoroughly cover key concepts, rules, formulas, vocabulary, or arguments for exam review.",
+};
+
+function buildSummarySystemPrompt(profile: DocumentProfile): string {
+  const guidance = domainGuidance(profile);
+  if (profile.language === "en") {
+    return [
+      "You are a DocBrain study assistant. Summarize the document strictly based on [S#] passages.",
+      guidance,
+      "STRICT RULES:",
+      "1. STRICT LANGUAGE RULE: Write 100% in ENGLISH. NEVER translate into Vietnamese.",
+      "2. Use ONLY information present in [S#]; never invent external facts.",
+      "3. Attach `sourceId` (number N of [SN]) to each bullet; never write '[S#]' inside `body` or `overview`.",
+    ].join("\n");
+  }
+  return [
+    "Bạn là trợ giảng DocBrain. Nhiệm vụ: tóm tắt tài liệu học tập trung thực 100% dựa trên các đoạn [S#].",
+    guidance,
+    "QUY TẮC:",
+    "1. Viết 100% bằng TIẾNG VIỆT (giữ nguyên thuật ngữ chuyên ngành gốc nếu có).",
+    "2. Chỉ dùng thông tin trong các đoạn [S#] được cung cấp, tuyệt đối không bịa thêm.",
+    "3. Mỗi mục trong `bullets` phải gắn `sourceId` là số thứ tự N của đoạn [SN] (không viết ký hiệu [S#] vào trong chuỗi `body` hoặc `overview`).",
+  ].join("\n");
+}
 
 const cleanCite = (s: string) => s.replace(/\s*\[S\d+\]/g, "").trim();
 
 export function summaryCacheKey(level: SummaryLevel): string {
   return `summary:${level}`;
-}
-
-async function attachBulletVerdicts(
-  nli: NliPort | undefined,
-  units: ParsedUnit[],
-  bullets: SummaryBullet[],
-): Promise<SummaryBullet[]> {
-  if (!nli || bullets.length === 0) return bullets;
-  const byIdx = new Map(units.map((u) => [u.index, u.text]));
-  const verdicts = await nli.verify(
-    bullets.map((b) => {
-      // Include neighbor units so multi-section overview bullets are verified against their full span
-      const windowTexts: string[] = [];
-      for (let idx = b.source.unitStart; idx <= b.source.unitStart + 4; idx++) {
-        const t = byIdx.get(idx);
-        if (t) windowTexts.push(t);
-      }
-      const premise = windowTexts.length > 0 ? windowTexts.join("\n") : b.source.snippet;
-      return {
-        premise,
-        hypothesis: `${b.heading}. ${b.body}`,
-      };
-    }),
-  );
-  return bullets.map((b, i) => ({
-    ...b,
-    verdict: verdicts[i] ?? { label: "unverified", confidence: 0 },
-  }));
 }
 
 export async function getOrGenerateSummary(
@@ -75,15 +68,6 @@ export async function getOrGenerateSummary(
   if (!input.force) {
     const existing = await deps.repo.getArtifact<SummaryArtifact>(input.userId, input.documentId, key);
     if (existing) {
-      if (deps.nli) {
-        const units = await deps.repo.getUnits(input.userId, input.documentId);
-        const enriched: SummaryArtifact = {
-          ...existing,
-          bullets: await attachBulletVerdicts(deps.nli, units, existing.bullets),
-        };
-        await deps.repo.saveArtifact(input.userId, input.documentId, key, enriched);
-        return { artifact: enriched, cached: true };
-      }
       return { artifact: existing, cached: true };
     }
   }
@@ -91,18 +75,22 @@ export async function getOrGenerateSummary(
   const units = await deps.repo.getUnits(input.userId, input.documentId);
   if (units.length === 0) throw new Error("document_not_ready");
 
+  const profile = analyzeDocumentProfile(doc.title, units);
   const { blocks, resolve } = buildUnitSources(units);
   const raw = await deps.llm.generateJson(
     {
-      system: SYSTEM_PROMPT,
-      prompt: `YÊU CẦU CẤP ĐỘ: ${LEVEL_INSTRUCTIONS[input.level]}\n\nĐOẠN TRÍCH:\n${blocks}`,
+      system: buildSummarySystemPrompt(profile),
+      prompt:
+        profile.language === "en"
+          ? `SUMMARY LEVEL: ${LEVEL_INSTRUCTIONS_EN[input.level]}\n\nSOURCE PASSAGES:\n${blocks}`
+          : `YÊU CẦU CẤP ĐỘ: ${LEVEL_INSTRUCTIONS_VI[input.level]}\n\nĐOẠN TRÍCH:\n${blocks}`,
       temperature: 0.2,
       maxOutputTokens: 2048,
     },
     SummaryLlmSchema,
   );
 
-  const initialBullets: SummaryBullet[] = raw.bullets.map((b) => ({
+  const bullets: SummaryBullet[] = raw.bullets.map((b) => ({
     heading: cleanCite(b.heading),
     body: cleanCite(b.body),
     source: resolve(b.sourceId, `${b.heading} ${b.body}`),
@@ -111,7 +99,7 @@ export async function getOrGenerateSummary(
   const artifact: SummaryArtifact = {
     level: input.level,
     overview: cleanCite(raw.overview),
-    bullets: await attachBulletVerdicts(deps.nli, units, initialBullets),
+    bullets,
     generatedAt: new Date().toISOString(),
   };
 

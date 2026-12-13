@@ -91,7 +91,6 @@ test("REAL: đăng ký /signup → đăng nhập admin123@gmail.com (giữ nguy�
   await expect(cite).toBeVisible({ timeout: 60_000 });
   await expect(cite).toHaveText("Trang 2");
   await expect(cite).toHaveCSS("cursor", "pointer");
-  await expect(answer.getByTestId("nli-badge")).toBeVisible({ timeout: 15_000 });
   await cite.click();
   await page.screenshot({ path: path.join(IMG, "06-real-qa.png") });
   console.log("ANSWER:", (await answer.innerText()).replace(/\s+/g, " ").slice(0, 300));
@@ -101,14 +100,13 @@ test("REAL: đăng ký /signup → đăng nhập admin123@gmail.com (giữ nguy�
   await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
   await expect(page.getByTestId("answer").last()).toContainText("không đề cập", { timeout: 60_000 });
 
-  // 7. F04 Summary + F07 NLI badges (real Gemini structured JSON + cache)
+  // 7. F04 Summary (real Gemini structured JSON + cache)
   await page.getByTestId("tab-summary").click();
   await expect(page.getByTestId("summary-content")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("summary-bullets").getByTestId("citation").first()).toBeVisible();
-  await expect(page.getByTestId("summary-bullets").getByTestId("nli-badge").first()).toBeVisible();
   await page.screenshot({ path: path.join(IMG, "07-real-summary.png") });
 
-  // 8. F06 Quiz + F07 NLI badges (real Gemini 4-option MCQ + grading)
+  // 8. F06 Quiz (real Gemini 4-option MCQ + grading)
   await page.getByTestId("tab-quiz").click();
   await page.getByTestId("quiz-start").click();
   await expect(page.getByTestId("quiz-item")).toHaveCount(3, { timeout: 60_000 });
@@ -117,7 +115,6 @@ test("REAL: đăng ký /signup → đăng nhập admin123@gmail.com (giữ nguy�
   await page.getByTestId("quiz-option-3-0").click();
   await page.getByTestId("quiz-submit").click();
   await expect(page.getByTestId("quiz-score")).toContainText("/3 câu đúng");
-  await expect(page.getByTestId("quiz-explanation-1").getByTestId("nli-badge")).toBeVisible();
   await page.screenshot({ path: path.join(IMG, "08-real-quiz.png") });
 
   // 9. F08 Flashcards + SM-2 review + CSV export + /app/review page

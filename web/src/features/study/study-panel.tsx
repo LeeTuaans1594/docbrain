@@ -1,17 +1,24 @@
 "use client";
 
-import { BookOpen, FileText, GitBranch, HelpCircle, Layers, MessageCircleQuestion } from "lucide-react";
+import { BookOpen, FileText, GitBranch, HelpCircle, Layers, Lightbulb, MessageCircleQuestion } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ConceptsPanel } from "@/features/concepts/components/concepts-panel";
 import { ChatPanel } from "@/features/chat/components/chat-panel";
 import { SummaryPanel } from "@/features/summary/components/summary-panel";
 import { QuizPanel } from "@/features/quiz/components/quiz-panel";
 import { FlashcardPanel } from "@/features/flashcards/components/flashcard-panel";
 import { GlossaryPanel } from "@/features/glossary/components/glossary-panel";
 import { MindmapPanel } from "@/features/mindmap/components/mindmap-panel";
+import type { ConceptsArtifact } from "@/features/concepts/schema";
+import type { SummaryArtifact } from "@/features/summary/schema";
+import type { FlashcardArtifact } from "@/features/flashcards/schema";
+import type { GlossaryArtifact } from "@/features/glossary/schema";
+import type { MindmapArtifact } from "@/features/mindmap/schema";
 import { setWorkspaceTab, type WorkspaceTab } from "./workspace-state";
 import { useIsSplitView, ZoomStudyButton } from "./workspace-shell";
 
 const MOBILE_TABS: { id: WorkspaceTab; label: string; icon: typeof MessageCircleQuestion }[] = [
+  { id: "concepts", label: "Cần nắm", icon: Lightbulb },
   { id: "chat", label: "Hỏi đáp", icon: MessageCircleQuestion },
   { id: "summary", label: "Tóm tắt", icon: FileText },
   { id: "quiz", label: "Quiz", icon: HelpCircle },
@@ -21,6 +28,7 @@ const MOBILE_TABS: { id: WorkspaceTab; label: string; icon: typeof MessageCircle
 ];
 
 const TAB_TITLES: Record<WorkspaceTab, { title: string; icon: typeof MessageCircleQuestion }> = {
+  concepts: { title: "Điều cần nắm (Khái niệm cốt lõi)", icon: Lightbulb },
   chat: { title: "Hỏi đáp & Đối chiếu", icon: MessageCircleQuestion },
   summary: { title: "Tóm tắt 3 cấp độ", icon: FileText },
   quiz: { title: "Trắc nghiệm (Quiz)", icon: HelpCircle },
@@ -34,12 +42,22 @@ const TAB_TITLES: Record<WorkspaceTab, { title: string; icon: typeof MessageCirc
  * - Desktop tool navigation lives in the Left Sidebar.
  * - Top bar inside StudyPanel shows the active tool title + an intuitive Zoom/Expand toggle.
  */
-export function StudyPanel() {
+export function StudyPanel({
+  initialArtifacts = {},
+}: {
+  initialArtifacts?: Record<string, unknown>;
+}) {
   const { tab, isSplit, showStudy } = useIsSplitView();
   if (!showStudy) return null;
 
   const meta = TAB_TITLES[tab];
   const Icon = meta.icon;
+
+  const initialConcepts = initialArtifacts["concepts"] as ConceptsArtifact | undefined;
+  const initialSummaryBrief = initialArtifacts["summary:brief"] as SummaryArtifact | undefined;
+  const initialFlashcards = initialArtifacts["flashcards"] as FlashcardArtifact | undefined;
+  const initialGlossary = initialArtifacts["glossary"] as GlossaryArtifact | undefined;
+  const initialMindmap = initialArtifacts["mindmap"] as MindmapArtifact | undefined;
 
   return (
     <div
@@ -91,12 +109,13 @@ export function StudyPanel() {
       </div>
 
       <div className={cn("flex min-h-0 flex-1 flex-col", isSplit ? "p-4" : "p-5 sm:p-6")}>
+        {tab === "concepts" && <ConceptsPanel initialArtifact={initialConcepts} />}
         {tab === "chat" && <ChatPanel />}
-        {tab === "summary" && <SummaryPanel />}
+        {tab === "summary" && <SummaryPanel initialBrief={initialSummaryBrief} />}
         {tab === "quiz" && <QuizPanel />}
-        {tab === "flashcards" && <FlashcardPanel />}
-        {tab === "glossary" && <GlossaryPanel />}
-        {tab === "mindmap" && <MindmapPanel />}
+        {tab === "flashcards" && <FlashcardPanel initialArtifact={initialFlashcards} />}
+        {tab === "glossary" && <GlossaryPanel initialArtifact={initialGlossary} />}
+        {tab === "mindmap" && <MindmapPanel initialArtifact={initialMindmap} />}
       </div>
     </div>
   );

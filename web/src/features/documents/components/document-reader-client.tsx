@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ListTree, Search, X } from "lucide-react";
+import { useParams } from "next/navigation";
+import { BookmarkPlus, ChevronLeft, ChevronRight, ListTree, MessageSquareQuote, Search, Sparkles, X } from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ZoomReaderButton, ViewerReadingContainer } from "@/features/study/workspace-shell";
+import { askInChat } from "@/features/study/workspace-state";
+import { appendStudyNoteAction } from "@/features/study/study-guide-actions";
 import type { ParsedUnit } from "../types";
 import { highlightSegments } from "../highlight";
 
@@ -34,6 +38,7 @@ function foldSearch(s: string): string {
 }
 
 export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
+  const { id: documentId } = useParams<{ id: string }>();
   const clampedInitial = units.some((u) => u.index === initialUnit)
     ? initialUnit
     : (units[0]?.index ?? 1);
@@ -42,6 +47,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
   const [pageInput, setPageInput] = useState<string>(String(clampedInitial));
   const [tocOpen, setTocOpen] = useState(false);
   const [tocQuery, setTocQuery] = useState("");
+  const [selectionBar, setSelectionBar] = useState<{ text: string; top: number; left: number } | null>(null);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const tocRef = useRef<HTMLDivElement>(null);
@@ -279,9 +285,80 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
         {/* Continuous Scrollable Document Stream */}
         <div
           ref={scrollContainerRef}
-          className="min-h-0 flex-1 space-y-8 overflow-y-auto px-5 py-6 sm:px-8"
+          onMouseUp={() => {
+            const sel = window.getSelection();
+            const txt = sel?.toString().replace(/\s+/g, " ").trim() ?? "";
+            if (txt.length < 6 || !scrollContainerRef.current) {
+              setSelectionBar(null);
+              return;
+            }
+            const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+            if (!range || !scrollContainerRef.current.contains(range.commonAncestorContainer)) {
+              setSelectionBar(null);
+              return;
+            }
+            const rect = range.getBoundingClientRect();
+            const box = scrollContainerRef.current.getBoundingClientRect();
+            setSelectionBar({
+              text: txt.slice(0, 320),
+              top: Math.max(8, rect.top - box.top + scrollContainerRef.current.scrollTop - 44),
+              left: Math.min(Math.max(12, rect.left - box.left + rect.width / 2 - 140), Math.max(12, box.width - 290)),
+            });
+          }}
+          className="relative min-h-0 flex-1 space-y-8 overflow-y-auto px-5 py-6 sm:px-8"
           data-testid="reader-stream"
         >
+          {selectionBar && (
+            <div
+              data-testid="selection-ai-toolbar"
+              style={{ top: selectionBar.top, left: selectionBar.left }}
+              onMouseDown={(e) => e.preventDefault()}
+              className="absolute z-30 flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-[11px] font-medium text-zinc-100 shadow-lg"
+            >
+              <button
+                type="button"
+                data-testid="selection-explain-btn"
+                onClick={() => {
+                  const q = `Hãy giải thích thật dễ hiểu và trực quan đoạn sau dựa trên tài liệu: "${selectionBar.text}"`;
+                  setSelectionBar(null);
+                  window.getSelection()?.removeAllRanges();
+                  askInChat(q);
+                }}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 transition-colors hover:bg-zinc-800 hover:text-indigo-300"
+              >
+                <Sparkles className="size-3 text-indigo-400" aria-hidden /> Giải thích
+              </button>
+              <button
+                type="button"
+                data-testid="selection-ask-btn"
+                onClick={() => {
+                  const q = `Đoạn sau có ý nghĩa và vai trò gì trong toàn bộ tài liệu? "${selectionBar.text}"`;
+                  setSelectionBar(null);
+                  window.getSelection()?.removeAllRanges();
+                  askInChat(q);
+                }}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 transition-colors hover:bg-zinc-800"
+              >
+                <MessageSquareQuote className="size-3" aria-hidden /> Hỏi sâu hơn
+              </button>
+              <button
+                type="button"
+                data-testid="selection-note-btn"
+                onClick={() => {
+                  const snippet = `> "${selectionBar.text}" (Mục/Trang #${activeUnit})`;
+                  setSelectionBar(null);
+                  window.getSelection()?.removeAllRanges();
+                  void appendStudyNoteAction(documentId, snippet).then((res) => {
+                    if (res.ok) toast.success("Đã lưu đoạn trích vào Ghi chú tài liệu.");
+                    else toast.error(res.error);
+                  });
+                }}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 transition-colors hover:bg-zinc-800 hover:text-emerald-300"
+              >
+                <BookmarkPlus className="size-3 text-emerald-400" aria-hidden /> Lưu ghi chú
+              </button>
+            </div>
+          )}
           {units.map((u) => {
             const isActive = u.index === activeUnit;
             const body = stripDuplicateLeadingHeading(u.label, u.text);
@@ -305,7 +382,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                     #{u.index}
                   </span>
                   <h2
-                    className="font-serif text-base font-semibold leading-snug text-foreground sm:text-lg"
+                    className="text-base font-semibold leading-snug tracking-tight text-foreground sm:text-lg"
                     data-testid={isActive ? "unit-label" : undefined}
                   >
                     {u.label}
@@ -313,7 +390,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                 </header>
 
                 <div
-                  className="whitespace-pre-line font-serif text-[16px] leading-[1.78] text-foreground/95"
+                  className="whitespace-pre-line text-[15px] leading-[1.8] text-foreground/90"
                   data-testid={isActive ? "unit-text" : undefined}
                 >
                   {segs.map((seg, j) =>

@@ -1,22 +1,23 @@
 import "server-only";
+import { cache } from "react";
 import { getDeps } from "@/server/container";
 import { requireUser } from "@/server/dal/session";
 import { getOrClassifyDocument, listClassifiedDocuments } from "@/features/classification/service";
 import type { DocumentClassification } from "@/features/classification/classifier";
 
-/** Read helpers for Server Components (always scoped to the current user). */
-export async function listMyDocuments() {
+/** Read helpers for Server Components (request-deduplicated via React cache(), always scoped to current user). */
+export const listMyDocuments = cache(async () => {
   const user = await requireUser();
   return (await getDeps()).repo.list(user.id);
-}
+});
 
-export async function listMyDocumentsWithClassification() {
+export const listMyDocumentsWithClassification = cache(async () => {
   const user = await requireUser();
   const deps = await getDeps();
   return listClassifiedDocuments(deps.repo, user.id, deps.llm);
-}
+});
 
-export async function getMyDocument(id: string) {
+export const getMyDocument = cache(async (id: string) => {
   const user = await requireUser();
   const deps = await getDeps();
   const doc = await deps.repo.get(user.id, id);
@@ -31,4 +32,4 @@ export async function getMyDocument(id: string) {
     }
   }
   return { doc, units, classification };
-}
+});

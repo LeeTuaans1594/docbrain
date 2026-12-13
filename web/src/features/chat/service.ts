@@ -11,6 +11,7 @@ import { makeSnippet, unitLabel, type Source } from "./citations";
 export const askInput = z.object({
   question: z.string().trim().min(2).max(1000),
   scope: z.enum(["document", "category"]).optional().default("category"),
+  mode: z.enum(["direct", "socratic"]).optional().default("direct"),
 });
 export const TOP_K = 6;
 
@@ -35,7 +36,7 @@ export async function prepareAnswer(
 ): Promise<PreparedAnswer> {
   const parsed = askInput.safeParse(raw);
   if (!parsed.success) throw new ValidationError("invalid_question");
-  const { question, scope } = parsed.data;
+  const { question, scope, mode } = parsed.data;
 
   const doc = await deps.repo.get(user.id, documentId);
   if (!doc) throw new NotFoundError();
@@ -43,18 +44,26 @@ export async function prepareAnswer(
 
   const [qvec] = await deps.llm.embed([question], "query");
 
-  // Automatically link ready documents sharing the same AI-classified academic subject tag (excluding `khac` noise)
+  // Automatically link ready documents sharing the same AI-classified academic subject tag (zero N+1!)
   let targetDocs: DocumentRecord[] = [doc];
   if (scope === "category") {
-    const currentCls = await getOrClassifyDocument(deps.repo, user.id, doc.id);
-    if (currentCls && currentCls.category !== "khac" && !currentCls.isNoise) {
+    const cachedCurrent = doc.progress?.artifacts?.["classification"] as
+      | { category?: string; isNoise?: boolean }
+      | undefined;
+    const currentCls = cachedCurrent?.category
+      ? cachedCurrent
+      : await getOrClassifyDocument(deps.repo, user.id, doc.id);
+    if (currentCls && currentCls.category && currentCls.category !== "khac" && !currentCls.isNoise) {
       const allDocs = await deps.repo.list(user.id);
       const readyDocs = allDocs.filter((d) => d.status === "ready");
       const peerChecks = await Promise.all(
-        readyDocs.map(async (d) => ({
-          doc: d,
-          cls: await getOrClassifyDocument(deps.repo, user.id, d.id),
-        })),
+        readyDocs.map(async (d) => {
+          const cached = d.progress?.artifacts?.["classification"] as
+            | { category?: string; isNoise?: boolean }
+            | undefined;
+          const cls = cached?.category ? cached : await getOrClassifyDocument(deps.repo, user.id, d.id);
+          return { doc: d, cls };
+        }),
       );
       const matching = peerChecks
         .filter((p) => p.cls && p.cls.category === currentCls.category && !p.cls.isNoise)
@@ -119,5 +128,9 @@ export async function prepareAnswer(
       content: h.content,
     })),
   );
-  return { sources, stream: deps.llm.streamText({ system: QA_SYSTEM, prompt, temperature: 0.2 }) };
+  const systemPrompt =
+    mode === "socratic"
+      ? `${QA_SYSTEM}\n\nCHẾ ĐỘ GIA SƯ SOCRATIC (QUAN TRỌNG): Không đưa ngay đáp án đầy đủ. Thay vào đó: (1) đưa ra 1 gợi ý ngắn bám sát nguồn [S#] giúp sinh viên định hướng, và (2) đặt 1–2 câu hỏi gợi mở ngắn gọn để sinh viên tự suy luận ra câu trả lời. Nếu tài liệu không đề cập thì vẫn trả về đúng ${NOT_FOUND}.`
+      : QA_SYSTEM;
+  return { sources, stream: deps.llm.streamText({ system: systemPrompt, prompt, temperature: mode === "socratic" ? 0.35 : 0.2 }) };
 }

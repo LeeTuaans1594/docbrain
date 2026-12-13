@@ -45,6 +45,28 @@ export async function saveStudyNoteAction(
   }
 }
 
+export async function appendStudyNoteAction(
+  documentId: string,
+  entry: string,
+): Promise<{ ok: true; content: string } | { ok: false; error: string }> {
+  try {
+    const { id: userId } = await requireUser();
+    const deps = await getDeps();
+    const existing = await deps.repo.getArtifact<StudyNotesArtifact>(userId, documentId, STUDY_NOTES_KEY);
+    const prev = existing?.content?.trim() ?? "";
+    const next = prev ? `${prev}\n\n---\n${entry.trim()}` : entry.trim();
+    await deps.repo.saveArtifact(userId, documentId, STUDY_NOTES_KEY, {
+      content: next,
+      updatedAt: new Date().toISOString(),
+    } satisfies StudyNotesArtifact);
+    return { ok: true, content: next };
+  } catch (err) {
+    const code = err instanceof Error ? err.message : "unknown";
+    log("error", "study.append_note_failed", { code });
+    return { ok: false, error: "Không thể ghim vào ghi chú." };
+  }
+}
+
 export async function compileStudyGuideAction(
   documentId: string,
 ): Promise<{ ok: true; markdown: string; fileName: string } | { ok: false; error: string }> {

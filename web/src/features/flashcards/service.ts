@@ -2,6 +2,7 @@ import "server-only";
 import type { DocumentRepo } from "@/server/ports/repos";
 import type { LlmPort } from "@/server/ports/llm";
 import { buildUnitSources } from "@/features/study/sources";
+import { analyzeDocumentProfile, domainGuidance, type DocumentProfile } from "@/features/study/doc-profile";
 import {
   FlashcardLlmSchema,
   sm2Review,
@@ -17,13 +18,27 @@ export interface FlashcardDeps {
 
 export const FLASHCARD_CACHE_KEY = "flashcards";
 
-const SYSTEM_PROMPT = [
-  "Bạn là trợ giảng biên soạn bộ thẻ ghi nhớ (Flashcard) từ tài liệu học tập [S#].",
-  "QUY TẮC:",
-  "1. Tạo từ 4 đến 6 thẻ (`cards`) bao quát các định nghĩa, công thức, khái niệm hoặc câu hỏi ôn tập quan trọng nhất.",
-  "2. `front` là câu hỏi hoặc thuật ngữ ngắn gọn; `back` là câu trả lời/định nghĩa chính xác 100% theo đoạn [S#] kèm `sourceId` là số N của đoạn [SN] (không viết ký hiệu [S#] vào trong chuỗi).",
-  "3. Viết bằng ngôn ngữ chính của tài liệu (tiếng Việt hoặc tiếng Anh).",
-].join("\n");
+function buildFlashcardSystemPrompt(profile: DocumentProfile): string {
+  const guidance = domainGuidance(profile);
+  if (profile.language === "en") {
+    return [
+      "You are a study assistant creating high-retention Active Recall flashcards strictly from [S#].",
+      guidance,
+      "STRICT RULES:",
+      "1. STRICT LANGUAGE RULE: Write 100% in ENGLISH. NEVER translate into Vietnamese.",
+      "2. Create 4 to 6 concise flashcards (`cards`). For English exams (TOEIC/IELTS), test key vocabulary, collocations, grammar rules, or reading comprehension facts.",
+      "3. `front` is a crisp question/prompt; `back` is the exact answer grounded in [S#], with `sourceId` = N (no '[S#]' inside strings).",
+    ].join("\n");
+  }
+  return [
+    "Bạn là trợ giảng biên soạn bộ thẻ ghi nhớ (Flashcard) từ tài liệu học tập [S#].",
+    guidance,
+    "QUY TẮC:",
+    "1. Viết 100% bằng TIẾNG VIỆT (giữ nguyên thuật ngữ gốc nếu có).",
+    "2. Tạo từ 4 đến 6 thẻ (`cards`) bao quát các định nghĩa, công thức, điều khoản, khái niệm quan trọng nhất.",
+    "3. `front` là câu hỏi hoặc thuật ngữ ngắn gọn; `back` là câu trả lời/định nghĩa chính xác 100% theo đoạn [S#] kèm `sourceId` là số N của đoạn [SN] (không viết [S#] vào chuỗi).",
+  ].join("\n");
+}
 
 const cleanCite = (s: string) => s.replace(/(?:theo\s+|đoạn\s+)?\[S\d+\]\s*/gi, "").trim();
 
@@ -47,11 +62,15 @@ export async function getOrGenerateFlashcards(
   const units = await deps.repo.getUnits(input.userId, input.documentId);
   if (units.length === 0) throw new Error("document_not_ready");
 
+  const profile = analyzeDocumentProfile(doc.title, units);
   const { blocks, resolve } = buildUnitSources(units);
   const raw = await deps.llm.generateJson(
     {
-      system: SYSTEM_PROMPT,
-      prompt: `YÊU CẦU FLASHCARD: Tạo bộ thẻ ôn tập cốt lõi.\n\nĐOẠN TRÍCH:\n${blocks}`,
+      system: buildFlashcardSystemPrompt(profile),
+      prompt:
+        profile.language === "en"
+          ? `FLASHCARD REQUEST: Create 4–6 core active-recall flashcards.\n\nSOURCE PASSAGES:\n${blocks}`
+          : `YÊU CẦU FLASHCARD: Tạo bộ thẻ ôn tập cốt lõi.\n\nĐOẠN TRÍCH:\n${blocks}`,
       temperature: 0.25,
       maxOutputTokens: 2048,
     },
@@ -124,7 +143,7 @@ export async function listDueFlashcards(
 
   for (const doc of docs) {
     if (doc.status !== "ready") continue;
-    const art = await deps.repo.getArtifact<FlashcardArtifact>(userId, doc.id, FLASHCARD_CACHE_KEY);
+    const art = doc.progress?.artifacts?.[FLASHCARD_CACHE_KEY] as FlashcardArtifact | undefined;
     if (!art) continue;
     for (const card of art.cards) {
       totalCards++;

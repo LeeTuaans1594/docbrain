@@ -1,6 +1,5 @@
 import { z } from "zod";
 import type { Source } from "@/features/chat/citations";
-import type { NliVerdict } from "@/server/ports/nli";
 
 export const SummaryLevelSchema = z.enum(["brief", "section", "detailed"]);
 export type SummaryLevel = z.infer<typeof SummaryLevelSchema>;
@@ -28,7 +27,6 @@ export interface SummaryBullet {
   heading: string;
   body: string;
   source: Source;
-  verdict?: NliVerdict;
 }
 
 export interface SummaryArtifact {

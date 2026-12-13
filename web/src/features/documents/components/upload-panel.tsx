@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Loader2, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
-import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -121,80 +120,94 @@ export function UploadPanel() {
   };
 
   return (
-    <Card>
-      <CardContent className="space-y-4 py-4">
-        <div
-          role="button"
-          tabIndex={0}
-          aria-label="Chọn hoặc kéo thả tài liệu PDF/DOCX"
-          data-testid="dropzone"
-          onClick={() => !busy && inputRef.current?.click()}
-          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && !busy && inputRef.current?.click()}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragOver(true);
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragOver(false);
-            onFiles(e.dataTransfer.files);
-          }}
-          className={cn(
-            "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-8 text-center transition-colors",
-            dragOver ? "border-primary bg-primary/5" : "border-muted-foreground/25 hover:border-primary/60",
-            busy && "pointer-events-none opacity-60",
-          )}
-        >
-          <UploadCloud className="size-10 text-primary" aria-hidden />
-          <p className="font-medium">Kéo thả file vào đây hoặc bấm để chọn</p>
-          <p className="text-xs text-muted-foreground">
-            Hỗ trợ PDF (.pdf), Word (.docx), Slide PowerPoint (.pptx), Markdown (.md) & Text (.txt) · tối đa 50 MB
-          </p>
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".pdf,.docx,.pptx,.md,.markdown,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/markdown,text/plain"
-            className="hidden"
-            data-testid="file-input"
-            onChange={(e) => {
-              onFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-        </div>
-
-        <div aria-live="polite" data-testid="upload-status">
-          {(phase.name === "reading" || phase.name === "processing") && (
-            <div className="space-y-2">
-              <p className="flex items-center gap-2 text-sm">
-                <Loader2 className="size-4 animate-spin" aria-hidden />
-                {phase.name === "reading" ? "Đang đọc" : "Đang xử lý"} <b className="truncate">{phase.file}</b> —{" "}
-                {phase.percent}%
-              </p>
-              <Progress value={phase.percent} />
-            </div>
-          )}
-          {phase.name === "done" && (
-            <div className="flex flex-wrap items-center gap-2 text-sm text-emerald-700">
-              <CheckCircle2 className="size-4" aria-hidden />
-              <span>
-                Xong <b>{phase.file}</b>: {phase.units} {phase.label}.
-              </span>
-              <Button asChild size="sm" variant="outline">
-                <Link href={`/app/documents/${phase.docId}`}>Mở tài liệu</Link>
-              </Button>
-            </div>
-          )}
-          {phase.name === "error" && (
-            <p className="flex items-center gap-2 text-sm text-red-700" role="alert">
-              <AlertTriangle className="size-4 shrink-0" aria-hidden />
-              {phase.message}
+    <div className="space-y-2.5">
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label="Chọn hoặc kéo thả tài liệu PDF/DOCX/PPTX/MD/TXT"
+        data-testid="dropzone"
+        onClick={() => !busy && inputRef.current?.click()}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && !busy && inputRef.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          onFiles(e.dataTransfer.files);
+        }}
+        className={cn(
+          "flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed bg-card px-4 py-3.5 transition-colors sm:px-5",
+          dragOver
+            ? "border-primary bg-primary/5"
+            : "border-border hover:border-primary/50 hover:bg-muted/30",
+          busy && "pointer-events-none opacity-60",
+        )}
+      >
+        <div className="flex min-w-0 items-center gap-3.5">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <UploadCloud className="size-5" aria-hidden />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground">
+              Kéo thả tài liệu vào đây hoặc bấm để tải lên
             </p>
-          )}
+            <p className="truncate text-xs text-muted-foreground">
+              PDF (.pdf) · Word (.docx) · PowerPoint (.pptx) · Markdown (.md) · Text (.txt) — tối đa 50 MB
+            </p>
+          </div>
         </div>
-      </CardContent>
-    </Card>
+        <span className="shrink-0 whitespace-nowrap rounded-lg bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground shadow-2xs">
+          Chọn tệp
+        </span>
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".pdf,.docx,.pptx,.md,.markdown,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/markdown,text/plain"
+          className="hidden"
+          data-testid="file-input"
+          onChange={(e) => {
+            onFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      </div>
+
+      <div aria-live="polite" data-testid="upload-status">
+        {(phase.name === "reading" || phase.name === "processing") && (
+          <div className="space-y-2 rounded-2xl border border-border/70 bg-card p-4">
+            <p className="flex items-center gap-2 text-sm">
+              <Loader2 className="size-4 animate-spin text-primary" aria-hidden />
+              {phase.name === "reading" ? "Đang đọc" : "Đang phân tích & tạo chỉ mục"}{" "}
+              <b className="truncate">{phase.file}</b> — <span className="font-mono">{phase.percent}%</span>
+            </p>
+            <Progress value={phase.percent} />
+          </div>
+        )}
+        {phase.name === "done" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/8 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
+            <span className="flex items-center gap-2">
+              <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+              Xong <b>{phase.file}</b> ({phase.units} {phase.label}).
+            </span>
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/app/documents/${phase.docId}`}>Mở tài liệu</Link>
+            </Button>
+          </div>
+        )}
+        {phase.name === "error" && (
+          <p
+            className="flex items-center gap-2 rounded-2xl border border-destructive/25 bg-destructive/8 px-4 py-3 text-sm text-destructive"
+            role="alert"
+          >
+            <AlertTriangle className="size-4 shrink-0" aria-hidden />
+            {phase.message}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
 

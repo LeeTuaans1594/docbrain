@@ -5,12 +5,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BookOpen,
+  Columns3,
   FileText,
   GitBranch,
   HelpCircle,
   Layers,
   LayoutDashboard,
   Library,
+  Lightbulb,
   MessageCircleQuestion,
   PanelLeftClose,
   PanelLeftOpen,
@@ -24,6 +26,7 @@ import { setWorkspaceTab, useWorkspaceState, type WorkspaceTab } from "@/feature
 const GLOBAL_ITEMS = [
   { href: "/app", label: "Bảng điều khiển", icon: LayoutDashboard, exact: true },
   { href: "/app/documents", label: "Thư viện tài liệu", icon: Library, exact: true },
+  { href: "/app/compare", label: "So sánh tài liệu", icon: Columns3 },
   { href: "/app/review", label: "Ôn tập SM-2", icon: Repeat },
   { href: "/app/settings", label: "Cài đặt", icon: Settings },
 ];
@@ -41,6 +44,7 @@ export const DOC_TOOL_GROUPS: {
   {
     groupLabel: "Phân tích & Hệ thống",
     items: [
+      { id: "concepts", testId: "tab-concepts", label: "Điều cần nắm", icon: Lightbulb },
       { id: "summary", testId: "tab-summary", label: "Tóm tắt 3 cấp độ", icon: FileText },
       { id: "mindmap", testId: "tab-mindmap", label: "Sơ đồ tư duy", icon: GitBranch },
       { id: "glossary", testId: "tab-glossary", label: "Từ điển thuật ngữ", icon: BookOpen },
@@ -95,11 +99,11 @@ function DesktopSidebar({ pathname }: { pathname: string }) {
     <aside
       data-testid="app-sidebar"
       className={cn(
-        "hidden shrink-0 flex-col border-r bg-card/60 transition-[width] duration-200 md:flex",
-        collapsed ? "w-14" : "w-60",
+        "hidden shrink-0 flex-col border-r border-border/70 bg-sidebar transition-[width] duration-200 md:flex",
+        collapsed ? "w-14" : "w-[236px]",
       )}
     >
-      <div className={cn("flex h-14 items-center border-b", collapsed ? "justify-center px-2" : "px-4")}>
+      <div className={cn("flex h-14 items-center border-b border-border/70", collapsed ? "justify-center px-2" : "px-4")}>
         {collapsed ? (
           <Link
             href="/app"

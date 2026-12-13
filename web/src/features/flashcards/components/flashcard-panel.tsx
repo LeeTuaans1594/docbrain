@@ -16,13 +16,13 @@ import {
 } from "../schema";
 
 /** F08: Flashcards with flip card UI, SM-2 spaced repetition scheduling, and CSV/Anki export. */
-export function FlashcardPanel() {
+export function FlashcardPanel({ initialArtifact }: { initialArtifact?: FlashcardArtifact }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const [artifact, setArtifact] = useState<FlashcardArtifact | null>(null);
+  const [artifact, setArtifact] = useState<FlashcardArtifact | null>(initialArtifact ?? null);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialArtifact);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,6 +44,7 @@ export function FlashcardPanel() {
   );
 
   useEffect(() => {
+    if (initialArtifact) return;
     let active = true;
     void generateFlashcardsAction({ documentId: id, force: false }).then((res) => {
       if (!active) return;
@@ -54,7 +55,7 @@ export function FlashcardPanel() {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [id, initialArtifact]);
 
   const openSource = (s: Source) => {
     setWorkspaceManualSplit(true);
@@ -89,6 +90,33 @@ export function FlashcardPanel() {
 
   const cards = artifact?.cards ?? [];
   const current = cards[index];
+
+  // Keyboard shortcuts: Space to flip, ArrowLeft/Right to navigate, 1-4 to rate SM-2
+  useEffect(() => {
+    if (!current) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        setFlipped((f) => !f);
+      } else if (e.key === "ArrowLeft") {
+        setFlipped(false);
+        setIndex((i) => Math.max(0, i - 1));
+      } else if (e.key === "ArrowRight") {
+        setFlipped(false);
+        setIndex((i) => Math.min(cards.length - 1, i + 1));
+      } else if (flipped) {
+        if (e.key === "1") void handleReview(current.id, 1);
+        else if (e.key === "2") void handleReview(current.id, 3);
+        else if (e.key === "3") void handleReview(current.id, 4);
+        else if (e.key === "4") void handleReview(current.id, 5);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, flipped, cards.length]);
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col gap-4" data-testid="flashcard-panel">
