@@ -61,11 +61,11 @@ export function StudyGuideToolbar({
         type="button"
         data-testid="study-notes-btn"
         onClick={() => setNotesOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+        className="inline-flex min-h-7 items-center gap-1.5 rounded-lg border border-border bg-muted/55 px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
         title="Ghi chú cá nhân cho tài liệu này"
       >
         <FileEdit className="size-3.5 text-primary" aria-hidden />
-        <span className="hidden sm:inline">Ghi chú</span>
+        <span>Ghi chú</span>
         {noteText.trim().length > 0 && (
           <span className="size-1.5 rounded-full bg-emerald-500" aria-label="Đã có ghi chú" />
         )}
@@ -76,11 +76,11 @@ export function StudyGuideToolbar({
         data-testid="export-study-guide-btn"
         disabled={exporting}
         onClick={() => void handleExportGuide()}
-        className="inline-flex items-center gap-1.5 rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
+        className="inline-flex min-h-7 items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50"
         title="Tổng hợp Tóm tắt + Thuật ngữ + Quiz + Ghi chú thành file Đề cương (.md)"
       >
         {exporting ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Download className="size-3.5" aria-hidden />}
-        <span className="hidden sm:inline">Xuất Đề cương</span>
+        <span>Đề cương</span>
       </button>
 
       {notesOpen && (

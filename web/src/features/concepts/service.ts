@@ -34,7 +34,7 @@ function buildConceptsSystemPrompt(profile: DocumentProfile): string {
     "Bạn là giảng viên đại học giúp sinh viên đúc kết các KHÁI NIỆM CỐT LÕI cần nắm từ tài liệu [S#].",
     guidance,
     "QUY TẮC:",
-    "1. Viết 100% bằng TIẾNG VIỆT (giữ nguyên thuật ngữ gốc nếu có).",
+    "1. Viết 100% bằng TIẾNG VIỆT CÓ ĐẦY ĐỦ DẤU cho mọi trường (bao gồm cả `summaryLine`, tuyệt đối không viết tiếng Việt không dấu; giữ nguyên thuật ngữ gốc trong ngoặc nếu có).",
     "2. Trích xuất 5–9 khái niệm quan trọng nhất phủ đều toàn bộ tài liệu (ưu tiên định nghĩa, cơ chế, công thức, điều khoản, luận điểm then chốt).",
     "3. Mỗi khái niệm gồm: `title`, `importance` ('core' | 'supporting'), `takeaway` (1–2 câu giải thích bản chất bám sát tài liệu), `selfCheckQuestion` (1 câu hỏi tự kiểm tra), và `sourceId` là số N của đoạn [SN]. Không viết [S#] vào chuỗi.",
   ].join("\n");

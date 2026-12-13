@@ -50,3 +50,4 @@ describe("analyzeDocumentProfile — language & content-type detection", () => {
     expect(profile.contentKind).toBe("formula_or_quantitative");
   });
 });
+

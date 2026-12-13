@@ -193,7 +193,7 @@ export function ChatPanel() {
         </span>
         <div className="flex shrink-0 items-center gap-1.5">
           <div
-            className="inline-flex rounded-lg border border-border/70 bg-background p-0.5 text-[11px]"
+            className="inline-flex rounded-lg border border-border/80 bg-card p-0.5 text-[11px]"
             role="group"
             aria-label="Chế độ trả lời AI"
           >
@@ -202,7 +202,7 @@ export function ChatPanel() {
               data-testid="chat-mode-direct"
               onClick={() => setMode("direct")}
               className={cn(
-                "rounded-md px-2 py-0.5 font-medium transition-colors",
+                "inline-flex min-h-7 items-center rounded-md px-2.5 font-medium transition-colors",
                 mode === "direct" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -214,7 +214,7 @@ export function ChatPanel() {
               onClick={() => setMode("socratic")}
               title="Gia sư gợi mở bằng câu hỏi giúp bạn tự tư duy sâu thay vì chép đáp án"
               className={cn(
-                "rounded-md px-2 py-0.5 font-medium transition-colors",
+                "inline-flex min-h-7 items-center rounded-md px-2.5 font-medium transition-colors",
                 mode === "socratic" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -226,10 +226,10 @@ export function ChatPanel() {
               type="button"
               data-testid="chat-clear-history"
               onClick={() => void clearHistory()}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-background hover:text-destructive"
+              className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-card hover:text-destructive"
               title="Xóa lịch sử hội thoại của tài liệu này"
             >
-              <Trash2 className="size-3" aria-hidden />
+              <Trash2 className="size-3.5" aria-hidden />
             </button>
           )}
         </div>

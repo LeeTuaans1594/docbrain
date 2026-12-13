@@ -89,67 +89,69 @@ export function QuizPanel() {
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col gap-3.5" data-testid="quiz-panel">
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-muted/40 p-3 text-xs">
-        <label className="flex items-center gap-1.5">
-          <span className="font-medium">Số câu:</span>
-          <select
-            aria-label="Số câu"
-            data-testid="quiz-count"
-            value={count}
-            disabled={loading}
-            onChange={(e) => setCount(Number(e.target.value))}
-            className="rounded-md border bg-background px-2.5 py-1"
-          >
-            {QUIZ_COUNTS.map((c) => (
-              <option key={c} value={c}>
-                {c} câu
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-1.5">
-          <span className="font-medium">Độ khó:</span>
-          <select
-            aria-label="Độ khó"
-            data-testid="quiz-difficulty"
-            value={difficulty}
-            disabled={loading}
-            onChange={(e) => setDifficulty(e.target.value as QuizDifficulty)}
-            className="rounded-md border bg-background px-2.5 py-1"
-          >
-            {(Object.keys(QUIZ_DIFFICULTY_LABELS) as QuizDifficulty[]).map((d) => (
-              <option key={d} value={d}>
-                {QUIZ_DIFFICULTY_LABELS[d]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="ml-auto flex gap-1.5">
-          <Button
-            type="button"
-            size="xs"
-            data-testid="quiz-start"
-            disabled={loading}
-            onClick={() => void startQuiz(false)}
-          >
-            {loading ? <Loader2 className="size-3 animate-spin" /> : <HelpCircle className="size-3" />}
-            {artifact ? "Tải đề" : "Bắt đầu làm"}
-          </Button>
-          {artifact && (
+      {(artifact || loading) && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border/75 bg-muted/40 p-3 text-xs">
+          <label className="flex items-center gap-1.5">
+            <span className="font-medium">Số câu:</span>
+            <select
+              aria-label="Số câu"
+              data-testid="quiz-count"
+              value={count}
+              disabled={loading}
+              onChange={(e) => setCount(Number(e.target.value))}
+              className="h-7 rounded-lg border bg-card px-2.5 text-foreground"
+            >
+              {QUIZ_COUNTS.map((c) => (
+                <option key={c} value={c}>
+                  {c} câu
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1.5">
+            <span className="font-medium">Độ khó:</span>
+            <select
+              aria-label="Độ khó"
+              data-testid="quiz-difficulty"
+              value={difficulty}
+              disabled={loading}
+              onChange={(e) => setDifficulty(e.target.value as QuizDifficulty)}
+              className="h-7 rounded-lg border bg-card px-2.5 text-foreground"
+            >
+              {(Object.keys(QUIZ_DIFFICULTY_LABELS) as QuizDifficulty[]).map((d) => (
+                <option key={d} value={d}>
+                  {QUIZ_DIFFICULTY_LABELS[d]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="ml-auto flex gap-1.5">
             <Button
               type="button"
               size="xs"
-              variant="outline"
-              data-testid="quiz-regenerate"
+              data-testid="quiz-start"
               disabled={loading}
-              onClick={() => void startQuiz(true)}
-              title="Yêu cầu AI sinh bộ câu hỏi mới"
+              onClick={() => void startQuiz(false)}
             >
-              <RefreshCw className="size-3" /> Đề mới
+              {loading ? <Loader2 className="size-3.5 animate-spin" /> : <HelpCircle className="size-3.5" />}
+              Tải đề
             </Button>
-          )}
+            {artifact && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                data-testid="quiz-regenerate"
+                disabled={loading}
+                onClick={() => void startQuiz(true)}
+                title="Yêu cầu AI sinh bộ câu hỏi mới"
+              >
+                <RefreshCw className="size-3.5" /> Đề mới
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto pr-1" aria-live="polite">
         {history && history.attempts.length > 0 && (
@@ -200,18 +202,23 @@ export function QuizPanel() {
         )}
 
         {loading && (
-          <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground" data-testid="quiz-loading">
-            <Loader2 className="size-4 animate-spin" /> Đang tạo {count} câu hỏi trắc nghiệm…
+          <div className="space-y-3 py-2" data-testid="quiz-loading">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="h-32 animate-pulse rounded-2xl border border-border/60 bg-muted/45" />
+            ))}
+            <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin text-primary" /> Đang tạo {count} câu hỏi trắc nghiệm bám sát tài liệu…
+            </p>
           </div>
         )}
         {!loading && error && (
-          <p role="alert" className="text-sm text-red-700" data-testid="quiz-error">
+          <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive" data-testid="quiz-error">
             {error}
           </p>
         )}
         {!loading && !artifact && !error && (
-          <div className="mx-auto my-6 max-w-lg rounded-2xl border border-border/70 bg-muted/25 p-6 text-center">
-            <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+          <div className="mx-auto my-4 max-w-xl rounded-2xl border border-border/80 bg-muted/35 p-6 text-center sm:p-7">
+            <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-2xl bg-primary/12 text-primary">
               <HelpCircle className="size-5" aria-hidden />
             </div>
             <h3 className="text-base font-semibold tracking-tight text-foreground">
@@ -221,25 +228,51 @@ export function QuizPanel() {
               Hệ thống tạo câu hỏi 4 lựa chọn bám sát tài liệu kèm lời giải thích, trích dẫn trang gốc và tự động
               chẩn đoán các mục bạn còn yếu.
             </p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {QUIZ_COUNTS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setCount(c)}
-                  className={cn(
-                    "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                    count === c
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-muted-foreground hover:text-foreground",
-                  )}
+
+            <div className="mt-5 grid gap-3 text-left sm:grid-cols-2">
+              <label className="space-y-1.5 rounded-xl border border-border/75 bg-card p-3 text-xs">
+                <span className="font-semibold text-foreground">Số lượng câu hỏi</span>
+                <select
+                  aria-label="Số câu"
+                  data-testid="quiz-count"
+                  value={count}
+                  onChange={(e) => setCount(Number(e.target.value))}
+                  className="mt-1 h-8 w-full rounded-lg border border-input bg-background px-2.5 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {c} câu
-                </button>
-              ))}
+                  {QUIZ_COUNTS.map((c) => (
+                    <option key={c} value={c}>
+                      {c} câu hỏi
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1.5 rounded-xl border border-border/75 bg-card p-3 text-xs">
+                <span className="font-semibold text-foreground">Mức độ thử thách</span>
+                <select
+                  aria-label="Độ khó"
+                  data-testid="quiz-difficulty"
+                  value={difficulty}
+                  onChange={(e) => setDifficulty(e.target.value as QuizDifficulty)}
+                  className="mt-1 h-8 w-full rounded-lg border border-input bg-background px-2.5 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {(Object.keys(QUIZ_DIFFICULTY_LABELS) as QuizDifficulty[]).map((d) => (
+                    <option key={d} value={d}>
+                      {QUIZ_DIFFICULTY_LABELS[d]}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-            <div className="mt-4">
-              <Button type="button" onClick={() => void startQuiz(false)} className="gap-2">
+
+            <div className="mt-5">
+              <Button
+                type="button"
+                size="lg"
+                data-testid="quiz-start"
+                onClick={() => void startQuiz(false)}
+                className="gap-2 shadow-xs"
+              >
                 <HelpCircle className="size-4" aria-hidden /> Bắt đầu làm bài ({count} câu)
               </Button>
             </div>
@@ -309,9 +342,11 @@ export function QuizPanel() {
                           onClick={() => setAnswers((a) => ({ ...a, [q.id]: idx }))}
                           className={cn(
                             "flex w-full items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left text-xs transition-colors sm:text-[13px]",
-                            selected && !submitted && "border-primary bg-primary/10 font-medium",
-                            showRight && "border-emerald-600 bg-emerald-50 font-medium text-emerald-900",
-                            showWrong && "border-red-600 bg-red-50 text-red-900",
+                            selected && !submitted && "border-primary bg-primary/12 font-medium text-foreground",
+                            showRight &&
+                              "border-emerald-500/50 bg-emerald-500/12 font-medium text-emerald-900 dark:text-emerald-200",
+                            showWrong &&
+                              "border-rose-500/50 bg-rose-500/12 text-rose-900 dark:text-rose-200",
                             !selected && !showRight && "hover:bg-muted",
                           )}
                         >

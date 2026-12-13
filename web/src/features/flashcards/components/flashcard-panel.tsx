@@ -125,10 +125,11 @@ export function FlashcardPanel({ initialArtifact }: { initialArtifact?: Flashcar
           <Layers className="size-3.5 text-primary" aria-hidden />
           {cards.length > 0 ? (
             <span data-testid="flashcard-counter">
-              Thẻ {index + 1} / {cards.length}
+              Thẻ <b className="font-mono text-foreground">{index + 1}</b> / <span className="font-mono">{cards.length}</span>
+              <span className="hidden text-muted-foreground sm:inline"> · Phím tắt: Space lật, 1–4 chấm điểm</span>
             </span>
           ) : (
-            "Bộ thẻ ghi nhớ SM-2"
+            <span>Lặp lại ngắt quãng SuperMemo-2</span>
           )}
         </span>
         <div className="flex items-center gap-1.5">
@@ -160,12 +161,20 @@ export function FlashcardPanel({ initialArtifact }: { initialArtifact?: Flashcar
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1" aria-live="polite">
         {loading && (
-          <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground" data-testid="flashcard-loading">
-            <Loader2 className="size-4 animate-spin" /> Đang tạo bộ thẻ ghi nhớ từ tài liệu…
+          <div className="space-y-4 py-2" data-testid="flashcard-loading">
+            <div className="h-56 animate-pulse rounded-2xl border border-border/70 bg-muted/45" />
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className="h-14 animate-pulse rounded-xl border border-border/60 bg-muted/35" />
+              ))}
+            </div>
+            <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin text-primary" /> Đang tạo bộ thẻ ghi nhớ từ tài liệu…
+            </p>
           </div>
         )}
         {!loading && error && (
-          <p role="alert" className="text-sm text-red-700" data-testid="flashcard-error">
+          <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive" data-testid="flashcard-error">
             {error}
           </p>
         )}

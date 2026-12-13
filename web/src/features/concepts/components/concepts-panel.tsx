@@ -59,8 +59,6 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
   useEffect(() => {
     if (initialArtifact) return;
     let active = true;
-    setLoading(true);
-    setError(null);
     void loadConceptsAction({ documentId: id, force: false }).then((res) => {
       if (!active) return;
       setLoading(false);
@@ -131,24 +129,23 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col gap-4" data-testid="concepts-panel">
-      {/* Top Mastery Summary Bar */}
-      <div className="rounded-2xl border border-border/70 bg-muted/30 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="space-y-0.5">
-            <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-              <Lightbulb className="size-4 text-primary" aria-hidden />
-              Khái niệm cốt lõi cần nắm
+      {/* Top Mastery Summary Bar (no duplicate heading; StudyPanel toolbar already names the active tool) */}
+      <div className="rounded-2xl border border-border/75 bg-muted/40 p-4">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-1 items-start gap-2 text-xs">
+            <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <span className="font-medium leading-relaxed text-foreground">
+                {artifact?.summaryLine ?? "Danh sách luận điểm & khái niệm trọng tâm trích xuất từ toàn bộ tài liệu"}
+              </span>
               {cached && (
-                <span className="rounded-full bg-background px-2 py-0.5 text-[10.5px] font-normal text-muted-foreground">
+                <span className="ml-2 inline-block whitespace-nowrap rounded-full border border-border bg-card px-2 py-0.5 text-[10.5px] text-muted-foreground">
                   Đã lưu
                 </span>
               )}
-            </p>
-            {artifact?.summaryLine && (
-              <p className="text-xs text-muted-foreground">{artifact.summaryLine}</p>
-            )}
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Button
               type="button"
               size="xs"
@@ -193,7 +190,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                     type="button"
                     onClick={() => setFilter(f.id)}
                     className={cn(
-                      "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                      "inline-flex min-h-7 items-center rounded-full border px-2.5 text-[11px] font-medium transition-colors",
                       filter === f.id
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-border/80 bg-card text-muted-foreground hover:text-foreground",
@@ -284,7 +281,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                   <button
                     type="button"
                     onClick={() => setExpandedId(isExpanded ? null : c.id)}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+                    className="inline-flex min-h-7 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
                     {isExpanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
                     Câu hỏi tự kiểm tra

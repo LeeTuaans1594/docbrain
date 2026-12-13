@@ -12,8 +12,8 @@ export default function ComparePage() {
   return (
     <div className="space-y-6" data-testid="compare-page">
       <div>
-        <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/8 px-3 py-0.5 text-xs font-medium text-primary">
-          <Columns3 className="size-3.5" aria-hidden /> Cross-Document Synthesis
+        <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-0.5 text-xs font-medium text-primary">
+          <Columns3 className="size-3.5" aria-hidden /> Đối chiếu chuyên sâu liên tài liệu
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
           So sánh đa tài liệu

@@ -15,10 +15,30 @@ export const FLASHCARD_QUALITY_META: {
   hint: string;
   tone: string;
 }[] = [
-  { quality: 1, label: "Quên", hint: "Ôn lại ngay", tone: "border-red-300 bg-red-50 text-red-900 hover:bg-red-100" },
-  { quality: 3, label: "Khó", hint: "Nhớ mang máng", tone: "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100" },
-  { quality: 4, label: "Nhớ", hint: "Trả lời đúng", tone: "border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100" },
-  { quality: 5, label: "Rất dễ", hint: "Thuộc lòng", tone: "border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100" },
+  {
+    quality: 1,
+    label: "Quên",
+    hint: "Ôn lại ngay",
+    tone: "border-rose-500/35 bg-rose-500/10 text-rose-800 hover:bg-rose-500/18 dark:text-rose-200",
+  },
+  {
+    quality: 3,
+    label: "Khó",
+    hint: "Nhớ mang máng",
+    tone: "border-amber-500/35 bg-amber-500/10 text-amber-900 hover:bg-amber-500/18 dark:text-amber-200",
+  },
+  {
+    quality: 4,
+    label: "Nhớ",
+    hint: "Trả lời đúng",
+    tone: "border-emerald-500/35 bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/18 dark:text-emerald-200",
+  },
+  {
+    quality: 5,
+    label: "Rất dễ",
+    hint: "Thuộc lòng",
+    tone: "border-primary/35 bg-primary/10 text-primary hover:bg-primary/18",
+  },
 ];
 
 export const FlashcardLlmSchema = z.object({

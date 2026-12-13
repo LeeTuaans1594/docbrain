@@ -75,7 +75,7 @@ export function ZoomReaderButton() {
       onClick={() => setWorkspaceLayout(isReaderZoomed ? "split" : "reader-full")}
       title={isReaderZoomed ? "Thu gọn về chế độ song song" : "Phóng to khung đọc tài liệu"}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-xs font-medium transition-colors",
+        "inline-flex min-h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
         isReaderZoomed
           ? "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20"
           : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -111,7 +111,7 @@ export function ZoomStudyButton() {
           : "Mở tài liệu gốc song song để đối chiếu"
       }
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+        "inline-flex min-h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
         isSplit
           ? "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
           : "border-primary/25 bg-primary/10 text-primary hover:bg-primary/20",
@@ -125,7 +125,7 @@ export function ZoomStudyButton() {
       ) : (
         <>
           <Columns2 className="size-3.5 shrink-0" aria-hidden />
-          <span className="hidden sm:inline">Xem tài liệu gốc</span>
+          <span>Văn bản gốc</span>
         </>
       )}
     </button>

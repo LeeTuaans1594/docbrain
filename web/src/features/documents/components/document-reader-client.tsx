@@ -153,7 +153,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
               onClick={() => setTocOpen((v) => !v)}
               aria-expanded={tocOpen}
               className={cn(
-                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
+                "inline-flex min-h-7 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
                 tocOpen
                   ? "border-primary/40 bg-primary/10 text-primary"
                   : "border-border bg-background text-foreground hover:bg-muted",
@@ -233,13 +233,13 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
 
           {/* Quick Page Jump Stepper + Zoom Button */}
           <div className="flex items-center gap-1.5">
-            <div className="flex items-center rounded-md border bg-background px-1 py-0.5 text-xs">
+            <div className="flex items-center rounded-lg border bg-background p-0.5 text-xs">
               <button
                 type="button"
                 disabled={!prevUnit}
                 onClick={() => prevUnit && scrollToUnit(prevUnit.index)}
                 aria-label="Trang trước"
-                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
               >
                 <ChevronLeft className="size-3.5" />
               </button>
@@ -263,7 +263,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                   value={pageInput}
                   onChange={(e) => setPageInput(e.target.value)}
                   onBlur={() => setPageInput(String(activeUnit))}
-                  className="w-8 rounded bg-muted/50 py-0.5 text-center font-mono text-xs font-semibold text-foreground outline-none focus:ring-1 focus:ring-primary"
+                  className="h-7 w-9 rounded-md bg-muted/60 text-center font-mono text-xs font-semibold text-foreground outline-none focus:ring-1 focus:ring-primary"
                 />
                 <span className="text-muted-foreground">/ {units.length}</span>
               </form>
@@ -272,7 +272,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                 disabled={!nextUnit}
                 onClick={() => nextUnit && scrollToUnit(nextUnit.index)}
                 aria-label="Trang sau"
-                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
               >
                 <ChevronRight className="size-3.5" />
               </button>

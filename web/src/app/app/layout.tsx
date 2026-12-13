@@ -13,12 +13,14 @@ export default function AppLayout({ children }: LayoutProps<"/app">) {
         <SidebarNav />
       </Suspense>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-border/70 bg-background/80 px-4 backdrop-blur-md sm:px-6">
-          <div className="md:hidden">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border/75 bg-background/85 px-3 backdrop-blur-md sm:gap-3 sm:px-6">
+          <div className="shrink-0 md:hidden">
             <Logo href="/app" />
           </div>
-          <div className="ml-auto flex items-center gap-2">
-            <ModeBadge />
+          <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <Suspense fallback={null}>
+              <ModeBadge />
+            </Suspense>
             <ThemeToggle />
             <Suspense fallback={<div className="h-8 w-28 animate-pulse rounded-lg bg-muted" />}>
               <UserMenu />

@@ -70,11 +70,11 @@ export function StudyPanel({
       data-testid="study-panel"
       data-layout-mode={isSplit ? "split" : "full"}
     >
-      {/* Mobile-only switcher (<768px where Left Sidebar is hidden) */}
+      {/* Mobile-only switcher (<768px where Left Sidebar is hidden): sleek single-row scrollable pill bar */}
       <div
         role="tablist"
         aria-label="Công cụ học tập (di động)"
-        className="grid shrink-0 grid-cols-3 gap-1 border-b bg-muted/35 p-1.5 sm:grid-cols-6 md:hidden"
+        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/75 bg-muted/45 px-2 py-1.5 md:hidden"
       >
         {MOBILE_TABS.map((t) => {
           const active = tab === t.id;
@@ -86,10 +86,10 @@ export function StudyPanel({
               aria-selected={active}
               onClick={() => setWorkspaceTab(t.id)}
               className={cn(
-                "flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+                "inline-flex min-h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
                 active
-                  ? "bg-background text-primary shadow-2xs ring-1 ring-border/70"
-                  : "text-muted-foreground hover:bg-background/50 hover:text-foreground",
+                  ? "bg-card text-primary shadow-2xs ring-1 ring-border/80"
+                  : "text-muted-foreground hover:bg-card/60 hover:text-foreground",
               )}
             >
               <t.icon className="size-3.5 shrink-0" aria-hidden />
@@ -100,7 +100,7 @@ export function StudyPanel({
       </div>
 
       {/* Clean Pane Toolbar with Zoom/Split toggle */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-muted/25 px-4 py-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/75 bg-muted/35 px-4 py-2">
         <span className="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
           <Icon className="size-3.5 text-primary" aria-hidden />
           <span>{meta.title}</span>

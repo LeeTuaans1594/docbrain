@@ -107,3 +107,4 @@ export function domainGuidance(profile: DocumentProfile): string {
       return "LOẠI TÀI LIỆU: Tài liệu học thuật. Tập trung vào định nghĩa cốt lõi, cơ chế, luận điểm và dẫn chứng thực tế trong bài.";
   }
 }
+

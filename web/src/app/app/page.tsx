@@ -230,7 +230,10 @@ async function Overview() {
                 <span className="font-mono text-[11px] opacity-75">({count})</span>
               </Link>
             ))}
-            <Link href="/app/documents" className="ml-1 text-xs font-medium text-primary hover:underline">
+            <Link
+              href="/app/documents"
+              className="ml-1 inline-flex min-h-7 items-center rounded-lg px-2 text-xs font-semibold text-primary hover:bg-primary/8 hover:underline"
+            >
               Xem tất cả
             </Link>
           </div>

@@ -12,8 +12,29 @@ const MOCK = process.env.DOCBRAIN_MOCK === "1" || !process.env.GEMINI_API_KEY ||
 
 const AUTH_PAGES = ["/login", "/signup"];
 
+let proxySupaProbe: { ok: boolean; checkedAt: number } | null = null;
+
+async function isProxySupabaseReachable(url: string): Promise<boolean> {
+  const now = Date.now();
+  if (proxySupaProbe && now - proxySupaProbe.checkedAt < 60_000) return proxySupaProbe.ok;
+  try {
+    const res = await fetch(`${url.replace(/\/$/, "")}/auth/v1/health`, {
+      method: "GET",
+      signal: AbortSignal.timeout(2_200),
+      cache: "no-store",
+    });
+    const ok = res.status > 0 && res.status < 502;
+    proxySupaProbe = { ok, checkedAt: now };
+    return ok;
+  } catch {
+    proxySupaProbe = { ok: false, checkedAt: now };
+    return false;
+  }
+}
+
 export async function proxy(request: NextRequest) {
   if (MOCK) return NextResponse.next();
+  if (!(await isProxySupabaseReachable(URL_!))) return NextResponse.next();
 
   let response = NextResponse.next({ request });
   const supabase = createServerClient(URL_!, KEY!, {

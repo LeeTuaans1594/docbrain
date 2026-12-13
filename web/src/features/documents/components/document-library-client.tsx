@@ -169,47 +169,56 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
         </Card>
       ) : (
         <ul
-          className="divide-y overflow-hidden rounded-xl border bg-card shadow-2xs"
+          className="divide-y divide-border/75 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xs"
           data-testid="library-list"
         >
           {filtered.map(({ doc: d, classification }) => {
             const meta = resolveCategoryMeta(classification);
+            const fmt = formatDocKind(d);
             return (
               <li
                 key={d.id}
-                className="flex flex-wrap items-center gap-3 px-4 py-3.5 transition-colors hover:bg-muted/35"
+                className="flex flex-col gap-2.5 px-4 py-3.5 transition-colors hover:bg-muted/35 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
               >
-                {d.kind === "pdf" ? (
-                  <FileText className="size-7 shrink-0 text-red-500" aria-hidden />
-                ) : (
-                  <FileType2 className="size-7 shrink-0 text-blue-600" aria-hidden />
-                )}
-                <div className="min-w-0 flex-1">
-                  <Link
-                    href={`/app/documents/${d.id}`}
-                    className="block truncate font-medium text-foreground hover:text-primary hover:underline"
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div
+                    className={cn(
+                      "flex size-10 shrink-0 items-center justify-center rounded-xl border",
+                      d.kind === "pdf"
+                        ? "border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                        : "border-primary/25 bg-primary/10 text-primary",
+                    )}
+                    aria-hidden
                   >
-                    {d.title}
-                  </Link>
-                  <p className="font-mono text-[11px] text-muted-foreground">
-                    {(() => {
-                      const fmt = formatDocKind(d);
-                      return `${fmt.ext} · ${d.unitCount} ${fmt.unitWord} · ${formatFileSize(d.sizeBytes)}`;
-                    })()}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  {classification && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCat((prev) => (prev === meta.id ? "all" : meta.id))}
-                      title={`Bấm để lọc riêng lĩnh vực: ${classification.reason}`}
-                      className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    {d.kind === "pdf" ? <FileText className="size-5" /> : <FileType2 className="size-5" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <Link
+                      href={`/app/documents/${d.id}`}
+                      className="inline-flex min-h-7 max-w-full items-center truncate text-sm font-semibold text-foreground transition-colors hover:text-primary hover:underline"
                     >
-                      <CategoryBadge classification={classification} compact />
-                    </button>
-                  )}
-                  <StatusBadge status={d.status} />
+                      <span className="truncate">{d.title}</span>
+                    </Link>
+                    <p className="truncate font-mono text-[11px] text-muted-foreground">
+                      {`${fmt.ext} · ${d.unitCount} ${fmt.unitWord} · ${formatFileSize(d.sizeBytes)}`}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pl-13 sm:shrink-0 sm:justify-end sm:pl-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {classification && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCat((prev) => (prev === meta.id ? "all" : meta.id))}
+                        title={`Bấm để lọc riêng lĩnh vực: ${classification.reason}`}
+                        className="inline-flex min-h-7 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <CategoryBadge classification={classification} compact />
+                      </button>
+                    )}
+                    <StatusBadge status={d.status} />
+                  </div>
                   <DeleteDocumentButton id={d.id} title={d.title} />
                 </div>
               </li>

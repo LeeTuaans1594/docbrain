@@ -8,72 +8,95 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { signInAction, signUpAction, type AuthState } from "../actions";
 
-export function AuthForm({ mode, demo }: { mode: "login" | "signup"; demo: boolean }) {
+export function AuthForm({
+  mode,
+  demo,
+  fallbackReason,
+}: {
+  mode: "login" | "signup";
+  demo: boolean;
+  fallbackReason?: "supabase_unreachable";
+}) {
   const action = mode === "login" ? signInAction : signUpAction;
   const [state, formAction, pending] = useActionState<AuthState, FormData>(action, undefined);
   const next = useSearchParams().get("next") ?? "";
   const isLogin = mode === "login";
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardContent className="space-y-5 py-6">
-        <div className="space-y-1 text-center">
-          <h1 className="text-2xl font-bold">{isLogin ? "Đăng nhập" : "Tạo tài khoản"}</h1>
+    <Card className="w-full max-w-[400px] rounded-2xl border-border/80 shadow-md">
+      <CardContent className="space-y-5 p-6 sm:p-7">
+        <div className="space-y-1.5 text-center">
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            {isLogin ? "Đăng nhập" : "Tạo tài khoản"}
+          </h1>
           <p className="text-sm text-muted-foreground">
-            {isLogin ? "Chào mừng bạn quay lại DocBrain" : "Miễn phí, chỉ cần email"}
+            {isLogin ? "Chào mừng bạn quay lại không gian học tập DocBrain" : "Miễn phí cho sinh viên, chỉ cần email"}
           </p>
         </div>
 
         {demo && (
-          <p className="rounded-md bg-amber-50 p-2 text-xs text-amber-800">
-            Đang ở chế độ thử (mock): nhập email bất kỳ + mật khẩu từ 8 ký tự để vào bản demo.
+          <p className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+            {fallbackReason === "supabase_unreachable"
+              ? "Dự án Supabase đang tạm dừng — hệ thống tự chuyển sang chế độ cục bộ với Gemini AI thật. Nhập email bất kỳ + mật khẩu ≥ 8 ký tự để tiếp tục học ngay."
+              : "Đang ở chế độ thử (mock): nhập email bất kỳ + mật khẩu từ 8 ký tự để vào không gian học."}
           </p>
         )}
 
-        <form action={formAction} className="space-y-3">
+        <form action={formAction} className="space-y-3.5">
           <input type="hidden" name="next" value={next} />
-          <label className="block space-y-1 text-sm">
-            <span className="font-medium">Email</span>
+          <label className="block space-y-1.5 text-sm">
+            <span className="font-medium text-foreground">Email</span>
             <input
               name="email"
               type="email"
               required
+              placeholder="sinhvien@vku.udn.vn"
               defaultValue={state?.email ?? ""}
               autoComplete="email"
-              className="w-full rounded-md border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35"
             />
           </label>
-          <label className="block space-y-1 text-sm">
-            <span className="font-medium">Mật khẩu</span>
+          <label className="block space-y-1.5 text-sm">
+            <span className="font-medium text-foreground">Mật khẩu</span>
             <input
               name="password"
               type="password"
               required
               minLength={8}
+              placeholder="Tối thiểu 8 ký tự"
               autoComplete={isLogin ? "current-password" : "new-password"}
-              className="w-full rounded-md border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35"
             />
           </label>
           {!isLogin && (
-            <label className="block space-y-1 text-sm">
-              <span className="font-medium">Xác nhận mật khẩu</span>
+            <label className="block space-y-1.5 text-sm">
+              <span className="font-medium text-foreground">Xác nhận mật khẩu</span>
               <input
                 name="confirmPassword"
                 type="password"
                 required
                 minLength={8}
+                placeholder="Nhập lại mật khẩu"
                 autoComplete="new-password"
-                className="w-full rounded-md border bg-background px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35"
               />
             </label>
           )}
           {state?.error && (
-            <p role="alert" data-testid="auth-error" className="text-sm text-red-700">
+            <p
+              role="alert"
+              data-testid="auth-error"
+              className="rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive"
+            >
               {state.error}
             </p>
           )}
-          {state?.info && <p className="text-sm text-emerald-700">{state.info}</p>}
-          <Button type="submit" className="w-full" disabled={pending}>
+          {state?.info && (
+            <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-200">
+              {state.info}
+            </p>
+          )}
+          <Button type="submit" size="lg" className="w-full" disabled={pending}>
             {pending && <Loader2 className="animate-spin" />}
             {isLogin ? "Đăng nhập" : "Đăng ký"}
           </Button>
@@ -81,7 +104,10 @@ export function AuthForm({ mode, demo }: { mode: "login" | "signup"; demo: boole
 
         <p className="text-center text-sm text-muted-foreground">
           {isLogin ? "Chưa có tài khoản? " : "Đã có tài khoản? "}
-          <Link href={isLogin ? "/signup" : "/login"} className="font-medium text-primary hover:underline">
+          <Link
+            href={isLogin ? "/signup" : "/login"}
+            className="inline-flex min-h-7 items-center px-1 font-semibold text-primary hover:underline"
+          >
             {isLogin ? "Đăng ký" : "Đăng nhập"}
           </Link>
         </p>
@@ -89,4 +115,3 @@ export function AuthForm({ mode, demo }: { mode: "login" | "signup"; demo: boole
     </Card>
   );
 }
-

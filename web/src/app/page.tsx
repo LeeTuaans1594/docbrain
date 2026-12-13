@@ -78,10 +78,14 @@ const FEATURES = [
 export default function LandingPage() {
   return (
     <div className="relative flex min-h-screen flex-col overflow-x-clip bg-background text-foreground">
-      {/* Subtle 2026 ambient top glow */}
+      {/* Theme-adaptive ambient top glow */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[480px] bg-[radial-gradient(ellipse_75%_55%_at_50%_-10%,rgba(79,70,229,0.12),transparent_70%)] dark:bg-[radial-gradient(ellipse_75%_55%_at_50%_-10%,rgba(99,102,241,0.18),transparent_70%)]"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[480px] opacity-90"
+        style={{
+          background:
+            "radial-gradient(ellipse 75% 55% at 50% -10%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 72%)",
+        }}
       />
 
       <header className="sticky top-0 z-30 border-b border-border/70 bg-background/80 backdrop-blur-md">
@@ -112,7 +116,7 @@ export default function LandingPage() {
 
             <h1 className="text-3xl font-bold leading-[1.12] tracking-tight text-foreground sm:text-5xl">
               Biến mọi giáo trình thành{" "}
-              <span className="bg-gradient-to-r from-primary to-violet-500 bg-clip-text text-transparent">
+              <span className="text-primary underline decoration-primary/30 decoration-2 underline-offset-6">
                 không gian học tập thông minh.
               </span>
             </h1>
@@ -133,12 +137,16 @@ export default function LandingPage() {
               </Button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs text-muted-foreground">
-              <span>PDF · DOCX · PPTX · MD · TXT</span>
-              <span>•</span>
-              <span>Tiếng Việt & Tiếng Anh</span>
-              <span>•</span>
-              <span>Trích dẫn nguồn trực tiếp</span>
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
+              <span className="whitespace-nowrap rounded-full border border-border bg-card/80 px-2.5 py-1 font-medium">
+                PDF · DOCX · PPTX · MD · TXT
+              </span>
+              <span className="whitespace-nowrap rounded-full border border-border bg-card/80 px-2.5 py-1 font-medium">
+                Tiếng Việt &amp; Tiếng Anh
+              </span>
+              <span className="whitespace-nowrap rounded-full border border-border bg-card/80 px-2.5 py-1 font-medium">
+                Trích dẫn nguồn trực tiếp
+              </span>
             </div>
           </div>
 

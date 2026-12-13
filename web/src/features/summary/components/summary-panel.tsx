@@ -74,9 +74,9 @@ export function SummaryPanel({ initialBrief }: { initialBrief?: SummaryArtifact 
               }}
               disabled={loading}
               className={cn(
-                "whitespace-nowrap rounded-md px-3 py-1 text-xs font-medium transition-colors",
+                "inline-flex min-h-7 items-center whitespace-nowrap rounded-md px-3 text-xs font-medium transition-colors",
                 level === lv
-                  ? "bg-background text-primary shadow-2xs"
+                  ? "bg-card text-primary shadow-2xs"
                   : "text-muted-foreground hover:text-foreground",
               )}
               title={SUMMARY_LEVEL_LABELS[lv].subtitle}
@@ -100,8 +100,16 @@ export function SummaryPanel({ initialBrief }: { initialBrief?: SummaryArtifact 
 
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto pr-1" aria-live="polite">
         {loading && (
-          <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground" data-testid="summary-loading">
-            <Loader2 className="size-4 animate-spin" /> Đang tạo bản tóm tắt ({SUMMARY_LEVEL_LABELS[level].title})…
+          <div className="space-y-3.5 py-2" data-testid="summary-loading">
+            <div className="h-24 animate-pulse rounded-2xl border border-primary/20 bg-primary/8" />
+            <div className={cn("grid gap-3", isSplit ? "grid-cols-1" : "grid-cols-1 xl:grid-cols-2")}>
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className="h-28 animate-pulse rounded-2xl border border-border/60 bg-muted/45" />
+              ))}
+            </div>
+            <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin text-primary" /> Đang tạo bản tóm tắt ({SUMMARY_LEVEL_LABELS[level].title})…
+            </p>
           </div>
         )}
         {!loading && error && (

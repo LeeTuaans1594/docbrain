@@ -70,7 +70,7 @@ export function GlossaryPanel({ initialArtifact }: { initialArtifact?: GlossaryA
             placeholder="Tìm thuật ngữ tiếng Việt hoặc tiếng Anh…"
             aria-label="Tìm thuật ngữ"
             data-testid="glossary-search"
-            className="w-full rounded-md border bg-background py-1.5 pr-3 pl-8 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-8 w-full rounded-lg border bg-background pr-3 pl-8 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
         <Button
@@ -88,8 +88,15 @@ export function GlossaryPanel({ initialArtifact }: { initialArtifact?: GlossaryA
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" aria-live="polite">
         {loading && (
-          <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground" data-testid="glossary-loading">
-            <Loader2 className="size-4 animate-spin" /> Đang trích xuất từ điển thuật ngữ song ngữ…
+          <div className="space-y-3 py-2" data-testid="glossary-loading">
+            <div className={cn("grid gap-3", isSplit ? "grid-cols-1" : "grid-cols-1 xl:grid-cols-2")}>
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <div key={n} className="h-24 animate-pulse rounded-2xl border border-border/60 bg-muted/45" />
+              ))}
+            </div>
+            <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin text-primary" /> Đang trích xuất từ điển thuật ngữ song ngữ…
+            </p>
           </div>
         )}
         {!loading && error && (

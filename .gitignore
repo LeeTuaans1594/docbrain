@@ -1,3 +1,5 @@
-# tool caches
+# tool caches & external skill CLI lockfiles
 .pytest_cache/
 __pycache__/
+skills-lock.json
+.tmp-audit/
