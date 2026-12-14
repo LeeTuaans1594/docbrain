@@ -1,16 +1,15 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { KeyRound, Loader2, LogOut, Palette, ShieldAlert, Trash2, User } from "lucide-react";
+import { KeyRound, Loader2, LogOut, ShieldAlert, Trash2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { ThemeGallerySelector } from "@/features/app-shell/theme-toggle";
 import { signOutAction } from "@/features/auth/actions";
 import { changePasswordAction, wipeMyDataAction, type SettingsActionState } from "../actions";
 
 const initialPasswordState: SettingsActionState = {};
 
-/** F16: Account profile, Studio Theme Gallery, password change, wipe all user data, and sign out. */
+/** F16: Account profile, password change, wipe all user data, and sign out. */
 export function SettingsPanel({ email, userId }: { email: string; userId: string }) {
   const [pwState, pwAction, pwPending] = useActionState(changePasswordAction, initialPasswordState);
   const [confirmWipe, setConfirmWipe] = useState(false);
@@ -32,21 +31,6 @@ export function SettingsPanel({ email, userId }: { email: string; userId: string
 
   return (
     <div className="grid gap-4 lg:grid-cols-2" data-testid="settings-panel">
-      {/* Studio Theme Gallery */}
-      <Card className="rounded-2xl lg:col-span-2">
-        <CardContent className="space-y-4 p-5">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 font-semibold text-foreground">
-              <Palette className="size-5 text-primary" aria-hidden /> Giao diện &amp; Bảng màu không gian học
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Tối ưu độ êm dịu thị giác theo thời điểm học trong ngày — thay thế nền trắng chói mắt bằng bề mặt giấy ấm và sắc độ nhận thức.
-            </p>
-          </div>
-          <ThemeGallerySelector />
-        </CardContent>
-      </Card>
-
       <Card className="rounded-2xl">
         <CardContent className="space-y-4 p-5">
           <div className="flex items-center gap-2 font-semibold text-foreground">
@@ -86,6 +70,7 @@ export function SettingsPanel({ email, userId }: { email: string; userId: string
                 required
                 minLength={6}
                 autoComplete="new-password"
+                suppressHydrationWarning
                 className="h-9 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>
@@ -97,6 +82,7 @@ export function SettingsPanel({ email, userId }: { email: string; userId: string
                 required
                 minLength={6}
                 autoComplete="new-password"
+                suppressHydrationWarning
                 className="h-9 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>

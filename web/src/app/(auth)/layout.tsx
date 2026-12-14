@@ -23,7 +23,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
           >
             <ArrowLeft className="size-3.5" aria-hidden /> Trang chủ
           </Link>
-          <ThemeToggle />
+          <ThemeToggle testId="auth-theme-toggle" />
         </div>
       </header>
       <main className="flex flex-1 flex-col items-center justify-center px-4 py-8">{children}</main>

@@ -22,13 +22,12 @@ export const metadata: Metadata = {
     "Phân tích tài liệu học thuật (PDF, Word, PowerPoint, Markdown) bằng AI: hỏi đáp có trích dẫn nguồn, tóm tắt, trắc nghiệm, flashcard SM-2 và sơ đồ tư duy.",
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem("docbrain-theme");var valid=["paper","sage","nordic","dark"];var t=raw==="light"?"paper":(valid.indexOf(raw)!==-1?raw:"paper");var d=document.documentElement;d.setAttribute("data-theme",t);d.classList.toggle("dark",t==="dark");}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var raw=localStorage.getItem("docbrain-theme");var isDark=raw==="dark";document.documentElement.classList.toggle("dark",isDark);document.documentElement.removeAttribute("data-theme");}catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="vi"
-      data-theme="paper"
       suppressHydrationWarning
       className={`${fontSans.variable} ${fontMono.variable} h-full bg-background font-sans text-foreground antialiased`}
     >

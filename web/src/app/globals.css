@@ -49,15 +49,12 @@
 }
 
 /* ============================================================================
-   2026 Editorial Learning Studio Multi-Theme Token System (WCAG AA/AAA Verified)
-   1. paper  (Default): Warm Parchment & Ivory Sheet — zero pure-white eye glare
-   2. sage   (Focus):   Botanical Eucalyptus Linen — lowers exam-prep stress
-   3. nordic (Crisp):   Architectural Daylight Mist — sharp for code & data
-   4. dark   (Night):   Midnight Obsidian — softened whites for night reading
+   2026 Editorial Learning Studio Token System (1 Light Theme + 1 Dark Theme)
+   - Light (:root): Warm Paper & Ivory Sheet — 3-layer depth, zero white glare
+   - Dark  (.dark): Midnight Obsidian — softened whites for night study
    ============================================================================ */
 
-:root,
-[data-theme="paper"] {
+:root {
   --radius: 0.75rem;
   --background: #f4efe6;
   --foreground: #1c1917;
@@ -92,76 +89,7 @@
   --sidebar-ring: #3d369e;
 }
 
-[data-theme="sage"] {
-  --background: #ebf2ed;
-  --foreground: #12211a;
-  --card: #fafdfb;
-  --card-foreground: #12211a;
-  --popover: #fafdfb;
-  --popover-foreground: #12211a;
-  --primary: #0f6a5e;
-  --primary-foreground: #ffffff;
-  --secondary: #dfeae3;
-  --secondary-foreground: #12211a;
-  --muted: #dfeae3;
-  --muted-foreground: #3b5248;
-  --accent: #d4eae3;
-  --accent-foreground: #0b4f46;
-  --destructive: #be123c;
-  --border: #c9dad0;
-  --input: #bcd0c4;
-  --ring: #0f6a5e;
-  --chart-1: #0f6a5e;
-  --chart-2: #3d369e;
-  --chart-3: #b45309;
-  --chart-4: #4b6358;
-  --chart-5: #12211a;
-  --sidebar: #dde7e0;
-  --sidebar-foreground: #12211a;
-  --sidebar-primary: #0f6a5e;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #cfe0d6;
-  --sidebar-accent-foreground: #0b4f46;
-  --sidebar-border: #c2d5ca;
-  --sidebar-ring: #0f6a5e;
-}
-
-[data-theme="nordic"] {
-  --background: #edf2f8;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #3546b8;
-  --primary-foreground: #ffffff;
-  --secondary: #e2e8f0;
-  --secondary-foreground: #0f172a;
-  --muted: #e2e8f0;
-  --muted-foreground: #435166;
-  --accent: #dce5fb;
-  --accent-foreground: #22308c;
-  --destructive: #be123c;
-  --border: #cfd9e6;
-  --input: #c2cedd;
-  --ring: #3546b8;
-  --chart-1: #3546b8;
-  --chart-2: #0f766e;
-  --chart-3: #b45309;
-  --chart-4: #64748b;
-  --chart-5: #0f172a;
-  --sidebar: #e1e8f2;
-  --sidebar-foreground: #0f172a;
-  --sidebar-primary: #3546b8;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #d3deed;
-  --sidebar-accent-foreground: #22308c;
-  --sidebar-border: #c7d3e3;
-  --sidebar-ring: #3546b8;
-}
-
-.dark,
-[data-theme="dark"] {
+.dark {
   --background: #0f131d;
   --foreground: #eef2f7;
   --card: #171c29;
@@ -210,7 +138,6 @@
   }
 }
 
-/* Clean, unobtrusive studio scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
