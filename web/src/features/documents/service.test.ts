@@ -82,5 +82,34 @@ describe("ingestBatch", () => {
     expect(after?.status).toBe("failed");
     expect(after?.error).toBe("quota_exceeded");
   });
+
+  it("degrades gracefully to FTS-First (ready status) when embedding returns HTTP 429", async () => {
+    deps.llm = {
+      name: "throttled",
+      embed: async () => {
+        throw Object.assign(new Error("429 Too Many Requests"), { status: 429 });
+      },
+      streamText: async function* () {},
+      generateJson: async () => {
+        throw Object.assign(new Error("429 Too Many Requests"), { status: 429 });
+      },
+    };
+    const d = await createDocument(deps, user, { title: "Giáo trình Toán", kind: "pdf", sizeBytes: 100, unitCount: 1 });
+    const ready = await ingestBatch(deps, user, d.id, { units: [page(1, "Đạo hàm và tích phân Newton-Leibniz")], final: true });
+    expect(ready.status).toBe("ready");
+    expect(ready.progress.chunksTotal).toBe(1);
+    expect(ready.progress.chunksEmbedded).toBe(0);
+    expect(ready.progress.artifacts?.embed_degraded).toBe(true);
+  });
+
+  it("reuses verified study artifacts across identical uploaded documents via SHA-256 content_hash", async () => {
+    const d1 = await createDocument(deps, user, { title: "Đề cương gốc", kind: "docx", sizeBytes: 200, unitCount: 1 });
+    await ingestBatch(deps, user, d1.id, { units: [page(1, "Nội dung ôn tập giống hệt nhau.")], final: true });
+    await deps.repo.saveArtifact(user.id, d1.id, "concepts:v2", { summaryLine: "Đã giải sẵn" });
+
+    const d2 = await createDocument(deps, user, { title: "Đề cương bản sao", kind: "docx", sizeBytes: 200, unitCount: 1 });
+    const ready2 = await ingestBatch(deps, user, d2.id, { units: [page(1, "Nội dung ôn tập giống hệt nhau.")], final: true });
+    expect(ready2.progress.artifacts?.["concepts:v2"]).toEqual({ summaryLine: "Đã giải sẵn" });
+  });
 });
 

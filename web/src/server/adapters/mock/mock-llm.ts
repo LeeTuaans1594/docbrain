@@ -103,6 +103,38 @@ export class MockLlm implements LlmPort {
         feedback: "Bạn đã nắm vững ý cốt lõi, diễn đạt rõ ràng!",
       });
     }
+    if (req.prompt.startsWith("EXAM_MARKED_EXPLAIN")) {
+      const ids = [...req.prompt.matchAll(/ID=(\d+)/g)].map((m) => Number(m[1]));
+      return schema.parse({
+        items: ids.map((id) => ({
+          id,
+          domainBasis: "Căn cứ trực tiếp theo quy định/kiến thức chuẩn của học phần.",
+          explanation: "Đáp án khớp với tài liệu gốc và quy tắc môn học.",
+        })),
+      });
+    }
+    if (req.prompt.startsWith("EXAM_SOLVE_BATCH")) {
+      const ids = [...req.prompt.matchAll(/ID=(\d+)/g)].map((m) => Number(m[1]));
+      return schema.parse({
+        items: ids.map((id) => ({
+          id,
+          domainBasis: "Căn cứ lý thuyết cốt lõi của môn học.",
+          correctIndices: [0],
+          explanation: "Phương án A phù hợp với quy tắc đã nêu.",
+          confidence: "high",
+        })),
+      });
+    }
+    if (req.prompt.startsWith("EXAM_ESSAY_RUBRIC")) {
+      const ids = [...req.prompt.matchAll(/ID=(\d+)/g)].map((m) => Number(m[1]));
+      return schema.parse({
+        essays: ids.map((id) => ({
+          id,
+          rubricPoints: ["Trình bày đúng khái niệm trọng tâm.", "Phân tích biện pháp và liên hệ thực tế."],
+          sampleAnswer: "Bài làm mẫu trình bày đầy đủ khái niệm, nội dung cốt lõi và liên hệ thực tiễn.",
+        })),
+      });
+    }
     if (req.prompt.includes("YÊU CẦU KHÁI NIỆM CỐT LÕI") || req.prompt.includes("CORE CONCEPTS REQUEST")) {
       const concepts = list.map((p, i) => {
         const firstSentence = splitSentences(p.content.replace(/\n+/g, " "))[0] ?? p.content.slice(0, 140);
@@ -110,6 +142,7 @@ export class MockLlm implements LlmPort {
           title: `Khái niệm cốt lõi ${i + 1} (${p.label})`,
           importance: i === 0 ? "core" : "supporting",
           takeaway: firstSentence.slice(0, 180),
+          detailBullets: [firstSentence.slice(0, 160)],
           selfCheckQuestion: `Hãy trình bày bản chất của khái niệm ở ${p.label}?`,
           sourceId: p.sid,
         };

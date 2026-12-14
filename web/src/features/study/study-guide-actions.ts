@@ -130,17 +130,33 @@ export async function compileStudyGuideAction(
       }
     }
 
-    // 4. Cached Glossary (if any)
-    const glossary = artifacts["glossary"] as
-      | { terms?: { term: string; definition: string; source?: { label: string; unitStart: number } }[] }
+    // 4. Cached Mastery Concepts & Key Terms (if any)
+    const concepts = artifacts["concepts"] as
+      | {
+          summaryLine?: string;
+          concepts?: { title: string; takeaway: string; detailBullets?: string[]; source?: { label: string; unitStart: number } }[];
+          keyTerms?: { term: string; translation?: string; definition: string }[];
+        }
       | undefined;
-    if (glossary?.terms?.length) {
-      lines.push(`## 4. Bảng thuật ngữ cốt lõi (Glossary)`, ``);
-      for (const t of glossary.terms) {
-        const cite = t.source ? ` (${shortCiteLabel(t.source.label, t.source.unitStart)})` : "";
-        lines.push(`- **${t.term}**${cite}: ${t.definition}`);
+    if (concepts?.concepts?.length) {
+      lines.push(`## 4. Kiến thức trọng tâm`, ``);
+      if (concepts.summaryLine) lines.push(`_${concepts.summaryLine}_`, ``);
+      for (const c of concepts.concepts) {
+        const cite = c.source ? ` [${shortCiteLabel(c.source.label, c.source.unitStart)}]` : "";
+        lines.push(`### ${c.title}${cite}`, c.takeaway);
+        for (const b of c.detailBullets ?? []) {
+          lines.push(`- ${b}`);
+        }
+        lines.push(``);
       }
-      lines.push(``, `---`, ``);
+      if (concepts.keyTerms?.length) {
+        lines.push(`### Thuật ngữ chuyên ngành`, ``);
+        for (const t of concepts.keyTerms) {
+          lines.push(`- **${t.term}**${t.translation ? ` (${t.translation})` : ""}: ${t.definition}`);
+        }
+        lines.push(``);
+      }
+      lines.push(`---`, ``);
     }
 
     // 5. Cached Quiz Questions (if any)

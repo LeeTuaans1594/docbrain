@@ -61,4 +61,72 @@ describe("Core Concepts & Mastery Tracker", () => {
     expect(feynman.result.score).toBeGreaterThanOrEqual(75);
     expect(feynman.artifact.concepts[1].status).toBe("mastered");
   });
+
+  it("synthesizes 100%-coverage Exam Study Guide when document contains an exam bank", async () => {
+    const repo = MemoryDocumentRepo.fresh();
+    const llm = new MockLlm();
+    const userId = "u1";
+
+    const doc = await repo.create({
+      userId,
+      title: "Đề cương ôn tập GDQP 10",
+      kind: "docx",
+      sizeBytes: 2048,
+      unitCount: 2,
+    });
+    await ingestBatch(
+      { repo, llm },
+      { id: userId, email: "u1@test.local" },
+      doc.id,
+      {
+        units: [
+          { index: 1, label: "Mục 1: Bài 4", text: "Câu 1. Độ tuổi?\nA. 14 B. 16 C. 18 D. 20" },
+          { index: 2, label: "Mục 2: Tự luận", text: "Câu 1. Trình bày khái niệm an ninh mạng. (3đ)" },
+        ],
+        final: true,
+        examBank: {
+          mcqs: [
+            {
+              id: 1,
+              questionNumber: 1,
+              displayLabel: "Bài 4 · Câu 1",
+              section: "Bài 4",
+              unitIndex: 1,
+              question: "Độ tuổi?",
+              options: ["14", "16", "18", "20"],
+              sourceCorrectIndices: [1],
+            },
+            {
+              id: 2,
+              questionNumber: 2,
+              displayLabel: "Bài 4 · Câu 2",
+              section: "Bài 4",
+              unitIndex: 1,
+              question: "Mô tô trên 50cm3?",
+              options: ["16", "17", "18", "20"],
+              sourceCorrectIndices: [2],
+            },
+          ],
+          essays: [
+            {
+              id: 1,
+              questionNumber: 1,
+              displayLabel: "Tự luận · Câu 1",
+              section: "Tự luận",
+              unitIndex: 2,
+              prompt: "Trình bày khái niệm an ninh mạng.",
+              points: "3đ",
+            },
+          ],
+          answeredCount: 2,
+          unansweredCount: 0,
+        },
+      },
+    );
+
+    const res = await getOrGenerateConcepts({ repo, llm }, { userId, documentId: doc.id });
+    expect(res.artifact.archetype).toBe("exam_questions");
+    expect(res.artifact.coverageStats).toEqual({ coveredCount: 3, totalCount: 3, percentage: 100 });
+    expect(res.artifact.concepts.every((c) => (c.detailBullets?.length ?? 0) > 0)).toBe(true);
+  });
 });

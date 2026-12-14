@@ -1,6 +1,7 @@
 import "server-only";
 import type { DocumentRepo } from "@/server/ports/repos";
 import type { LlmPort } from "@/server/ports/llm";
+import { singleFlight } from "@/server/single-flight";
 import { buildUnitSources } from "@/features/study/sources";
 import { analyzeDocumentProfile, domainGuidance, type DocumentProfile } from "@/features/study/doc-profile";
 import {
@@ -59,43 +60,46 @@ export async function getOrGenerateFlashcards(
     if (existing) return { artifact: existing, cached: true };
   }
 
-  const units = await deps.repo.getUnits(input.userId, input.documentId);
-  if (units.length === 0) throw new Error("document_not_ready");
+  return singleFlight(`${input.userId}:${input.documentId}:${FLASHCARD_CACHE_KEY}`, async () => {
+    const units = await deps.repo.getUnits(input.userId, input.documentId);
+    if (units.length === 0) throw new Error("document_not_ready");
 
-  const profile = analyzeDocumentProfile(doc.title, units);
-  const { blocks, resolve } = buildUnitSources(units);
-  const raw = await deps.llm.generateJson(
-    {
-      system: buildFlashcardSystemPrompt(profile),
-      prompt:
-        profile.language === "en"
-          ? `FLASHCARD REQUEST: Create 4–6 core active-recall flashcards.\n\nSOURCE PASSAGES:\n${blocks}`
-          : `YÊU CẦU FLASHCARD: Tạo bộ thẻ ôn tập cốt lõi.\n\nĐOẠN TRÍCH:\n${blocks}`,
-      temperature: 0.25,
-      maxOutputTokens: 2048,
-    },
-    FlashcardLlmSchema,
-  );
+    const profile = analyzeDocumentProfile(doc.title, units);
+    const { blocks, resolve } = buildUnitSources(units, 18_000);
+    const raw = await deps.llm.generateJson(
+      {
+        system: buildFlashcardSystemPrompt(profile),
+        prompt:
+          profile.language === "en"
+            ? `FLASHCARD REQUEST: Create 4–6 core active-recall flashcards.\n\nSOURCE PASSAGES:\n${blocks}`
+            : `YÊU CẦU FLASHCARD: Tạo bộ thẻ ôn tập cốt lõi.\n\nĐOẠN TRÍCH:\n${blocks}`,
+        temperature: 0.25,
+        maxOutputTokens: 2048,
+        tier: "fast",
+      },
+      FlashcardLlmSchema,
+    );
 
-  const nowIso = new Date().toISOString();
-  const cards: FlashcardItem[] = raw.cards.map((c, idx) => ({
-    id: idx + 1,
-    front: cleanCite(c.front),
-    back: cleanCite(c.back),
-    source: resolve(c.sourceId, `${c.front} ${c.back}`),
-    reps: 0,
-    intervalDays: 0,
-    easeFactor: 2.5,
-    dueAt: nowIso,
-  }));
+    const nowIso = new Date().toISOString();
+    const cards: FlashcardItem[] = raw.cards.map((c, idx) => ({
+      id: idx + 1,
+      front: cleanCite(c.front),
+      back: cleanCite(c.back),
+      source: resolve(c.sourceId, `${c.front} ${c.back}`),
+      reps: 0,
+      intervalDays: 0,
+      easeFactor: 2.5,
+      dueAt: nowIso,
+    }));
 
-  const artifact: FlashcardArtifact = {
-    cards,
-    generatedAt: nowIso,
-  };
+    const artifact: FlashcardArtifact = {
+      cards,
+      generatedAt: nowIso,
+    };
 
-  await deps.repo.saveArtifact(input.userId, input.documentId, FLASHCARD_CACHE_KEY, artifact);
-  return { artifact, cached: false };
+    await deps.repo.saveArtifact(input.userId, input.documentId, FLASHCARD_CACHE_KEY, artifact);
+    return { artifact, cached: false };
+  });
 }
 
 export async function reviewFlashcard(

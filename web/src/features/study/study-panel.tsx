@@ -1,45 +1,44 @@
 "use client";
 
-import { BookOpen, FileText, GitBranch, HelpCircle, Layers, Lightbulb, MessageCircleQuestion } from "lucide-react";
+import { useState } from "react";
+import { FileText, GitBranch, HelpCircle, Layers, Lightbulb, MessageCircleQuestion } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ConceptsPanel } from "@/features/concepts/components/concepts-panel";
 import { ChatPanel } from "@/features/chat/components/chat-panel";
 import { SummaryPanel } from "@/features/summary/components/summary-panel";
 import { QuizPanel } from "@/features/quiz/components/quiz-panel";
 import { FlashcardPanel } from "@/features/flashcards/components/flashcard-panel";
-import { GlossaryPanel } from "@/features/glossary/components/glossary-panel";
 import { MindmapPanel } from "@/features/mindmap/components/mindmap-panel";
 import type { ConceptsArtifact } from "@/features/concepts/schema";
 import type { SummaryArtifact } from "@/features/summary/schema";
 import type { FlashcardArtifact } from "@/features/flashcards/schema";
-import type { GlossaryArtifact } from "@/features/glossary/schema";
 import type { MindmapArtifact } from "@/features/mindmap/schema";
+import type { ExtractedExamBank } from "@/features/documents/types";
+import type { SolvedExamArtifact } from "@/features/quiz/schema";
 import { setWorkspaceTab, type WorkspaceTab } from "./workspace-state";
 import { useIsSplitView, ZoomStudyButton } from "./workspace-shell";
 
 const MOBILE_TABS: { id: WorkspaceTab; label: string; icon: typeof MessageCircleQuestion }[] = [
-  { id: "concepts", label: "Cần nắm", icon: Lightbulb },
+  { id: "concepts", label: "Trọng tâm", icon: Lightbulb },
+  { id: "quiz", label: "Giải đề / Quiz", icon: HelpCircle },
   { id: "chat", label: "Hỏi đáp", icon: MessageCircleQuestion },
   { id: "summary", label: "Tóm tắt", icon: FileText },
-  { id: "quiz", label: "Quiz", icon: HelpCircle },
-  { id: "flashcards", label: "Flashcard", icon: Layers },
-  { id: "glossary", label: "Thuật ngữ", icon: BookOpen },
+  { id: "flashcards", label: "Thẻ nhớ", icon: Layers },
   { id: "mindmap", label: "Sơ đồ", icon: GitBranch },
 ];
 
 const TAB_TITLES: Record<WorkspaceTab, { title: string; icon: typeof MessageCircleQuestion }> = {
-  concepts: { title: "Điều cần nắm (Khái niệm cốt lõi)", icon: Lightbulb },
+  concepts: { title: "Kiến thức trọng tâm", icon: Lightbulb },
   chat: { title: "Hỏi đáp & Đối chiếu", icon: MessageCircleQuestion },
   summary: { title: "Tóm tắt 3 cấp độ", icon: FileText },
-  quiz: { title: "Trắc nghiệm (Quiz)", icon: HelpCircle },
-  flashcards: { title: "Thẻ ghi nhớ (Flashcard)", icon: Layers },
-  glossary: { title: "Từ điển thuật ngữ", icon: BookOpen },
+  quiz: { title: "Giải đề & Trắc nghiệm", icon: HelpCircle },
+  flashcards: { title: "Thẻ nhớ SM-2 (Flashcard)", icon: Layers },
   mindmap: { title: "Sơ đồ tư duy", icon: GitBranch },
 };
 
 /**
  * Clean Study Workspace for `/app/documents/[id]`:
- * - Desktop tool navigation lives in the Left Sidebar.
+ * - Desktop tool navigation lives in the Left Sidebar (6 high-value tools; standalone Glossary pruned).
  * - Top bar inside StudyPanel shows the active tool title + an intuitive Zoom/Expand toggle.
  */
 export function StudyPanel({
@@ -48,16 +47,31 @@ export function StudyPanel({
   initialArtifacts?: Record<string, unknown>;
 }) {
   const { tab, isSplit, showStudy } = useIsSplitView();
+  const safeTab: WorkspaceTab = tab in TAB_TITLES ? tab : "chat";
+  const [visited, setVisited] = useState<Record<WorkspaceTab, boolean>>(() => ({
+    concepts: safeTab === "concepts",
+    chat: true,
+    summary: safeTab === "summary",
+    quiz: safeTab === "quiz",
+    flashcards: safeTab === "flashcards",
+    mindmap: safeTab === "mindmap",
+  }));
+
+  if (!visited[safeTab]) {
+    setVisited((prev) => ({ ...prev, [safeTab]: true }));
+  }
+
   if (!showStudy) return null;
 
-  const meta = TAB_TITLES[tab];
+  const meta = TAB_TITLES[safeTab];
   const Icon = meta.icon;
 
   const initialConcepts = initialArtifacts["concepts"] as ConceptsArtifact | undefined;
   const initialSummaryBrief = initialArtifacts["summary:brief"] as SummaryArtifact | undefined;
   const initialFlashcards = initialArtifacts["flashcards"] as FlashcardArtifact | undefined;
-  const initialGlossary = initialArtifacts["glossary"] as GlossaryArtifact | undefined;
   const initialMindmap = initialArtifacts["mindmap"] as MindmapArtifact | undefined;
+  const initialExamBank = initialArtifacts["exam_bank"] as ExtractedExamBank | undefined;
+  const initialSolvedExam = initialArtifacts["exam_solved:v1"] as SolvedExamArtifact | undefined;
 
   return (
     <div
@@ -77,7 +91,7 @@ export function StudyPanel({
         className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/75 bg-muted/45 px-2 py-1.5 md:hidden"
       >
         {MOBILE_TABS.map((t) => {
-          const active = tab === t.id;
+          const active = safeTab === t.id;
           return (
             <button
               key={t.id}
@@ -109,13 +123,36 @@ export function StudyPanel({
       </div>
 
       <div className={cn("flex min-h-0 flex-1 flex-col", isSplit ? "p-4" : "p-5 sm:p-6")}>
-        {tab === "concepts" && <ConceptsPanel initialArtifact={initialConcepts} />}
-        {tab === "chat" && <ChatPanel />}
-        {tab === "summary" && <SummaryPanel initialBrief={initialSummaryBrief} />}
-        {tab === "quiz" && <QuizPanel />}
-        {tab === "flashcards" && <FlashcardPanel initialArtifact={initialFlashcards} />}
-        {tab === "glossary" && <GlossaryPanel initialArtifact={initialGlossary} />}
-        {tab === "mindmap" && <MindmapPanel initialArtifact={initialMindmap} />}
+        {visited.concepts && (
+          <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "concepts" && "hidden")}>
+            <ConceptsPanel initialArtifact={initialConcepts} />
+          </div>
+        )}
+        {visited.chat && (
+          <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "chat" && "hidden")}>
+            <ChatPanel />
+          </div>
+        )}
+        {visited.summary && (
+          <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "summary" && "hidden")}>
+            <SummaryPanel initialBrief={initialSummaryBrief} />
+          </div>
+        )}
+        {visited.quiz && (
+          <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "quiz" && "hidden")}>
+            <QuizPanel initialExamBank={initialExamBank} initialSolvedExam={initialSolvedExam} />
+          </div>
+        )}
+        {visited.flashcards && (
+          <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "flashcards" && "hidden")}>
+            <FlashcardPanel initialArtifact={initialFlashcards} />
+          </div>
+        )}
+        {visited.mindmap && (
+          <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "mindmap" && "hidden")}>
+            <MindmapPanel initialArtifact={initialMindmap} />
+          </div>
+        )}
       </div>
     </div>
   );

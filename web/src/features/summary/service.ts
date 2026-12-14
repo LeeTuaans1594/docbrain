@@ -1,6 +1,7 @@
 import "server-only";
 import type { DocumentRepo } from "@/server/ports/repos";
 import type { LlmPort } from "@/server/ports/llm";
+import { singleFlight } from "@/server/single-flight";
 import { buildUnitSources } from "@/features/study/sources";
 import { analyzeDocumentProfile, domainGuidance, type DocumentProfile } from "@/features/study/doc-profile";
 import { SummaryLlmSchema, type SummaryArtifact, type SummaryBullet, type SummaryLevel } from "./schema";
@@ -72,37 +73,41 @@ export async function getOrGenerateSummary(
     }
   }
 
-  const units = await deps.repo.getUnits(input.userId, input.documentId);
-  if (units.length === 0) throw new Error("document_not_ready");
+  return singleFlight(`${input.userId}:${input.documentId}:${key}`, async () => {
+    const units = await deps.repo.getUnits(input.userId, input.documentId);
+    if (units.length === 0) throw new Error("document_not_ready");
 
-  const profile = analyzeDocumentProfile(doc.title, units);
-  const { blocks, resolve } = buildUnitSources(units);
-  const raw = await deps.llm.generateJson(
-    {
-      system: buildSummarySystemPrompt(profile),
-      prompt:
-        profile.language === "en"
-          ? `SUMMARY LEVEL: ${LEVEL_INSTRUCTIONS_EN[input.level]}\n\nSOURCE PASSAGES:\n${blocks}`
-          : `YÊU CẦU CẤP ĐỘ: ${LEVEL_INSTRUCTIONS_VI[input.level]}\n\nĐOẠN TRÍCH:\n${blocks}`,
-      temperature: 0.2,
-      maxOutputTokens: 2048,
-    },
-    SummaryLlmSchema,
-  );
+    const profile = analyzeDocumentProfile(doc.title, units);
+    const budget = input.level === "brief" ? 14_000 : input.level === "section" ? 20_000 : 28_000;
+    const { blocks, resolve } = buildUnitSources(units, budget);
+    const raw = await deps.llm.generateJson(
+      {
+        system: buildSummarySystemPrompt(profile),
+        prompt:
+          profile.language === "en"
+            ? `SUMMARY LEVEL: ${LEVEL_INSTRUCTIONS_EN[input.level]}\n\nSOURCE PASSAGES:\n${blocks}`
+            : `YÊU CẦU CẤP ĐỘ: ${LEVEL_INSTRUCTIONS_VI[input.level]}\n\nĐOẠN TRÍCH:\n${blocks}`,
+        temperature: 0.2,
+        maxOutputTokens: 2048,
+        tier: "fast",
+      },
+      SummaryLlmSchema,
+    );
 
-  const bullets: SummaryBullet[] = raw.bullets.map((b) => ({
-    heading: cleanCite(b.heading),
-    body: cleanCite(b.body),
-    source: resolve(b.sourceId, `${b.heading} ${b.body}`),
-  }));
+    const bullets: SummaryBullet[] = raw.bullets.map((b) => ({
+      heading: cleanCite(b.heading),
+      body: cleanCite(b.body),
+      source: resolve(b.sourceId, `${b.heading} ${b.body}`),
+    }));
 
-  const artifact: SummaryArtifact = {
-    level: input.level,
-    overview: cleanCite(raw.overview),
-    bullets,
-    generatedAt: new Date().toISOString(),
-  };
+    const artifact: SummaryArtifact = {
+      level: input.level,
+      overview: cleanCite(raw.overview),
+      bullets,
+      generatedAt: new Date().toISOString(),
+    };
 
-  await deps.repo.saveArtifact(input.userId, input.documentId, key, artifact);
-  return { artifact, cached: false };
+    await deps.repo.saveArtifact(input.userId, input.documentId, key, artifact);
+    return { artifact, cached: false };
+  });
 }

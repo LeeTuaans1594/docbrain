@@ -12,11 +12,30 @@ export function splitSentences(text: string): string[] {
     .filter(Boolean);
 }
 
+/** Keep an MCQ question stem glued to its immediately following option lines inside the same chunk. */
+function coalesceExamParagraphs(paras: string[], target: number): string[] {
+  const out: string[] = [];
+  const isStem = (s: string) => /^(?:câu\s*(?:hỏi)?|question|q)\s*\d+\b/i.test(s.trim());
+  const isOption = (s: string) => /^(?:\*|✓|✔|\[x\])?\s*(?:\([A-Fa-f]\)|[A-Fa-f][.)])\s+/.test(s.trim());
+
+  for (const p of paras) {
+    const prev = out[out.length - 1];
+    if (prev && isOption(p) && (isStem(prev) || isOption(prev) || /\n(?:\([A-Fa-f]\)|[A-Fa-f][.)])\s+/.test(prev))) {
+      if (prev.length + p.length + 1 <= target) {
+        out[out.length - 1] = `${prev}\n${p}`;
+        continue;
+      }
+    }
+    out.push(p);
+  }
+  return out;
+}
+
 /** Split one unit's text into pieces ≤ target, breaking at paragraph → sentence boundaries, with overlap. */
 export function splitText(text: string, target = CHUNK_TARGET_CHARS, overlap = CHUNK_OVERLAP_CHARS): string[] {
   if (text.length <= target) return text.trim() ? [text.trim()] : [];
   const pieces: string[] = [];
-  for (const para of text.split(/\n{2,}/)) {
+  for (const para of coalesceExamParagraphs(text.split(/\n{2,}/), target)) {
     if (para.length <= target) pieces.push(para);
     else {
       for (const s of splitSentences(para)) {

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   AlertCircle,
+  BookMarked,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -12,6 +13,7 @@ import {
   Lightbulb,
   Loader2,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -33,6 +35,7 @@ type FilterMode = "all" | "weak" | "untested" | "mastered";
 export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsArtifact }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const isUpToDateInitial = Boolean(initialArtifact && initialArtifact.version === 2);
   const [artifact, setArtifact] = useState<ConceptsArtifact | null>(initialArtifact ?? null);
   const [cached, setCached] = useState(Boolean(initialArtifact));
   const [loading, setLoading] = useState(!initialArtifact);
@@ -57,7 +60,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
   }
 
   useEffect(() => {
-    if (initialArtifact) return;
+    if (isUpToDateInitial) return;
     let active = true;
     void loadConceptsAction({ documentId: id, force: false }).then((res) => {
       if (!active) return;
@@ -65,14 +68,14 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
       if (res.ok) {
         setArtifact(res.artifact);
         setCached(res.cached);
-      } else {
+      } else if (!initialArtifact) {
         setError(res.error);
       }
     });
     return () => {
       active = false;
     };
-  }, [id, initialArtifact]);
+  }, [id, initialArtifact, isUpToDateInitial]);
 
   const stats = useMemo(
     () => computeConceptMastery(artifact?.concepts ?? []),
@@ -129,20 +132,31 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col gap-4" data-testid="concepts-panel">
-      {/* Top Mastery Summary Bar (no duplicate heading; StudyPanel toolbar already names the active tool) */}
+      {/* Top Mastery & Coverage Summary Bar */}
       <div className="rounded-2xl border border-border/75 bg-muted/40 p-4">
         <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-1 items-start gap-2 text-xs">
             <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-            <div className="min-w-0 flex-1">
-              <span className="font-medium leading-relaxed text-foreground">
-                {artifact?.summaryLine ?? "Danh sách luận điểm & khái niệm trọng tâm trích xuất từ toàn bộ tài liệu"}
-              </span>
-              {cached && (
-                <span className="ml-2 inline-block whitespace-nowrap rounded-full border border-border bg-card px-2 py-0.5 text-[10.5px] text-muted-foreground">
-                  Đã lưu
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-medium leading-relaxed text-foreground">
+                  {artifact?.summaryLine ?? "Cẩm nang kiến thức trọng tâm & quy tắc cốt lõi trích xuất từ toàn bộ tài liệu"}
                 </span>
-              )}
+                {artifact?.coverageStats && (
+                  <span
+                    data-testid="concepts-coverage-badge"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
+                  >
+                    <ShieldCheck className="size-3" aria-hidden />
+                    Phủ {artifact.coverageStats.coveredCount}/{artifact.coverageStats.totalCount} câu ({artifact.coverageStats.percentage}%)
+                  </span>
+                )}
+                {cached && (
+                  <span className="inline-block whitespace-nowrap rounded-full border border-border bg-card px-2 py-0.5 text-[10.5px] text-muted-foreground">
+                    Đã lưu
+                  </span>
+                )}
+              </div>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
@@ -152,7 +166,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
               variant="outline"
               onClick={() => setWorkspaceTab("quiz")}
             >
-              Luyện Quiz ngay
+              {artifact?.archetype === "exam_questions" ? "Sang Giải & Luyện đề" : "Luyện Quiz ngay"}
             </Button>
             <Button
               type="button"
@@ -160,7 +174,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
               variant="ghost"
               disabled={loading}
               onClick={() => void load(true)}
-              title="Trích xuất lại danh sách khái niệm cốt lõi"
+              title="Tổng hợp lại danh sách kiến thức trọng tâm"
             >
               <RefreshCw className={cn("size-3.5", loading && "animate-spin")} /> Tạo lại
             </Button>
@@ -190,7 +204,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                     type="button"
                     onClick={() => setFilter(f.id)}
                     className={cn(
-                      "inline-flex min-h-7 items-center rounded-full border px-2.5 text-[11px] font-medium transition-colors",
+                      "inline-flex min-h-7 items-center whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium transition-colors",
                       filter === f.id
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-border/80 bg-card text-muted-foreground hover:text-foreground",
@@ -211,10 +225,10 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
         {loading && (
           <div className="space-y-3 py-1" data-testid="concepts-loading">
             {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-24 animate-pulse rounded-2xl border border-border/60 bg-muted/40" />
+              <div key={n} className="h-28 animate-pulse rounded-2xl border border-border/60 bg-muted/40" />
             ))}
             <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin text-primary" /> Đang phân tích toàn bộ tài liệu để rút ra các khái niệm cốt lõi…
+              <Loader2 className="size-3.5 animate-spin text-primary" /> Đang hệ thống hóa kiến thức trọng tâm bao phủ toàn bộ tài liệu…
             </p>
           </div>
         )}
@@ -227,7 +241,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
 
         {!loading && !error && visibleConcepts.length === 0 && (
           <p className="py-10 text-center text-sm text-muted-foreground">
-            Không có khái niệm nào trong mục lọc này.
+            Không có chuyên đề nào trong bộ lọc này.
           </p>
         )}
 
@@ -242,26 +256,33 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                 className={cn(
                   "rounded-2xl border bg-card p-4 transition-colors",
                   c.status === "mastered"
-                    ? "border-emerald-500/30 bg-emerald-500/[0.03]"
+                    ? "border-emerald-500/35 bg-emerald-500/[0.04]"
                     : c.status === "weak"
-                      ? "border-amber-500/35 bg-amber-500/[0.04]"
-                      : "border-border/75",
+                      ? "border-amber-500/40 bg-amber-500/[0.05]"
+                      : "border-border/80",
                 )}
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-[11px] font-semibold text-muted-foreground">
                         #{c.id}
                       </span>
+                      {c.section && (
+                        <span className="whitespace-nowrap rounded-md border border-border bg-muted/65 px-2 py-0.5 text-[10.5px] font-semibold text-foreground">
+                          {c.section}
+                        </span>
+                      )}
                       <h3 className="text-sm font-semibold tracking-tight text-foreground">{c.title}</h3>
                       {c.importance === "core" && (
-                        <span className="whitespace-nowrap rounded-full bg-primary/10 px-2 py-0.5 text-[10.5px] font-medium text-primary">
+                        <span className="whitespace-nowrap rounded-full bg-primary/12 px-2 py-0.5 text-[10.5px] font-semibold text-primary">
                           Trọng tâm
                         </span>
                       )}
                     </div>
-                    <p className="text-xs leading-relaxed text-muted-foreground sm:text-[13px]">{c.takeaway}</p>
+                    <p className="text-xs font-medium leading-relaxed text-foreground/90 sm:text-[13px]">
+                      {c.takeaway}
+                    </p>
                   </div>
 
                   <button
@@ -276,6 +297,26 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                   </button>
                 </div>
 
+                {/* Detailed study bullets (rules, ages, numbers, distinctions, steps, formulas, essay outlines) */}
+                {c.detailBullets && c.detailBullets.length > 0 && (
+                  <ul className="mt-2.5 space-y-1.5 rounded-xl bg-muted/45 px-3.5 py-2.5 text-xs leading-relaxed text-foreground sm:text-[12.8px]">
+                    {c.detailBullets.map((bullet, bIdx) => (
+                      <li key={bIdx} className="flex items-start gap-2">
+                        <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+                        <span>{bullet}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {c.coveredQuestions && c.coveredQuestions.length > 0 && (
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    <span className="font-semibold text-foreground/80">Áp dụng giải: </span>
+                    {c.coveredQuestions.slice(0, 8).join(", ")}
+                    {c.coveredQuestions.length > 8 ? ` (+${c.coveredQuestions.length - 8} câu)` : ""}
+                  </p>
+                )}
+
                 {/* Self-check prompt + Mastery buttons */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
                   <button
@@ -284,7 +325,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                     className="inline-flex min-h-7 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
                     {isExpanded ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-                    Câu hỏi tự kiểm tra
+                    Tự kiểm tra &amp; Giảng lại (Feynman)
                   </button>
 
                   <div className="flex items-center gap-1.5">
@@ -296,7 +337,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                       className={cn(
                         "inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors",
                         c.status === "weak"
-                          ? "border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200"
+                          ? "border-amber-500/40 bg-amber-500/15 text-amber-900 dark:text-amber-200"
                           : "border-border/70 bg-background text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -310,7 +351,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                       className={cn(
                         "inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors",
                         c.status === "mastered"
-                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
                           : "border-border/70 bg-background text-muted-foreground hover:text-foreground",
                       )}
                     >
@@ -327,7 +368,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                 {isExpanded && (
                   <div className="mt-3 space-y-3 rounded-xl border border-border/70 bg-muted/40 p-3.5 text-xs">
                     <p className="text-foreground">
-                      <span className="font-semibold text-primary">Tự kiểm tra (Feynman 2.0): </span>
+                      <span className="font-semibold text-primary">Câu hỏi tự kiểm tra: </span>
                       {c.selfCheckQuestion}
                     </p>
                     <div className="space-y-2">
@@ -338,12 +379,12 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                         onChange={(e) =>
                           setFeynmanDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))
                         }
-                        placeholder="Thử giảng lại khái niệm này bằng 1–3 câu theo cách hiểu của bạn…"
+                        placeholder="Thử tự trả lời hoặc giảng lại ý này bằng 1–3 câu mà không nhìn tài liệu…"
                         className="w-full resize-none rounded-lg border border-border/80 bg-background px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] text-muted-foreground">
-                          AI đối chiếu với tài liệu gốc để bắt lỗ hổng kiến thức &amp; tự cập nhật trạng thái nắm vững.
+                          AI đối chiếu với kiến thức chuẩn để chỉ ra điểm đúng &amp; lỗ hổng còn thiếu.
                         </span>
                         <Button
                           type="button"
@@ -369,15 +410,15 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                         className="space-y-2 rounded-xl border border-primary/20 bg-card p-3"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-foreground">Kết quả Feynman 2.0</span>
+                          <span className="font-semibold text-foreground">Kết quả đánh giá</span>
                           <span
                             className={cn(
                               "rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold",
                               c.lastFeynman.score >= 75
-                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                ? "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300"
                                 : c.lastFeynman.score >= 55
-                                  ? "bg-amber-500/15 text-amber-800 dark:text-amber-200"
-                                  : "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+                                  ? "bg-amber-500/15 text-amber-900 dark:text-amber-200"
+                                  : "bg-rose-500/15 text-rose-800 dark:text-rose-300",
                             )}
                           >
                             {c.lastFeynman.score}/100
@@ -385,16 +426,16 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                         </div>
                         <p className="text-foreground/90">{c.lastFeynman.feedback}</p>
                         {c.lastFeynman.strengths.length > 0 && (
-                          <ul className="space-y-0.5 text-emerald-700 dark:text-emerald-300">
+                          <ul className="space-y-0.5 text-emerald-800 dark:text-emerald-300">
                             {c.lastFeynman.strengths.map((s, idx) => (
                               <li key={idx}>✓ {s}</li>
                             ))}
                           </ul>
                         )}
                         {c.lastFeynman.missingGaps.length > 0 && (
-                          <ul className="space-y-0.5 text-amber-800 dark:text-amber-300">
+                          <ul className="space-y-0.5 text-amber-900 dark:text-amber-300">
                             {c.lastFeynman.missingGaps.map((g, idx) => (
-                              <li key={idx}>• Lỗ hổng: {g}</li>
+                              <li key={idx}>• Cần bổ sung: {g}</li>
                             ))}
                           </ul>
                         )}
@@ -405,8 +446,33 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
               </article>
             );
           })}
+
+        {/* Compact Inline Key Terms (shown ONLY for English / STEM documents — replaces standalone Glossary tab) */}
+        {!loading && !error && artifact?.keyTerms && artifact.keyTerms.length > 0 && (
+          <section
+            data-testid="inline-key-terms"
+            className="space-y-2.5 rounded-2xl border border-border/80 bg-muted/35 p-4"
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+              <BookMarked className="size-4 text-primary" aria-hidden />
+              <span>Thuật ngữ chuyên ngành cần lưu ý ({artifact.keyTerms.length})</span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {artifact.keyTerms.map((kt, idx) => (
+                <div key={idx} className="rounded-xl border border-border/70 bg-card p-3 text-xs">
+                  <div className="font-semibold text-foreground">
+                    {kt.term}
+                    {kt.translation ? (
+                      <span className="ml-1.5 font-normal text-muted-foreground">({kt.translation})</span>
+                    ) : null}
+                  </div>
+                  <p className="mt-1 leading-relaxed text-muted-foreground">{kt.definition}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );
 }
-

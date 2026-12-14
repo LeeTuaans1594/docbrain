@@ -77,12 +77,17 @@ export function UploadPanel() {
 
         const batches = makeBatches(parsed.units);
         for (let i = 0; i < batches.length; i++) {
+          const isFinal = i === batches.length - 1;
           let res: Response;
           try {
             res = await fetch(`/api/documents/${docId}/batches`, {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ units: batches[i], final: i === batches.length - 1 }),
+              body: JSON.stringify({
+                units: batches[i],
+                final: isFinal,
+                ...(isFinal && parsed.examBank ? { examBank: parsed.examBank } : {}),
+              }),
             });
           } catch {
             throw new Error("network");

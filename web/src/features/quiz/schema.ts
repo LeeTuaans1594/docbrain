@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Source } from "@/features/chat/citations";
+import type { AnswerProvenance } from "@/features/documents/types";
 
 export const QuizDifficultySchema = z.enum(["easy", "medium", "hard"]);
 export type QuizDifficulty = z.infer<typeof QuizDifficultySchema>;
@@ -58,6 +59,99 @@ export function gradeQuiz(questions: QuizQuestion[], answers: Record<number, num
   }
   return { score, total: questions.length, wrongIds };
 }
+
+// --- 3-Layer Uploaded Exam Solver & Practice Mode ---
+
+export const EXAM_SOLVED_KEY = "exam_solved:v1" as const;
+
+export const ExamSolveBatchLlmSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.number().int().positive(),
+      domainBasis: z.string().min(1),
+      correctIndices: z.array(z.number().int().min(0).max(7)).min(1),
+      explanation: z.string().min(1),
+      confidence: z.enum(["high", "medium", "low"]),
+    }),
+  ),
+});
+
+export const ExamMarkedExplainLlmSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.number().int().positive(),
+      domainBasis: z.string().min(1),
+      explanation: z.string().min(1),
+      conflictIndices: z.array(z.number().int().min(0).max(7)).optional(),
+      conflictNote: z.string().optional(),
+    }),
+  ),
+});
+
+export const ExamEssayRubricLlmSchema = z.object({
+  essays: z.array(
+    z.object({
+      id: z.number().int().positive(),
+      rubricPoints: z.array(z.string().min(1)).min(2).max(8),
+      sampleAnswer: z.string().min(1),
+    }),
+  ),
+});
+
+export interface SolvedExamMcq {
+  id: number;
+  questionNumber: number;
+  displayLabel: string;
+  section?: string;
+  question: string;
+  options: string[];
+  correctIndices: number[];
+  provenance: AnswerProvenance;
+  explanation: string;
+  domainBasis?: string;
+  reviewNote?: string;
+  source: Source;
+}
+
+export interface SolvedExamEssay {
+  id: number;
+  questionNumber: number;
+  displayLabel: string;
+  section?: string;
+  prompt: string;
+  points?: string;
+  rubricPoints: string[];
+  sampleAnswer: string;
+  source: Source;
+}
+
+export interface SolvedExamArtifact {
+  mcqs: SolvedExamMcq[];
+  essays: SolvedExamEssay[];
+  solvedMcqCount: number;
+  totalMcqCount: number;
+  complete: boolean;
+  generatedAt: string;
+}
+
+export function gradeExamPractice(
+  mcqs: SolvedExamMcq[],
+  userSelections: Record<number, number[]>,
+): QuizGrade {
+  const wrongIds: number[] = [];
+  let score = 0;
+  for (const q of mcqs) {
+    const picked = [...new Set(userSelections[q.id] ?? [])].sort((a, b) => a - b);
+    const expected = [...new Set(q.correctIndices)].sort((a, b) => a - b);
+    const exactMatch =
+      picked.length === expected.length && picked.every((val, idx) => val === expected[idx]);
+    if (exactMatch) score++;
+    else wrongIds.push(q.id);
+  }
+  return { score, total: mcqs.length, wrongIds };
+}
+
+// --- History & Weak-Spot Tracking ---
 
 export const QUIZ_HISTORY_KEY = "quiz_history" as const;
 
@@ -138,5 +232,3 @@ export function recordQuizAttempt(
     updatedAt: now,
   };
 }
-
-

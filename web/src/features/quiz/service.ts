@@ -1,14 +1,25 @@
 import "server-only";
 import type { DocumentRepo } from "@/server/ports/repos";
 import type { LlmPort } from "@/server/ports/llm";
-import { buildUnitSources } from "@/features/study/sources";
+import { singleFlight } from "@/server/single-flight";
+import { buildUnitSources, extractRepresentativeSnippet } from "@/features/study/sources";
 import { analyzeDocumentProfile, domainGuidance, type DocumentProfile } from "@/features/study/doc-profile";
+import { getOrExtractExamBank } from "@/features/documents/service";
+import type { ExtractedEssayItem, ExtractedMcqItem, ParsedUnit } from "@/features/documents/types";
+import type { Source } from "@/features/chat/citations";
 import {
+  EXAM_SOLVED_KEY,
+  ExamEssayRubricLlmSchema,
+  ExamMarkedExplainLlmSchema,
+  ExamSolveBatchLlmSchema,
   QUIZ_DIFFICULTY_LABELS,
   QuizLlmSchema,
   type QuizArtifact,
   type QuizDifficulty,
   type QuizQuestion,
+  type SolvedExamArtifact,
+  type SolvedExamEssay,
+  type SolvedExamMcq,
 } from "./schema";
 
 export interface QuizDeps {
@@ -74,50 +85,484 @@ export async function getOrGenerateQuiz(
     }
   }
 
-  const units = await deps.repo.getUnits(input.userId, input.documentId);
-  if (units.length === 0) throw new Error("document_not_ready");
+  return singleFlight(`${input.userId}:${input.documentId}:${key}`, async () => {
+    const units = await deps.repo.getUnits(input.userId, input.documentId);
+    if (units.length === 0) throw new Error("document_not_ready");
 
-  const profile = analyzeDocumentProfile(doc.title, units);
-  const { blocks, resolve } = buildUnitSources(units);
-  const raw = await deps.llm.generateJson(
+    const profile = analyzeDocumentProfile(doc.title, units);
+    const { blocks, resolve } = buildUnitSources(units, 20_000);
+    const raw = await deps.llm.generateJson(
+      {
+        system: buildQuizSystemPrompt(profile),
+        prompt:
+          profile.language === "en"
+            ? [
+                `QUESTION COUNT: ${input.count}`,
+                `DIFFICULTY: ${EN_DIFFICULTY_LABELS[input.difficulty]}`,
+                "",
+                `SOURCE PASSAGES:\n${blocks}`,
+              ].join("\n")
+            : [
+                `SỐ CÂU: ${input.count}`,
+                `ĐỘ KHÓ: ${QUIZ_DIFFICULTY_LABELS[input.difficulty]}`,
+                "",
+                `ĐOẠN TRÍCH:\n${blocks}`,
+              ].join("\n"),
+        temperature: 0.25,
+        maxOutputTokens: 3072,
+        tier: "fast",
+      },
+      QuizLlmSchema,
+    );
+
+    const questions: QuizQuestion[] = raw.questions.slice(0, input.count).map((q, idx) => ({
+      id: idx + 1,
+      question: cleanCite(q.question),
+      options: [q.options[0], q.options[1], q.options[2], q.options[3]] as [string, string, string, string],
+      correctIndex: q.correctIndex,
+      explanation: cleanCite(q.explanation),
+      source: resolve(q.sourceId, `${q.question} ${q.options[q.correctIndex]} ${q.explanation}`),
+    }));
+
+    const artifact: QuizArtifact = {
+      count: questions.length,
+      difficulty: input.difficulty,
+      questions,
+      generatedAt: new Date().toISOString(),
+    };
+
+    await deps.repo.saveArtifact(input.userId, input.documentId, key, artifact);
+    return { artifact, cached: false };
+  });
+}
+
+// ============================================================================
+// 3-LAYER UPLOADED EXAM SOLVER (Layer 1 Source Marks + Layer 2 Deep Solver + Layer 3 Cross-Model Verification)
+// ============================================================================
+
+function makeExamItemSource(item: { unitIndex: number; question?: string; prompt?: string }, units: ParsedUnit[]): Source {
+  const u = units.find((x) => x.index === item.unitIndex) ?? units[0];
+  const rawSnippet = (item.question ?? item.prompt ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  return {
+    sid: u?.index ?? 1,
+    unitStart: u?.index ?? 1,
+    unitEnd: u?.index ?? 1,
+    label: u?.label ?? `Mục ${item.unitIndex}`,
+    snippet: rawSnippet || (u ? extractRepresentativeSnippet(u) : ""),
+  };
+}
+
+function isHighRiskUnansweredStem(m: ExtractedMcqItem): boolean {
+  const s = `${m.section ?? ""} ${m.question}`;
+  // Negative stems ("KHÔNG", "ngoại trừ", "NOT", "EXCEPT"), multi-choice ("Đúng - Sai"), or statutory numbers/ages
+  return /\b(không|ngoại\s*trừ|sai|đúng\s*[-–]\s*sai|bao\s*nhiêu\s*(?:tuổi|mét|năm|phần\s*trăm)|cm3|điều\s*\d+|not|except|false)\b/i.test(
+    s,
+  );
+}
+
+function formatMcqPromptItem(m: ExtractedMcqItem): string {
+  const opts = m.options.map((o, idx) => `  [${idx}] (${String.fromCharCode(65 + idx)}) ${o}`).join("\n");
+  const multiHint =
+    /đúng\s*[-–]\s*sai|các\s+(?:phương\s+án|đáp\s+án)|những\s+(?:hành\s+vi|cách)/i.test(
+      `${m.section ?? ""} ${m.question}`,
+    )
+      ? " [Lưu ý: Câu này có thể có 1 hoặc nhiều ý đúng]"
+      : "";
+  return `ID=${m.id} (${m.displayLabel})${multiHint}: ${m.question}\n${opts}`;
+}
+
+async function explainSourceMarkedBatch(
+  llm: LlmPort,
+  batch: ExtractedMcqItem[],
+  docTitle: string,
+  lang: "vi" | "en",
+  units: ParsedUnit[],
+): Promise<SolvedExamMcq[]> {
+  if (batch.length === 0) return [];
+  const promptItems = batch
+    .map((m) => {
+      const markedLetters = (m.sourceCorrectIndices ?? [])
+        .map((i) => `${i} (${String.fromCharCode(65 + i)})`)
+        .join(", ");
+      return `${formatMcqPromptItem(m)}\n  -> ĐÁP ÁN ĐÁNH DẤU TRONG ĐỀ: [${markedLetters}]`;
+    })
+    .join("\n\n");
+
+  try {
+    const res = await llm.generateJson(
+      {
+        system:
+          lang === "en"
+            ? "You are an exam tutor. Each question below ALREADY has its official answer marked in the source exam. Write a concise 1–2 sentence `domainBasis` + `explanation` in ENGLISH explaining the rule/concept behind the marked answer. Leave `conflictNote` empty unless the marked answer is an obvious 100% factual typo (e.g., 2+2=5 or two definitions literally swapped verbatim)."
+            : "Bạn là giảng viên giải thích đề cương ôn tập. Mỗi câu dưới đây ĐÃ CÓ ĐÁP ÁN CHÍNH THỨC đánh dấu trong đề gốc. Hãy viết `domainBasis` (căn cứ SGK/điều luật/công thức) và `explanation` (1–2 câu súc tích, dễ nhớ bằng TIẾNG VIỆT) giải thích đáp án đó. LƯU Ý QUAN TRỌNG: Theo Điều 5 Luật Xử lý VPHC, người từ đủ 16 tuổi trở lên chịu trách nhiệm về mọi vi phạm hành chính. Chỉ điền `conflictIndices` và `conflictNote` khi đáp án gốc chắc chắn bị đánh nhầm rõ ràng giữa hai khái niệm (ví dụ nhầm định nghĩa Mạng và Không gian mạng); còn lại để trống.",
+        prompt: `EXAM_MARKED_EXPLAIN (${docTitle}):\n\n${promptItems}`,
+        temperature: 0.1,
+        maxOutputTokens: 3072,
+        tier: "fast",
+      },
+      ExamMarkedExplainLlmSchema,
+    );
+
+    // Gate any suspected teacher conflict through deep reasoning (`gemini-3.5-flash`, thinkingLevel: medium)
+    // so a fast-tier model NEVER raises a false-positive warning against a valid teacher answer!
+    const suspectedConflicts = batch.filter((m) => {
+      const f = res.items.find((x) => x.id === m.id);
+      return Boolean(f?.conflictNote?.trim());
+    });
+    const confirmedConflictNotes = new Map<number, string>();
+    if (suspectedConflicts.length > 0 && llm.name !== "mock") {
+      try {
+        const deepCheck = await solveUnansweredBatch(llm, suspectedConflicts, docTitle, lang, units);
+        for (const dc of deepCheck) {
+          const orig = suspectedConflicts.find((x) => x.id === dc.id);
+          const marked = [...new Set(orig?.sourceCorrectIndices ?? [])].sort((a, b) => a - b);
+          const deepPicked = [...new Set(dc.correctIndices)].sort((a, b) => a - b);
+          const differs =
+            marked.length !== deepPicked.length || marked.some((val, i) => val !== deepPicked[i]);
+          if (differs) {
+            const deepLetters = deepPicked.map((i) => String.fromCharCode(65 + i)).join(", ");
+            confirmedConflictNotes.set(
+              dc.id,
+              lang === "en"
+                ? `Note for review: Source marked another option, whereas domain verification suggests ${deepLetters} (${dc.explanation})`
+                : `Lưu ý đối chiếu SGK/Luật: Đáp án đánh dấu trong file gốc có thể bị nhầm với phương án ${deepLetters} (${dc.explanation}) — bạn nên hỏi lại giáo viên câu này.`,
+            );
+          }
+        }
+      } catch {
+        // If deep check fails, suppress unverified fast-tier conflict warnings to avoid misleading students
+      }
+    }
+
+    const byId = new Map(res.items.map((x) => [x.id, x]));
+    return batch.map((m) => {
+      const found = byId.get(m.id);
+      const validIndices = (m.sourceCorrectIndices ?? [0]).filter((i) => i >= 0 && i < m.options.length);
+      const verifiedConflict = confirmedConflictNotes.get(m.id);
+      return {
+        id: m.id,
+        questionNumber: m.questionNumber,
+        displayLabel: m.displayLabel,
+        section: m.section,
+        question: m.question,
+        options: m.options,
+        correctIndices: validIndices.length > 0 ? validIndices : [0],
+        provenance: "source_marked",
+        explanation:
+          verifiedConflict
+            ? `Đáp án đánh dấu trong đề là ${validIndices.map((i) => String.fromCharCode(65 + i)).join(", ")}.`
+            : found?.explanation?.trim() ||
+              (lang === "en" ? "Marked directly in the uploaded exam document." : "Đáp án được đánh dấu trực tiếp trong tài liệu gốc."),
+        domainBasis: found?.domainBasis?.trim(),
+        reviewNote: verifiedConflict,
+        source: makeExamItemSource(m, units),
+      };
+    });
+  } catch {
+    return batch.map((m) => ({
+      id: m.id,
+      questionNumber: m.questionNumber,
+      displayLabel: m.displayLabel,
+      section: m.section,
+      question: m.question,
+      options: m.options,
+      correctIndices: m.sourceCorrectIndices ?? [0],
+      provenance: "source_marked",
+      explanation:
+        lang === "en" ? "Marked directly in the uploaded exam document." : "Đáp án được đánh dấu trực tiếp trong tài liệu gốc.",
+      source: makeExamItemSource(m, units),
+    }));
+  }
+}
+
+async function solveUnansweredBatch(
+  llm: LlmPort,
+  batch: ExtractedMcqItem[],
+  docTitle: string,
+  lang: "vi" | "en",
+  units: ParsedUnit[],
+): Promise<SolvedExamMcq[]> {
+  if (batch.length === 0) return [];
+
+  const solverSystem =
+    lang === "en"
+      ? [
+          "You are an authoritative exam solver. Solve every multiple-choice question with maximum domain precision.",
+          "MANDATORY REASONING PROTOCOL:",
+          "1. First determine `domainBasis`: cite the exact textbook rule, statutory threshold, formula, or grammar rule.",
+          "2. Watch carefully for negative traps (NOT, EXCEPT) and statutory age/number distinctions.",
+          "3. Return 0-based `correctIndices` (usually 1 index `[i]`; multiple indices only for True-False / multi-select items), a clear 1–2 sentence `explanation` in ENGLISH, and honest `confidence` ('high' | 'medium' | 'low').",
+        ].join("\n")
+      : [
+          "Bạn là hội đồng chuyên gia giải đề thi chuẩn xác cao (SGK GDPT 2018, văn bản Luật Việt Nam hiện hành, Đại học).",
+          "QUY TRÌNH SUY LUẬN BẮT BUỘC TRƯỚC KHI CHỌN ĐÁP ÁN:",
+          "1. Xác định `domainBasis` TRƯỚC TIÊN: nêu chính xác quy định pháp luật / định nghĩa SGK / công thức chuẩn (ví dụ: Điều 5 Luật Xử lý VPHC quy định người từ đủ 16 tuổi trở lên chịu trách nhiệm về mọi vi phạm hành chính; đủ 16 tuổi lái xe gắn máy dưới 50 cm3; đủ 18 tuổi lái mô tô từ 50 cm3 trở lên).",
+          "2. Đọc kỹ từ khóa phủ định ('KHÔNG', 'ngoại trừ', 'sai') và phân biệt kỹ các mốc số liệu gần nhau.",
+          "3. Trả về `correctIndices` (chỉ số 0-based: câu trắc nghiệm thường có 1 đáp án `[i]`; câu Đúng–Sai hoặc chọn nhiều phương án mới trả về nhiều chỉ số), `explanation` súc tích 1–2 câu bằng TIẾNG VIỆT, và `confidence` trung thực ('high' | 'medium' | 'low').",
+        ].join("\n");
+
+  const primary = await llm.generateJson(
     {
-      system: buildQuizSystemPrompt(profile),
-      prompt:
-        profile.language === "en"
-          ? [
-              `QUESTION COUNT: ${input.count}`,
-              `DIFFICULTY: ${EN_DIFFICULTY_LABELS[input.difficulty]}`,
-              "",
-              `SOURCE PASSAGES:\n${blocks}`,
-            ].join("\n")
-          : [
-              `SỐ CÂU: ${input.count}`,
-              `ĐỘ KHÓ: ${QUIZ_DIFFICULTY_LABELS[input.difficulty]}`,
-              "",
-              `ĐOẠN TRÍCH:\n${blocks}`,
-            ].join("\n"),
-      temperature: 0.3,
-      maxOutputTokens: 3072,
+      system: solverSystem,
+      prompt: `EXAM_SOLVE_BATCH (${docTitle}):\n\n${batch.map(formatMcqPromptItem).join("\n\n")}`,
+      temperature: 0.1,
+      maxOutputTokens: 4096,
+      tier: "deep",
     },
-    QuizLlmSchema,
+    ExamSolveBatchLlmSchema,
   );
 
-  const questions: QuizQuestion[] = raw.questions.slice(0, input.count).map((q, idx) => ({
-    id: idx + 1,
-    question: cleanCite(q.question),
-    options: [q.options[0], q.options[1], q.options[2], q.options[3]] as [string, string, string, string],
-    correctIndex: q.correctIndex,
-    explanation: cleanCite(q.explanation),
-    source: resolve(q.sourceId, `${q.question} ${q.options[q.correctIndex]} ${q.explanation}`),
-  }));
+  const primaryMap = new Map(primary.items.map((x) => [x.id, x]));
 
-  const artifact: QuizArtifact = {
-    count: questions.length,
-    difficulty: input.difficulty,
-    questions,
-    generatedAt: new Date().toISOString(),
-  };
+  // Layer 3: Cross-Model Adversarial Verification on gemini-3.6-flash for medium/low confidence or trap/number stems
+  const toVerify = batch.filter((m) => {
+    const p = primaryMap.get(m.id);
+    return !p || p.confidence !== "high" || isHighRiskUnansweredStem(m);
+  });
 
-  await deps.repo.saveArtifact(input.userId, input.documentId, key, artifact);
-  return { artifact, cached: false };
+  const verifiedMap = new Map<number, { indices: number[]; explanation: string; basis: string }>();
+  if (toVerify.length > 0 && llm.name !== "mock") {
+    try {
+      const verifier = await llm.generateJson(
+        {
+          system: solverSystem,
+          prompt: `EXAM_SOLVE_BATCH_VERIFY (${docTitle}):\n\n${toVerify.map(formatMcqPromptItem).join("\n\n")}`,
+          temperature: 0.05,
+          maxOutputTokens: 3072,
+          tier: "deep",
+          preferredModel: "gemini-3.6-flash",
+        },
+        ExamSolveBatchLlmSchema,
+      );
+      for (const v of verifier.items) {
+        verifiedMap.set(v.id, {
+          indices: v.correctIndices,
+          explanation: v.explanation,
+          basis: v.domainBasis,
+        });
+      }
+    } catch {
+      // If secondary model hits quota, proceed cleanly with primary deep solver output
+    }
+  }
+
+  return batch.map((m) => {
+    const p = primaryMap.get(m.id);
+    const v = verifiedMap.get(m.id);
+    const clamp = (arr?: number[]) => {
+      const valid = [...new Set((arr ?? []).filter((i) => i >= 0 && i < m.options.length))].sort((a, b) => a - b);
+      return valid.length > 0 ? valid : [0];
+    };
+
+    const pIdx = clamp(p?.correctIndices);
+    if (!v) {
+      return {
+        id: m.id,
+        questionNumber: m.questionNumber,
+        displayLabel: m.displayLabel,
+        section: m.section,
+        question: m.question,
+        options: m.options,
+        correctIndices: pIdx,
+        provenance: p?.confidence === "low" ? "needs_review" : "ai_verified",
+        explanation: p?.explanation?.trim() || "Đã phân tích theo kiến thức chuẩn của môn học.",
+        domainBasis: p?.domainBasis?.trim(),
+        source: makeExamItemSource(m, units),
+      };
+    }
+
+    const vIdx = clamp(v.indices);
+    const agreed = pIdx.length === vIdx.length && pIdx.every((val, i) => val === vIdx[i]);
+    if (agreed) {
+      return {
+        id: m.id,
+        questionNumber: m.questionNumber,
+        displayLabel: m.displayLabel,
+        section: m.section,
+        question: m.question,
+        options: m.options,
+        correctIndices: pIdx,
+        provenance: "ai_verified",
+        explanation: p?.explanation?.trim() || v.explanation.trim(),
+        domainBasis: p?.domainBasis?.trim() || v.basis.trim(),
+        source: makeExamItemSource(m, units),
+      };
+    }
+
+    const pLetters = pIdx.map((i) => String.fromCharCode(65 + i)).join(", ");
+    const vLetters = vIdx.map((i) => String.fromCharCode(65 + i)).join(", ");
+    return {
+      id: m.id,
+      questionNumber: m.questionNumber,
+      displayLabel: m.displayLabel,
+      section: m.section,
+      question: m.question,
+      options: m.options,
+      correctIndices: p?.confidence === "high" ? pIdx : vIdx,
+      provenance: "needs_review",
+      explanation: p?.explanation?.trim() || v.explanation.trim(),
+      domainBasis: p?.domainBasis?.trim() || v.basis.trim(),
+      reviewNote:
+        lang === "en"
+          ? `Cross-check note: Model A suggested ${pLetters} while Model B suggested ${vLetters}. Please verify against your lecture notes.`
+          : `Lưu ý đối chiếu: Hai mô hình kiểm chứng có góc nhìn khác nhau (${pLetters} và ${vLetters}) — bạn nên đối chiếu lại câu này với giáo trình/giáo viên.`,
+      source: makeExamItemSource(m, units),
+    };
+  });
+}
+
+async function solveEssaysBatch(
+  llm: LlmPort,
+  essays: ExtractedEssayItem[],
+  docTitle: string,
+  lang: "vi" | "en",
+  units: ParsedUnit[],
+): Promise<SolvedExamEssay[]> {
+  if (essays.length === 0) return [];
+  const promptList = essays
+    .map((e) => `ID=${e.id} (${e.displayLabel}${e.points ? ` - ${e.points}` : ""}): ${e.prompt}`)
+    .join("\n\n");
+
+  try {
+    const res = await llm.generateJson(
+      {
+        system:
+          lang === "en"
+            ? "You are an exam grader writing complete, high-scoring grading rubrics (`rubricPoints`: 3–6 concrete key points students must cover to earn full marks) and a concise `sampleAnswer` in ENGLISH for each essay question."
+            : "Bạn là giảng viên xây dựng ĐÁP ÁN & THANG ĐIỂM TỰ LUẬN chuẩn xác bằng TIẾNG VIỆT. Với mỗi câu tự luận, hãy liệt kê `rubricPoints` (3–6 ý cốt lõi bắt buộc phải nêu để đạt điểm tối đa, trình bày rõ ràng, dễ học thuộc) và `sampleAnswer` (bài làm mẫu hoàn chỉnh, mạch lạc).",
+        prompt: `EXAM_ESSAY_RUBRIC (${docTitle}):\n\n${promptList}`,
+        temperature: 0.2,
+        maxOutputTokens: 4096,
+        tier: "balanced",
+      },
+      ExamEssayRubricLlmSchema,
+    );
+    const byId = new Map(res.essays.map((x) => [x.id, x]));
+    return essays.map((e) => {
+      const found = byId.get(e.id);
+      return {
+        id: e.id,
+        questionNumber: e.questionNumber,
+        displayLabel: e.displayLabel,
+        section: e.section,
+        prompt: e.prompt,
+        points: e.points,
+        rubricPoints: found?.rubricPoints ?? ["Nêu đúng khái niệm và các ý trọng tâm theo câu hỏi."],
+        sampleAnswer: found?.sampleAnswer ?? "Trình bày đầy đủ các luận điểm chính theo nội dung bài học.",
+        source: makeExamItemSource(e, units),
+      };
+    });
+  } catch {
+    return essays.map((e) => ({
+      id: e.id,
+      questionNumber: e.questionNumber,
+      displayLabel: e.displayLabel,
+      section: e.section,
+      prompt: e.prompt,
+      points: e.points,
+      rubricPoints: ["Xác định đúng khái niệm trọng tâm.", "Liên hệ thực tiễn và nêu biện pháp cụ thể."],
+      sampleAnswer: "Cần trình bày rõ khái niệm, nội dung cốt lõi và liên hệ trách nhiệm thực tế của bản thân.",
+      source: makeExamItemSource(e, units),
+    }));
+  }
+}
+
+/**
+ * Progressive / Batched 3-Layer Exam Solver:
+ * - On first call (`batchSize = 15`), solves the first 15 MCQs (+ essays if total MCQs <= 15) in ~1.5–2.2s
+ *   and caches partial progress so the UI paints immediately while pipelining remaining batches!
+ * - Passing `solveAll: true` solves all batches in parallel (`Concurrency = 3`) in one call (for CLI/benchmarks).
+ */
+export async function getOrSolveUploadedExam(
+  deps: QuizDeps,
+  input: {
+    userId: string;
+    documentId: string;
+    batchSize?: number;
+    solveAll?: boolean;
+    force?: boolean;
+  },
+): Promise<{ artifact: SolvedExamArtifact | null; cached: boolean }> {
+  const doc = await deps.repo.get(input.userId, input.documentId);
+  if (!doc) throw new Error("not_found");
+  if (doc.status !== "ready") throw new Error("document_not_ready");
+
+  const bank = await getOrExtractExamBank(deps.repo, input.userId, input.documentId);
+  if (!bank || (bank.mcqs.length === 0 && bank.essays.length === 0)) {
+    return { artifact: null, cached: false };
+  }
+
+  if (!input.force) {
+    const existing = await deps.repo.getArtifact<SolvedExamArtifact>(
+      input.userId,
+      input.documentId,
+      EXAM_SOLVED_KEY,
+    );
+    if (existing && existing.complete) {
+      return { artifact: existing, cached: true };
+    }
+  }
+
+  return singleFlight(`${input.userId}:${input.documentId}:${EXAM_SOLVED_KEY}:step`, async () => {
+    const existing = !input.force
+      ? await deps.repo.getArtifact<SolvedExamArtifact>(input.userId, input.documentId, EXAM_SOLVED_KEY)
+      : null;
+    if (existing && existing.complete) {
+      return { artifact: existing, cached: true };
+    }
+
+    const units = await deps.repo.getUnits(input.userId, input.documentId);
+    const profile = analyzeDocumentProfile(doc.title, units, bank);
+
+    const alreadySolvedIds = new Set((existing?.mcqs ?? []).map((m) => m.id));
+    const remainingMcqs = bank.mcqs.filter((m) => !alreadySolvedIds.has(m.id));
+    const stepSize = input.solveAll ? Math.max(remainingMcqs.length, 1) : (input.batchSize ?? 14);
+    const targetSlice = remainingMcqs.slice(0, stepSize);
+
+    // Split targetSlice into sub-batches of <= 6 items and run with bounded concurrency (max 3 parallel batches)
+    const SUB_BATCH = 6;
+    const chunks: ExtractedMcqItem[][] = [];
+    for (let i = 0; i < targetSlice.length; i += SUB_BATCH) {
+      chunks.push(targetSlice.slice(i, i + SUB_BATCH));
+    }
+
+    const newlySolved: SolvedExamMcq[] = [];
+    const CONCURRENCY = 3;
+    for (let i = 0; i < chunks.length; i += CONCURRENCY) {
+      const group = chunks.slice(i, i + CONCURRENCY);
+      const groupResults = await Promise.all(
+        group.map(async (sub) => {
+          const marked = sub.filter((m) => (m.sourceCorrectIndices?.length ?? 0) > 0);
+          const unanswered = sub.filter((m) => (m.sourceCorrectIndices?.length ?? 0) === 0);
+          const [solvedMarked, solvedUnanswered] = await Promise.all([
+            explainSourceMarkedBatch(deps.llm, marked, doc.title, profile.language, units),
+            solveUnansweredBatch(deps.llm, unanswered, doc.title, profile.language, units),
+          ]);
+          return [...solvedMarked, ...solvedUnanswered];
+        }),
+      );
+      newlySolved.push(...groupResults.flat());
+    }
+
+    const mergedMcqs = [...(existing?.mcqs ?? []), ...newlySolved].sort((a, b) => a.id - b.id);
+    const allMcqsDone = mergedMcqs.length >= bank.mcqs.length;
+
+    let solvedEssays = existing?.essays ?? [];
+    if (bank.essays.length > 0 && solvedEssays.length === 0 && (allMcqsDone || input.solveAll)) {
+      solvedEssays = await solveEssaysBatch(deps.llm, bank.essays, doc.title, profile.language, units);
+    }
+
+    const complete = allMcqsDone && solvedEssays.length >= bank.essays.length;
+    const artifact: SolvedExamArtifact = {
+      mcqs: mergedMcqs,
+      essays: solvedEssays,
+      solvedMcqCount: mergedMcqs.length,
+      totalMcqCount: bank.mcqs.length,
+      complete,
+      generatedAt: new Date().toISOString(),
+    };
+
+    await deps.repo.saveArtifact(input.userId, input.documentId, EXAM_SOLVED_KEY, artifact);
+    return { artifact, cached: false };
+  });
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { MemoryDocumentRepo } from "@/server/adapters/mock/memory-repo";
 import { MockLlm } from "@/server/adapters/mock/mock-llm";
-import { gradeQuiz, recordQuizAttempt } from "./schema";
-import { getOrGenerateQuiz } from "./service";
+import { gradeExamPractice, gradeQuiz, recordQuizAttempt } from "./schema";
+import { getOrGenerateQuiz, getOrSolveUploadedExam } from "./service";
 
 async function seedReadyDoc(repo: MemoryDocumentRepo, userId = "u1") {
   const doc = await repo.create({ userId, title: "Học máy", kind: "pdf", sizeBytes: 1000, unitCount: 2 });
@@ -72,6 +72,77 @@ describe("F06 getOrGenerateQuiz & gradeQuiz", () => {
     expect(h2.masteryPercentage).toBe(50);
     expect(h2.weakUnits[0]).toMatchObject({ unitStart: 2, missCount: 2 });
     expect(h2.weakUnits[1]).toMatchObject({ unitStart: 1, missCount: 1 });
+  });
+
+  it("solves uploaded exam banks progressively (preserving source_marked multi-answers, solving unanswered items, and grading essays)", async () => {
+    const repo = MemoryDocumentRepo.fresh();
+    const llm = new MockLlm();
+    const doc = await seedReadyDoc(repo);
+    await repo.saveArtifact("u1", doc.id, "exam_bank", {
+      mcqs: [
+        {
+          id: 1,
+          questionNumber: 1,
+          displayLabel: "Bài 4 · Câu 1",
+          section: "Bài 4",
+          unitIndex: 1,
+          question: "Độ tuổi chịu trách nhiệm mọi vi phạm hành chính?",
+          options: ["14 tuổi", "16 tuổi", "18 tuổi", "20 tuổi"],
+          sourceCorrectIndices: [1],
+          sourceSignal: "bold",
+        },
+        {
+          id: 2,
+          questionNumber: 2,
+          displayLabel: "Bài 6 · Câu 2",
+          section: "Bài 6",
+          unitIndex: 2,
+          question: "Chọn các hành vi bị cấm (Đúng - Sai):",
+          options: ["Học bài", "Tấn công mạng", "Phát tán mã độc", "Đọc sách"],
+          sourceCorrectIndices: [1, 2],
+          sourceSignal: "color",
+        },
+        {
+          id: 3,
+          questionNumber: 3,
+          displayLabel: "Bài 6 · Câu 3",
+          section: "Bài 6",
+          unitIndex: 2,
+          question: "Câu chưa có đáp án sẵn trong đề?",
+          options: ["Phương án A", "Phương án B", "Phương án C", "Phương án D"],
+        },
+      ],
+      essays: [
+        {
+          id: 1,
+          questionNumber: 1,
+          displayLabel: "Tự luận · Câu 1",
+          section: "III. Tự luận",
+          unitIndex: 2,
+          prompt: "Em hãy nêu biện pháp bảo vệ thông tin cá nhân trên mạng.",
+          points: "3đ",
+        },
+      ],
+      answeredCount: 2,
+      unansweredCount: 1,
+    });
+
+    const solved = await getOrSolveUploadedExam({ repo, llm }, { userId: "u1", documentId: doc.id, solveAll: true });
+    expect(solved.artifact).not.toBeNull();
+    expect(solved.artifact!.complete).toBe(true);
+    expect(solved.artifact!.mcqs).toHaveLength(3);
+    expect(solved.artifact!.essays).toHaveLength(1);
+    expect(solved.artifact!.mcqs[0]!.provenance).toBe("source_marked");
+    expect(solved.artifact!.mcqs[0]!.correctIndices).toEqual([1]);
+    expect(solved.artifact!.mcqs[1]!.correctIndices).toEqual([1, 2]);
+    expect(solved.artifact!.mcqs[2]!.provenance).toBe("ai_verified");
+
+    const grade = gradeExamPractice(solved.artifact!.mcqs, {
+      1: [1],
+      2: [1], // missed index 2 on multi-choice -> wrong!
+      3: [0],
+    });
+    expect(grade).toEqual({ score: 2, total: 3, wrongIds: [2] });
   });
 });
 

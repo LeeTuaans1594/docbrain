@@ -3,11 +3,22 @@ import type { z } from "zod";
 
 export type EmbedTask = "document" | "query";
 
+/**
+ * Task-specific latency & reasoning tier:
+ * - "fast": minimal thinking budget (~1.1–1.8s) for classification, summary, flashcards, mindmap, grounded chat.
+ * - "balanced": low thinking budget for deep concept guides & multi-document comparison.
+ * - "deep": medium thinking budget on stronger flash models for unanswered exam solving & verification.
+ */
+export type LlmTier = "fast" | "balanced" | "deep";
+
 export interface TextGenRequest {
   system: string;
   prompt: string;
   temperature?: number;
   maxOutputTokens?: number;
+  tier?: LlmTier;
+  /** Optional model pin for cross-model adversarial verification (falls back cleanly on 429). */
+  preferredModel?: string;
 }
 
 /** Port: LLM provider (Gemini or mock). */

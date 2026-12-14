@@ -24,24 +24,24 @@ export async function DocumentHeaderBar({ params }: { params: Promise<{ id: stri
   const { doc, classification } = data;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border bg-card px-4 py-2.5 shadow-2xs">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5 sm:flex-nowrap">
-        <Link
-          href="/app/documents"
-          className="inline-flex shrink-0 items-center gap-1 rounded-md border bg-muted/50 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <ArrowLeft className="size-3.5" aria-hidden /> Thư viện
-        </Link>
-        <h1
-          className="order-last w-full truncate font-serif text-base font-bold tracking-tight text-foreground sm:order-none sm:w-auto sm:min-w-0 sm:flex-1 sm:text-xl"
-          data-testid="doc-title"
-          title={doc.title}
-        >
-          {doc.title}
-        </h1>
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-2.5 shadow-2xs sm:flex-nowrap sm:gap-2.5">
+      <Link
+        href="/app/documents"
+        className="order-1 inline-flex shrink-0 items-center gap-1 rounded-md border bg-muted/50 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+      >
+        <ArrowLeft className="size-3.5" aria-hidden /> Thư viện
+      </Link>
+
+      <h1
+        className="order-3 w-full truncate font-serif text-base font-bold tracking-tight text-foreground sm:order-2 sm:w-auto sm:min-w-0 sm:flex-1 sm:text-xl"
+        data-testid="doc-title"
+        title={doc.title}
+      >
+        {doc.title}
+      </h1>
+
+      <div className="order-2 ml-auto flex shrink-0 flex-wrap items-center gap-1.5 sm:order-3 sm:ml-0 sm:gap-2">
         {classification && <CategoryBadge classification={classification} compact />}
-      </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
         {doc.status === "ready" ? (
           <StudyGuideToolbar
             documentId={doc.id}

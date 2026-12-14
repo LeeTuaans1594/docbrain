@@ -12,7 +12,7 @@ import {
 } from "./classifier";
 
 export const CLASSIFICATION_ARTIFACT_KEY = "classification";
-const CORE_SLUGS = ["cntt", "toan", "kinh-te", "khoa-hoc", "xa-hoi"];
+const CORE_SLUGS = ["cntt", "toan", "kinh-te", "khoa-hoc", "xa-hoi", "quoc-phong", "hanh-chinh"];
 
 export interface ClassifiedDocument {
   doc: DocumentRecord;

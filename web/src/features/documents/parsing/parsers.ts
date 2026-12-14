@@ -1,5 +1,7 @@
 import { meaningfulCharCount, reflowLines, basicClean } from "@/lib/text-normalize";
 import { LIMITS, type ParsedDocument, type ParsedUnit, type ParseWarning } from "../types";
+import { parseDocxOpenXml } from "./docx-xml-parser";
+import { extractExamBankFromParagraphs, extractExamBankFromPlainUnits } from "./exam-parser";
 
 export type ProgressFn = (done: number, total: number) => void;
 
@@ -32,7 +34,14 @@ export async function parsePdf(
     units.push({ index: i, label: `Trang ${i}`, text: reflowLines(raw) });
     onProgress?.(i, total);
   }
-  return { kind: "pdf", title: stripExt(fileName), units, warnings: pdfWarnings(units) };
+  const examBank = extractExamBankFromPlainUnits(units);
+  return {
+    kind: "pdf",
+    title: stripExt(fileName),
+    units,
+    warnings: pdfWarnings(units),
+    ...(examBank ? { examBank } : {}),
+  };
 }
 
 export function pdfWarnings(units: ParsedUnit[]): ParseWarning[] {
@@ -63,7 +72,7 @@ function htmlToText(html: string): string {
 }
 
 const PSEUDO_HEADING_RE =
-  /<p[^>]*>\s*<(?:strong|b)[^>]*>\s*((?:chương|phần|mục|bài|chuyên đề|phụ lục|chapter|section|part|module|(?:[ivxlcdm]+|\d+)(?:\.\d+)*[.)])\s*[^<]{2,110}?)\s*<\/(?:strong|b)>\s*<\/p>/gi;
+  /<p[^>]*>\s*<(?:strong|b)[^>]*>\s*((?:chương|phần|mục|bài|chuyên đề|phụ lục|chapter|section|part|module|(?:I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII|\d+)(?:\.\d+)*[.)])\s*[^<]{2,110}?)\s*<\/(?:strong|b)>\s*<\/p>/gi;
 
 /**
  * Split DOCX HTML (from mammoth) into sections by h1–h6 headings or standalone bold heading paragraphs.
@@ -101,12 +110,25 @@ export function splitDocxHtml(html: string): ParsedUnit[] {
   return units;
 }
 
-/** Extract sections from a DOCX file (mammoth). */
+/** Extract sections & formatting-aware exam bank from a DOCX file (OpenXML primary + mammoth fallback). */
 export async function parseDocx(
   data: ArrayBuffer,
   fileName: string,
   onProgress?: ProgressFn,
 ): Promise<ParsedDocument> {
+  const xmlParsed = await parseDocxOpenXml(data).catch(() => null);
+  if (xmlParsed && xmlParsed.units.length > 0) {
+    const examBank = extractExamBankFromParagraphs(xmlParsed.paragraphs);
+    onProgress?.(1, 1);
+    return {
+      kind: "docx",
+      title: stripExt(fileName),
+      units: xmlParsed.units,
+      warnings: [],
+      ...(examBank ? { examBank } : {}),
+    };
+  }
+
   const mammoth = (await import("mammoth")).default;
   // Browser build of mammoth reads { arrayBuffer }; the Node build only accepts { buffer }.
   const input =
@@ -115,9 +137,16 @@ export async function parseDocx(
       : { arrayBuffer: data };
   const { value: html } = await mammoth.convertToHtml(input as { arrayBuffer: ArrayBuffer });
   const units = dropTitleOnlyUnit(splitDocxHtml(html));
+  const examBank = extractExamBankFromPlainUnits(units);
   onProgress?.(1, 1);
   const warnings: ParseWarning[] = units.length === 0 ? ["no_text"] : [];
-  return { kind: "docx", title: stripExt(fileName), units, warnings };
+  return {
+    kind: "docx",
+    title: stripExt(fileName),
+    units,
+    warnings,
+    ...(examBank ? { examBank } : {}),
+  };
 }
 
 function extractDrawingMlParagraphs(xml: string): string[] {
@@ -190,7 +219,14 @@ export async function parsePptx(
   }
 
   const warnings: ParseWarning[] = units.length === 0 ? ["no_text"] : [];
-  return { kind: "docx", title: stripExt(fileName), units, warnings };
+  const examBank = extractExamBankFromPlainUnits(units);
+  return {
+    kind: "docx",
+    title: stripExt(fileName),
+    units,
+    warnings,
+    ...(examBank ? { examBank } : {}),
+  };
 }
 
 /**
@@ -289,7 +325,14 @@ export async function parseMarkdownOrText(
 ): Promise<ParsedDocument> {
   const raw = new TextDecoder("utf-8").decode(data);
   const units = dropTitleOnlyUnit(splitMarkdownText(raw));
+  const examBank = extractExamBankFromPlainUnits(units);
   onProgress?.(1, 1);
   const warnings: ParseWarning[] = units.length === 0 ? ["no_text"] : [];
-  return { kind: "docx", title: stripExt(fileName), units, warnings };
+  return {
+    kind: "docx",
+    title: stripExt(fileName),
+    units,
+    warnings,
+    ...(examBank ? { examBank } : {}),
+  };
 }

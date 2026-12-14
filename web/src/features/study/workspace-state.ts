@@ -8,7 +8,6 @@ export type WorkspaceTab =
   | "summary"
   | "quiz"
   | "flashcards"
-  | "glossary"
   | "mindmap";
 
 export type WorkspaceLayoutMode = "auto" | "split" | "study-full" | "reader-full";

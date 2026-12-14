@@ -133,11 +133,11 @@ test("REAL: đăng ký /signup → đăng nhập admin123@gmail.com (giữ nguy�
   await page.getByTestId("flashcard-rate-4").click();
   await expect(page.getByTestId("flashcard-counter")).toContainText("Thẻ 2 /");
 
-  // 10. F09 Bilingual Glossary (real Gemini structured JSON + instant search)
-  await page.getByTestId("tab-glossary").click();
-  await expect(page.getByTestId("glossary-list")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByTestId("glossary-item").first()).toBeVisible();
-  await page.screenshot({ path: path.join(IMG, "10-real-glossary.png") });
+  // 10. Adaptive Core Concepts Mastery Guide (real Gemini structured JSON)
+  await page.getByTestId("tab-concepts").click();
+  await expect(page.getByTestId("concepts-panel")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("concept-card-1")).toBeVisible({ timeout: 60_000 });
+  await page.screenshot({ path: path.join(IMG, "10-real-concepts.png") });
 
   // 11. F10 Interactive Mind Map (real Gemini hierarchical branches + node click)
   await page.getByTestId("tab-mindmap").click();

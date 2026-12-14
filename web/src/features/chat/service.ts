@@ -1,11 +1,13 @@
 import "server-only";
 import { z } from "zod";
 import type { Deps } from "@/features/documents/service";
-import { NotFoundError, ValidationError } from "@/features/documents/service";
-import type { DocumentRecord } from "@/features/documents/types";
+import { EXAM_BANK_ARTIFACT_KEY, NotFoundError, ValidationError } from "@/features/documents/service";
+import type { DocumentRecord, ExtractedExamBank } from "@/features/documents/types";
 import { getOrClassifyDocument } from "@/features/classification/service";
+import { EMBEDDING_DIM } from "@/server/ports/llm";
+import { statusOf } from "@/server/retry";
 import type { SessionUser } from "@/server/dal/session";
-import { buildQaPrompt, NOT_FOUND, QA_SYSTEM } from "./prompts";
+import { buildQaPrompt, EXAM_TUTOR_QA_SYSTEM, NOT_FOUND, QA_SYSTEM } from "./prompts";
 import { makeSnippet, unitLabel, type Source } from "./citations";
 
 export const askInput = z.object({
@@ -42,7 +44,16 @@ export async function prepareAnswer(
   if (!doc) throw new NotFoundError();
   if (doc.status !== "ready") throw new ValidationError("document_not_ready");
 
-  const [qvec] = await deps.llm.embed([question], "query");
+  let qvec: number[];
+  try {
+    [qvec] = await deps.llm.embed([question], "query");
+  } catch (err) {
+    if (statusOf(err) === 429) {
+      qvec = new Array<number>(EMBEDDING_DIM).fill(0);
+    } else {
+      throw err;
+    }
+  }
 
   // Automatically link ready documents sharing the same AI-classified academic subject tag (zero N+1!)
   let targetDocs: DocumentRecord[] = [doc];
@@ -128,9 +139,21 @@ export async function prepareAnswer(
       content: h.content,
     })),
   );
+  const examBank = doc.progress?.artifacts?.[EXAM_BANK_ARTIFACT_KEY] as ExtractedExamBank | undefined;
+  const isExamDoc = Boolean(examBank && examBank.mcqs.length + examBank.essays.length >= 3);
+  const baseSystem = isExamDoc && deps.llm.name !== "mock" ? EXAM_TUTOR_QA_SYSTEM : QA_SYSTEM;
+
   const systemPrompt =
     mode === "socratic"
-      ? `${QA_SYSTEM}\n\nCHẾ ĐỘ GIA SƯ SOCRATIC (QUAN TRỌNG): Không đưa ngay đáp án đầy đủ. Thay vào đó: (1) đưa ra 1 gợi ý ngắn bám sát nguồn [S#] giúp sinh viên định hướng, và (2) đặt 1–2 câu hỏi gợi mở ngắn gọn để sinh viên tự suy luận ra câu trả lời. Nếu tài liệu không đề cập thì vẫn trả về đúng ${NOT_FOUND}.`
-      : QA_SYSTEM;
-  return { sources, stream: deps.llm.streamText({ system: systemPrompt, prompt, temperature: mode === "socratic" ? 0.35 : 0.2 }) };
+      ? `${baseSystem}\n\nCHẾ ĐỘ GIA SƯ SOCRATIC (QUAN TRỌNG): Không đưa ngay đáp án đầy đủ. Thay vào đó: (1) đưa ra 1 gợi ý ngắn bám sát nguồn [S#] giúp sinh viên định hướng, và (2) đặt 1–2 câu hỏi gợi mở ngắn gọn để sinh viên tự suy luận ra câu trả lời. Nếu tài liệu không đề cập thì vẫn trả về đúng ${NOT_FOUND}.`
+      : baseSystem;
+  return {
+    sources,
+    stream: deps.llm.streamText({
+      system: systemPrompt,
+      prompt,
+      temperature: mode === "socratic" ? 0.35 : 0.15,
+      tier: "fast",
+    }),
+  };
 }

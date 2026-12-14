@@ -15,11 +15,50 @@ export interface ParsedUnit {
 
 export type ParseWarning = "no_text" | "some_pages_empty";
 
+export type AnswerProvenance = "source_marked" | "ai_verified" | "needs_review";
+
+export interface ExtractedMcqItem {
+  /** 1-based global sequential ID across the whole document. */
+  id: number;
+  /** Number printed in the exam (may reset per section/Bài). */
+  questionNumber: number;
+  /** Human-readable label, e.g. "Bài 4 · Câu 1" or "Câu 1". */
+  displayLabel: string;
+  /** Section heading if present. */
+  section?: string;
+  /** 1-based ParsedUnit index for clickable [Mục N] / [Trang N] reader citations. */
+  unitIndex: number;
+  question: string;
+  /** Clean option bodies (without leading "A. " prefix). */
+  options: string[];
+  /** Present when the source file itself marked the answer(s) via color/highlight/bold/underline/key. */
+  sourceCorrectIndices?: number[];
+  sourceSignal?: "highlight" | "color" | "underline" | "bold" | "inline_marker" | "answer_key";
+}
+
+export interface ExtractedEssayItem {
+  id: number;
+  questionNumber: number;
+  displayLabel: string;
+  section?: string;
+  unitIndex: number;
+  prompt: string;
+  points?: string;
+}
+
+export interface ExtractedExamBank {
+  mcqs: ExtractedMcqItem[];
+  essays: ExtractedEssayItem[];
+  answeredCount: number;
+  unansweredCount: number;
+}
+
 export interface ParsedDocument {
   kind: DocumentKind;
   title: string;
   units: ParsedUnit[];
   warnings: ParseWarning[];
+  examBank?: ExtractedExamBank;
 }
 
 export interface DocumentProgress {

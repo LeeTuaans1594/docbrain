@@ -1,6 +1,7 @@
 import "server-only";
 import type { DocumentRepo } from "@/server/ports/repos";
 import type { LlmPort } from "@/server/ports/llm";
+import { singleFlight } from "@/server/single-flight";
 import { buildUnitSources } from "@/features/study/sources";
 import { analyzeDocumentProfile, domainGuidance, type DocumentProfile } from "@/features/study/doc-profile";
 import { MindmapLlmSchema, type MindmapArtifact, type MindmapBranch } from "./schema";
@@ -53,43 +54,46 @@ export async function getOrGenerateMindmap(
     if (existing) return { artifact: existing, cached: true };
   }
 
-  const units = await deps.repo.getUnits(input.userId, input.documentId);
-  if (units.length === 0) throw new Error("document_not_ready");
+  return singleFlight(`${input.userId}:${input.documentId}:${MINDMAP_CACHE_KEY}`, async () => {
+    const units = await deps.repo.getUnits(input.userId, input.documentId);
+    if (units.length === 0) throw new Error("document_not_ready");
 
-  const profile = analyzeDocumentProfile(doc.title, units);
-  const { blocks, resolve } = buildUnitSources(units);
-  const raw = await deps.llm.generateJson(
-    {
-      system: buildMindmapSystemPrompt(profile),
-      prompt:
-        profile.language === "en"
-          ? `MINDMAP REQUEST: Build a hierarchical mind map for "${doc.title}".\n\nSOURCE PASSAGES:\n${blocks}`
-          : `YÊU CẦU SƠ ĐỒ TƯ DUY: Xây dựng cây sơ đồ tư duy phân cấp cho tài liệu "${doc.title}".\n\nĐOẠN TRÍCH:\n${blocks}`,
-      temperature: 0.2,
-      maxOutputTokens: 2048,
-    },
-    MindmapLlmSchema,
-  );
+    const profile = analyzeDocumentProfile(doc.title, units);
+    const { blocks, resolve } = buildUnitSources(units, 16_000);
+    const raw = await deps.llm.generateJson(
+      {
+        system: buildMindmapSystemPrompt(profile),
+        prompt:
+          profile.language === "en"
+            ? `MINDMAP REQUEST: Build a hierarchical mind map for "${doc.title}".\n\nSOURCE PASSAGES:\n${blocks}`
+            : `YÊU CẦU SƠ ĐỒ TƯ DUY: Xây dựng cây sơ đồ tư duy phân cấp cho tài liệu "${doc.title}".\n\nĐOẠN TRÍCH:\n${blocks}`,
+        temperature: 0.2,
+        maxOutputTokens: 2048,
+        tier: "fast",
+      },
+      MindmapLlmSchema,
+    );
 
-  const branches: MindmapBranch[] = raw.branches.map((b, bIdx) => ({
-    id: `b-${bIdx + 1}`,
-    title: cleanCite(b.title),
-    summary: cleanCite(b.summary),
-    source: resolve(b.sourceId, `${b.title} ${b.summary}`),
-    children: b.children.map((c, cIdx) => ({
-      id: `b-${bIdx + 1}-c-${cIdx + 1}`,
-      label: cleanCite(c.label),
-      source: resolve(c.sourceId, c.label),
-    })),
-  }));
+    const branches: MindmapBranch[] = raw.branches.map((b, bIdx) => ({
+      id: `b-${bIdx + 1}`,
+      title: cleanCite(b.title),
+      summary: cleanCite(b.summary),
+      source: resolve(b.sourceId, `${b.title} ${b.summary}`),
+      children: b.children.map((c, cIdx) => ({
+        id: `b-${bIdx + 1}-c-${cIdx + 1}`,
+        label: cleanCite(c.label),
+        source: resolve(c.sourceId, c.label),
+      })),
+    }));
 
-  const artifact: MindmapArtifact = {
-    rootTitle: cleanCite(raw.rootTitle),
-    branches,
-    generatedAt: new Date().toISOString(),
-  };
+    const artifact: MindmapArtifact = {
+      rootTitle: cleanCite(raw.rootTitle),
+      branches,
+      generatedAt: new Date().toISOString(),
+    };
 
-  await deps.repo.saveArtifact(input.userId, input.documentId, MINDMAP_CACHE_KEY, artifact);
-  return { artifact, cached: false };
+    await deps.repo.saveArtifact(input.userId, input.documentId, MINDMAP_CACHE_KEY, artifact);
+    return { artifact, cached: false };
+  });
 }
 

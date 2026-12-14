@@ -233,6 +233,53 @@ const CORE_ACADEMIC_SIGNATURES: DomainSignature[] = [
       { phrase: "contract", display: "contract", weight: 2.4 },
     ],
   },
+  {
+    id: "quoc-phong",
+    label: "Giáo dục Quốc phòng & An ninh",
+    shortLabel: "GDQP & An ninh",
+    icon: "🛡️",
+    searchAliases:
+      "gdqp qpan qp10 qp11 qp12 quoc phong an ninh mang an toan giao thong luc luong vu trang vu khi vat lieu no",
+    terms: [
+      { phrase: "quoc phong", display: "quốc phòng", weight: 3.2 },
+      { phrase: "an ninh quoc gia", display: "an ninh quốc gia", weight: 3.2 },
+      { phrase: "an ninh mang", display: "an ninh mạng", weight: 3.0 },
+      { phrase: "trat tu an toan giao thong", display: "trật tự an toàn giao thông", weight: 3.2 },
+      { phrase: "an toan giao thong", display: "an toàn giao thông", weight: 2.8 },
+      { phrase: "giao thong duong bo", display: "giao thông đường bộ", weight: 2.8 },
+      { phrase: "luc luong vu trang", display: "lực lượng vũ trang", weight: 3.0 },
+      { phrase: "vu khi", display: "vũ khí", weight: 2.5 },
+      { phrase: "vat lieu no", display: "vật liệu nổ", weight: 2.8 },
+      { phrase: "vi pham hanh chinh", display: "vi phạm hành chính", weight: 2.6 },
+      { phrase: "trat tu an toan xa hoi", display: "trật tự an toàn xã hội", weight: 2.8 },
+      { phrase: "chu quyen", display: "chủ quyền", weight: 2.4 },
+      { phrase: "bien gioi", display: "biên giới", weight: 2.4 },
+      { phrase: "qp10", display: "QP10", weight: 3.2 },
+      { phrase: "qp11", display: "QP11", weight: 3.2 },
+      { phrase: "qp12", display: "QP12", weight: 3.2 },
+      { phrase: "gdqp", display: "GDQP", weight: 3.2 },
+    ],
+  },
+  {
+    id: "hanh-chinh",
+    label: "Hướng dẫn & Quy trình Học vụ",
+    shortLabel: "Hướng dẫn & Thủ tục",
+    icon: "📋",
+    searchAliases: "hanh chinh huong dan quy trinh thu tuc ho so bieu mau thong tin co so hoc vu sinh vien cap nhat",
+    terms: [
+      { phrase: "huong dan cap nhat", display: "hướng dẫn cập nhật", weight: 3.4 },
+      { phrase: "thong tin co so", display: "thông tin cơ sở", weight: 3.2 },
+      { phrase: "cong thong tin", display: "cổng thông tin", weight: 2.8 },
+      { phrase: "cap nhat thong tin", display: "cập nhật thông tin", weight: 2.8 },
+      { phrase: "thu tuc hanh chinh", display: "thủ tục hành chính", weight: 3.0 },
+      { phrase: "ho so sinh vien", display: "hồ sơ sinh viên", weight: 3.0 },
+      { phrase: "bieu mau", display: "biểu mẫu", weight: 2.5 },
+      { phrase: "ke khai", display: "kê khai", weight: 2.5 },
+      { phrase: "dang nhap he thong", display: "đăng nhập hệ thống", weight: 2.6 },
+      { phrase: "phong dao tao", display: "phòng đào tạo", weight: 2.6 },
+      { phrase: "cong tac sinh vien", display: "công tác sinh viên", weight: 2.8 },
+    ],
+  },
 ];
 
 const SIGNATURE_BY_ID: Record<string, DomainSignature> = Object.fromEntries(
@@ -292,8 +339,9 @@ function fold(s: string): string {
 }
 
 const NOISE_PATTERNS =
-  /\b(asdf|qwerty|haha|hihi|hehe|lol|spam|test123|bla bla|xam xi|tam bay|linh tinh|di cho|mua rau|tra sua)\b/i;
-const REPEATED_CHAR_RE = /(.)\1{6,}/;
+  /\b(asdf|qwerty|zxcvb|haha|hihi|hehe|test123|bla\s*bla|xam\s*xi|tam\s*bay)\b/i;
+// Match repeated letters ("aaaaaaaa") as keyboard-mash noise, NEVER exam fill-in-the-blank dots (".......") or contract lines ("_______")!
+const REPEATED_CHAR_RE = /([\p{L}])\1{6,}/u;
 
 const GENERIC_TITLE_STOPWORDS = new Set([
   "giao",
@@ -354,7 +402,7 @@ const GENERIC_TITLE_STOPWORDS = new Set([
 ]);
 
 const INSTRUCTIONAL_MARKERS_RE =
-  /\b(chuong\s+\d+|bai\s+\d+|muc\s+\d+|phan\s+\d+|giao\s+trinh|giao\s+an|cam\s+nang|nguyen\s+ly|phuong\s+phap|ky\s+thuat|lich\s+tap|chien\s+thuat|ngu\s+phap|tu\s+vung|dinh\s+duong|chapter\s+\d+|section\s+\d+|handbook|curriculum|guide)\b/i;
+  /\b(chuong\s+\d+|bai\s+\d+|muc\s+\d+|phan\s+\d+|de\s+cuong|trac\s+nghiem|cau\s+\d+|de\s+thi|huong\s+dan|quy\s+trinh|buoc\s+\d+|giao\s+trinh|giao\s+an|cam\s+nang|nguyen\s+ly|phuong\s+phap|ky\s+thuat|lich\s+tap|chien\s+thuat|ngu\s+phap|tu\s+vung|dinh\s+duong|chapter\s+\d+|section\s+\d+|question\s+\d+|handbook|curriculum|guide|worksheet)\b/i;
 
 /**
  * Open-Domain Topic Inference:
@@ -520,7 +568,7 @@ export function classifyDocumentText(title: string, fullText: string): DocumentC
   const words = foldedBody.match(/[\p{L}\p{N}]+/gu) ?? [];
   const uniqueWords = new Set(words);
 
-  const hasExplicitNoise = NOISE_PATTERNS.test(fold(combined)) || REPEATED_CHAR_RE.test(foldedBody);
+  const rawNoiseHit = NOISE_PATTERNS.test(fold(combined)) || REPEATED_CHAR_RE.test(foldedBody);
   const isTooShort = words.length < 10 || uniqueWords.size < 6;
 
   // Evaluate trained mathematical ML model (`ml-weights.json`) alongside domain signatures
@@ -549,6 +597,8 @@ export function classifyDocumentText(title: string, fullText: string): DocumentC
   const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
   const [bestCat, bestScore] = ranked[0] ?? ["khac", 0];
   const secondScore = ranked[1]?.[1] ?? 0;
+  // Never let a single colloquial token inside a long legitimate exam/textbook override strong domain evidence
+  const hasExplicitNoise = rawNoiseHit && (words.length < 80 || bestScore < 8.0);
 
   if (!hasExplicitNoise && !isTooShort && bestScore >= 3.0) {
     const margin = (bestScore - secondScore) / (bestScore + secondScore + 4);

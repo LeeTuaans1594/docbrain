@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen,
   Columns3,
   FileText,
   GitBranch,
@@ -44,17 +43,16 @@ export const DOC_TOOL_GROUPS: {
   {
     groupLabel: "Phân tích & Hệ thống",
     items: [
-      { id: "concepts", testId: "tab-concepts", label: "Điều cần nắm", icon: Lightbulb },
+      { id: "concepts", testId: "tab-concepts", label: "Kiến thức trọng tâm", icon: Lightbulb },
       { id: "summary", testId: "tab-summary", label: "Tóm tắt 3 cấp độ", icon: FileText },
       { id: "mindmap", testId: "tab-mindmap", label: "Sơ đồ tư duy", icon: GitBranch },
-      { id: "glossary", testId: "tab-glossary", label: "Từ điển thuật ngữ", icon: BookOpen },
     ],
   },
   {
     groupLabel: "Luyện tập & Ghi nhớ",
     items: [
-      { id: "quiz", testId: "tab-quiz", label: "Trắc nghiệm (Quiz)", icon: HelpCircle },
-      { id: "flashcards", testId: "tab-flashcards", label: "Thẻ ghi nhớ (Flashcard)", icon: Layers },
+      { id: "quiz", testId: "tab-quiz", label: "Giải đề & Trắc nghiệm", icon: HelpCircle },
+      { id: "flashcards", testId: "tab-flashcards", label: "Thẻ nhớ SM-2", icon: Layers },
     ],
   },
 ];

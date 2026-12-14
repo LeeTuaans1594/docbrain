@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { env, isMockMode } from "@/server/env";
 import type { DocumentRepo } from "@/server/ports/repos";
 import type { LlmPort } from "@/server/ports/llm";
@@ -9,13 +10,16 @@ import { GeminiLlm } from "@/server/adapters/gemini/gemini-llm";
 import { createSupabaseServerClient, type SupabaseServerClient } from "@/server/adapters/supabase/server-client";
 import { SupabaseDocumentRepo } from "@/server/adapters/supabase/document-repo";
 
+export const BYOK_COOKIE_NAME = "docbrain_gemini_key";
+
 /**
  * Composition root: the ONLY place that picks concrete adapters (ADR 0001, 0005).
- * Mock mode: in-memory singletons. Real mode: a per-request, user-scoped Supabase client.
+ * Supports optional user-supplied BYOK Gemini API key via HttpOnly cookie for $0 quota scaling.
  */
 export interface Container {
   mode: "mock" | "real";
   fallbackReason?: "supabase_unreachable";
+  usingPersonalKey?: boolean;
   repo: DocumentRepo;
   llm: LlmPort;
   /** Present in real mode (auth + RPCs). */
@@ -23,9 +27,20 @@ export interface Container {
 }
 
 let mock: Container | null = null;
-let localGeminiFallback: Container | null = null;
-let gemini: GeminiLlm | null = null;
+let systemGemini: GeminiLlm | null = null;
+let sharedMemoryRepo: MemoryDocumentRepo | null = null;
 let supaProbe: { ok: boolean; checkedAt: number } | null = null;
+
+async function readByokCookie(): Promise<string | undefined> {
+  if (env.DOCBRAIN_MOCK === "1") return undefined;
+  try {
+    const jar = await cookies();
+    const val = jar.get(BYOK_COOKIE_NAME)?.value?.trim();
+    return val && val.length >= 20 ? val : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 async function checkSupabaseReachable(url: string): Promise<boolean> {
   const now = performance.now();
@@ -46,25 +61,45 @@ async function checkSupabaseReachable(url: string): Promise<boolean> {
 }
 
 export const getDeps = cache(async (): Promise<Container> => {
-  if (isMockMode) {
-    mock ??= { mode: "mock", repo: new MemoryDocumentRepo(), llm: new MockLlm() };
+  const byok = await readByokCookie();
+
+  if (isMockMode && !byok) {
+    sharedMemoryRepo ??= new MemoryDocumentRepo();
+    mock ??= { mode: "mock", repo: sharedMemoryRepo, llm: new MockLlm() };
     return mock;
   }
-  gemini ??= new GeminiLlm({
-    apiKey: env.GEMINI_API_KEY!,
-    embedModel: env.GEMINI_EMBED_MODEL,
-    genModel: env.GEMINI_GEN_MODEL,
-  });
-  const reachable = await checkSupabaseReachable(env.NEXT_PUBLIC_SUPABASE_URL!);
+
+  const activeLlm = byok
+    ? new GeminiLlm({
+        apiKey: byok,
+        embedModel: env.GEMINI_EMBED_MODEL,
+        genModel: env.GEMINI_GEN_MODEL,
+      })
+    : (systemGemini ??= new GeminiLlm({
+        apiKey: env.GEMINI_API_KEY!,
+        embedModel: env.GEMINI_EMBED_MODEL,
+        genModel: env.GEMINI_GEN_MODEL,
+      }));
+
+  const supaUrl = env.NEXT_PUBLIC_SUPABASE_URL;
+  const reachable = supaUrl ? await checkSupabaseReachable(supaUrl) : false;
   if (!reachable) {
-    localGeminiFallback ??= {
+    sharedMemoryRepo ??= new MemoryDocumentRepo();
+    return {
       mode: "mock",
       fallbackReason: "supabase_unreachable",
-      repo: new MemoryDocumentRepo(),
-      llm: gemini,
+      usingPersonalKey: Boolean(byok),
+      repo: sharedMemoryRepo,
+      llm: activeLlm,
     };
-    return localGeminiFallback;
   }
+
   const supabase = await createSupabaseServerClient();
-  return { mode: "real", repo: new SupabaseDocumentRepo(supabase), llm: gemini, supabase };
+  return {
+    mode: "real",
+    usingPersonalKey: Boolean(byok),
+    repo: new SupabaseDocumentRepo(supabase),
+    llm: activeLlm,
+    supabase,
+  };
 });

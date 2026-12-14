@@ -1,6 +1,15 @@
-import type { ParsedUnit } from "@/features/documents/types";
+import type { ExtractedExamBank, ParsedUnit } from "@/features/documents/types";
 
 export type DocLanguage = "en" | "vi";
+
+export type DocArchetype =
+  | "exam_questions"
+  | "textbook_monograph"
+  | "lecture_slides"
+  | "stem_technical"
+  | "policy_handbook"
+  | "study_notes";
+
 export type DocContentKind =
   | "exam_or_practice"
   | "code_or_technical"
@@ -10,18 +19,27 @@ export type DocContentKind =
 
 export interface DocumentProfile {
   language: DocLanguage;
+  archetype: DocArchetype;
   contentKind: DocContentKind;
+  hasSourceAnswers: boolean;
+  questionCount: number;
 }
 
 const VI_DIACRITIC_RE = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/gi;
-const EN_STOPWORD_RE = /\b(the|and|that|with|from|this|have|will|for|are|was|were|which|their|about|please|choose|best|answer|following|question)\b/gi;
+const EN_STOPWORD_RE =
+  /\b(the|and|that|with|from|this|have|will|for|are|was|were|which|their|about|please|choose|best|answer|following|question)\b/gi;
 
-const EXAM_TITLE_RE = /\b(toeic|ielts|toefl|sat|gmat|gre|exam|practice\s*test|mock\s*test|quiz|worksheet|part\s*[1-7]|de\s*thi|bai\s*tap|trac\s*nghiem)\b/i;
-const EXAM_BODY_RE = /(\([A-D]\)\s*\S+|\b[A-D]\.\s+\S+|directions:\s|incomplete\s+sentences|reading\s+comprehension|choose\s+the\s+(best|correct)\s+(word|answer)|questions?\s+\d+\s*[-–]\s*\d+|refer\s+to\s+the\s+following)/gi;
+const EXAM_TITLE_RE =
+  /\b(toeic|ielts|toefl|sat|gmat|gre|exam|practice\s*test|mock\s*test|quiz|worksheet|part\s*[1-7]|đề\s*cương|de\s*cuong|đề\s*thi|de\s*thi|bài\s*tập|bai\s*tap|trắc\s*nghiệm|trac\s*nghiem|ôn\s*tập|on\s*tap|kiểm\s*tra|kiem\s*tra)\b/i;
+const EXAM_BODY_RE =
+  /(\([A-D]\)\s*\S+|\b[A-D]\.\s+\S+|\bcâu\s+\d+\s*[.:)]|directions:\s|incomplete\s+sentences|reading\s+comprehension|choose\s+the\s+(best|correct)\s+(word|answer)|questions?\s+\d+\s*[-–]\s*\d+|refer\s+to\s+the\s+following)/gi;
 
-const CODE_RE = /(\b(function|const|let|var|interface|async|await|import|export|return|class|SELECT|FROM|WHERE|def\s+\w+)\b|=>|```)/g;
-const FORMULA_RE = /(\b(NPV|IRR|WACC|MSE|RMSE|GDP|CPI|ROI|p-value|sigma|derivative|integral|matrix|phương\s*trình|công\s*thức|định\s*lý|đạo\s*hàm|tích\s*phân)\b|[=≈≤≥∑∫√]\s*[-+0-9a-zA-Z(])/gi;
-const LEGAL_RE = /\b(hợp\s*đồng|bên\s*a|bên\s*b|điều\s*khoản|nghĩa\s*vụ|quyền\s*lợi|bồi\s*thường|chấm\s*dứt|luật\s*số|nghị\s*định|agreement|contract|hereby|liability|clause|whereas|party\s+a|party\s+b)\b/gi;
+const CODE_RE =
+  /(\b(function|const|let|var|interface|async|await|import|export|return|class|SELECT|FROM|WHERE|def\s+\w+)\b|=>|```)/g;
+const FORMULA_RE =
+  /(\b(NPV|IRR|WACC|MSE|RMSE|GDP|CPI|ROI|p-value|sigma|derivative|integral|matrix|phương\s*trình|công\s*thức|định\s*lý|đạo\s*hàm|tích\s*phân)\b|[=≈≤≥∑∫√]\s*[-+0-9a-zA-Z(])/gi;
+const LEGAL_OR_POLICY_RE =
+  /\b(hợp\s*đồng|bên\s*a|bên\s*b|điều\s*khoản|nghĩa\s*vụ|quyền\s*lợi|bồi\s*thường|chấm\s*dứt|luật\s*số|nghị\s*định|hướng\s*dẫn|quy\s*trình|thủ\s*tục|hồ\s*sơ|biểu\s*mẫu|thông\s*tin\s*cơ\s*sở|bước\s*\d+|quy\s*định|agreement|contract|hereby|liability|clause|whereas|party\s+a|party\s+b|procedure|guideline|checklist)\b/gi;
 
 export function detectDocumentLanguage(title: string, sampleText: string): DocLanguage {
   const combined = `${title}\n${sampleText.slice(0, 6000)}`;
@@ -31,7 +49,6 @@ export function detectDocumentLanguage(title: string, sampleText: string): DocLa
   const viMarks = (combined.match(VI_DIACRITIC_RE) ?? []).length;
   const viRatio = viMarks / letters;
 
-  // Vietnamese text normally has 8%–25% diacritic characters; pure English has ~0%.
   if (viRatio >= 0.025) return "vi";
 
   const enStops = (combined.match(EN_STOPWORD_RE) ?? []).length;
@@ -41,15 +58,10 @@ export function detectDocumentLanguage(title: string, sampleText: string): DocLa
 }
 
 export function detectContentKind(title: string, sampleText: string): DocContentKind {
-  const sample = sampleText.slice(0, 8000);
+  const sample = sampleText.slice(0, 10_000);
   const examMatches = (sample.match(EXAM_BODY_RE) ?? []).length;
   if (EXAM_TITLE_RE.test(title) || examMatches >= 5) {
     return "exam_or_practice";
-  }
-
-  const legalMatches = (sample.match(LEGAL_RE) ?? []).length;
-  if (LEGAL_RE.test(title) || legalMatches >= 4) {
-    return "legal_or_contract";
   }
 
   const codeMatches = (sample.match(CODE_RE) ?? []).length;
@@ -62,49 +74,88 @@ export function detectContentKind(title: string, sampleText: string): DocContent
     return "formula_or_quantitative";
   }
 
+  const legalMatches = (sample.match(LEGAL_OR_POLICY_RE) ?? []).length;
+  if (LEGAL_OR_POLICY_RE.test(title) || legalMatches >= 4) {
+    return "legal_or_contract";
+  }
+
   return "general_study";
 }
 
-export function analyzeDocumentProfile(title: string, units: ParsedUnit[]): DocumentProfile {
+export function analyzeDocumentProfile(
+  title: string,
+  units: ParsedUnit[],
+  examBank?: ExtractedExamBank,
+): DocumentProfile {
   const sampleText = units
-    .slice(0, 12)
+    .slice(0, 14)
     .map((u) => `${u.label}\n${u.text.slice(0, 1000)}`)
     .join("\n\n");
 
+  const language = detectDocumentLanguage(title, sampleText);
+  const questionCount = (examBank?.mcqs.length ?? 0) + (examBank?.essays.length ?? 0);
+  const hasSourceAnswers = (examBank?.answeredCount ?? 0) > 0;
+
+  let contentKind = detectContentKind(title, sampleText);
+  if (questionCount >= 3) {
+    contentKind = "exam_or_practice";
+  }
+
+  let archetype: DocArchetype = "textbook_monograph";
+  const isSlideDeck =
+    units.length >= 3 && units.filter((u) => /^Slide\s+\d+/i.test(u.label)).length >= Math.ceil(units.length * 0.6);
+  const totalChars = units.reduce((s, u) => s + u.text.length, 0);
+
+  if (contentKind === "exam_or_practice" || questionCount >= 3) {
+    archetype = "exam_questions";
+  } else if (isSlideDeck) {
+    archetype = "lecture_slides";
+  } else if (contentKind === "code_or_technical" || contentKind === "formula_or_quantitative") {
+    archetype = "stem_technical";
+  } else if (contentKind === "legal_or_contract") {
+    archetype = "policy_handbook";
+  } else if (units.length <= 3 && totalChars < 4500) {
+    archetype = "study_notes";
+  } else {
+    archetype = "textbook_monograph";
+  }
+
   return {
-    language: detectDocumentLanguage(title, sampleText),
-    contentKind: detectContentKind(title, sampleText),
+    language,
+    archetype,
+    contentKind,
+    hasSourceAnswers,
+    questionCount,
   };
 }
 
 export function domainGuidance(profile: DocumentProfile): string {
-  const { language: lang, contentKind: kind } = profile;
+  const { language: lang, archetype } = profile;
   if (lang === "en") {
-    switch (kind) {
-      case "exam_or_practice":
-        return "DOCUMENT TYPE: English language test / exam / practice worksheet (e.g., TOEIC, IELTS, grammar & reading). NEVER ask meta-questions about test directions, exam formatting, or headers. Focus strictly on the actual English grammar points, vocabulary, collocations, and reading comprehension facts tested in the passages.";
-      case "code_or_technical":
-        return "DOCUMENT TYPE: Technical / software engineering documentation. Preserve exact code syntax, identifiers, APIs, and ask applied technical or debugging questions.";
-      case "formula_or_quantitative":
-        return "DOCUMENT TYPE: Quantitative / STEM / Finance material. Preserve exact formulas, variables, thresholds, and test conceptual & quantitative decision rules.";
-      case "legal_or_contract":
-        return "DOCUMENT TYPE: Legal / contract document. Focus on concrete obligations, rights, deadlines, penalties, and clauses.";
+    switch (archetype) {
+      case "exam_questions":
+        return "DOCUMENT TYPE: Exam / question bank / practice test (e.g., TOEIC, IELTS, university exam). NEVER ask meta-questions about test directions or headers. Synthesize the exact domain rules, grammar, thresholds, distinctions, and facts required to answer every question in this exam accurately.";
+      case "stem_technical":
+        return "DOCUMENT TYPE: STEM / software / quantitative material. Preserve exact syntax, formulas, APIs, variable conditions, and common edge-case pitfalls.";
+      case "policy_handbook":
+        return "DOCUMENT TYPE: Policy / administrative guide / contract. Focus on concrete action steps, required fields/documents, obligations, deadlines, and clauses.";
+      case "lecture_slides":
+        return "DOCUMENT TYPE: Lecture slide deck. Connect terse slide bullets into coherent explanations with clear cause-effect mechanisms.";
       default:
-        return "DOCUMENT TYPE: Academic / study material in English. Focus on core definitions, mechanisms, arguments, and evidence.";
+        return "DOCUMENT TYPE: Academic textbook / study notes in English. Focus on core definitions, mechanisms, arguments, and cited evidence across all sections.";
     }
   }
 
-  switch (kind) {
-    case "exam_or_practice":
-      return "LOẠI TÀI LIỆU: Đề thi / bài tập thực hành. TUYỆT ĐỐI KHÔNG hỏi các câu hình thức về hướng dẫn làm bài, tiêu đề đề thi hay cấu trúc phần thi. Tập trung trực tiếp vào kiến thức, câu hỏi luyện tập, ngữ pháp, từ vựng hoặc bài đọc hiểu thực chất bên trong.";
-    case "code_or_technical":
-      return "LOẠI TÀI LIỆU: Tài liệu kỹ thuật / lập trình. Giữ nguyên tên hàm, cú pháp, thuật ngữ chuyên ngành và tập trung vào nguyên lý hoạt động, kiến trúc và ứng dụng thực tế.";
-    case "formula_or_quantitative":
-      return "LOẠI TÀI LIỆU: Tài liệu định lượng / công thức (Toán, Lý, Hóa, Tài chính). Giữ chính xác công thức, điều kiện áp dụng, ngưỡng quyết định và ý nghĩa thực tiễn.";
-    case "legal_or_contract":
-      return "LOẠI TÀI LIỆU: Văn bản pháp lý / hợp đồng. Tập trung vào các điều khoản cốt lõi, quyền và nghĩa vụ của các bên, thời hạn, chi phí và điều kiện chấm dứt/bồi thường.";
+  switch (archetype) {
+    case "exam_questions":
+      return "LOẠI TÀI LIỆU: Đề cương ôn tập / Đề thi trắc nghiệm & tự luận. TUYỆT ĐỐI KHÔNG nói chung chung hay hỏi về hình thức đề thi. Phải hệ thống hóa ĐẦY ĐỦ toàn bộ quy tắc, mốc số liệu/độ tuổi/điều luật, dấu hiệu phân biệt các đáp án nhiễu và dàn ý tự luận để người học đọc xong có thể tự giải đúng gần như 100% các câu hỏi trong đề.";
+    case "stem_technical":
+      return "LOẠI TÀI LIỆU: Kỹ thuật / Lập trình / Toán - Tài chính định lượng. Giữ chính xác công thức, tên hàm/cú pháp, ý nghĩa từng biến số, điều kiện áp dụng và lỗi sai thường gặp.";
+    case "policy_handbook":
+      return "LOẠI TÀI LIỆU: Hướng dẫn quy trình / Thủ tục hành chính / Hợp đồng pháp lý. Hệ thống hóa thành các bước thực hiện tuần tự (Checklist thao tác), hồ sơ/thông tin bắt buộc, thời hạn và lưu ý tránh sai sót.";
+    case "lecture_slides":
+      return "LOẠI TÀI LIỆU: Slide bài giảng. Kết nối các ý gạch đầu dòng ngắn gọn trên slide thành kiến thức mạch lạc, giải thích rõ bản chất và mối liên hệ giữa các phần.";
     default:
-      return "LOẠI TÀI LIỆU: Tài liệu học thuật. Tập trung vào định nghĩa cốt lõi, cơ chế, luận điểm và dẫn chứng thực tế trong bài.";
+      return "LOẠI TÀI LIỆU: Giáo trình / Tài liệu học thuật. Tập trung vào khái niệm cốt lõi, cơ chế hoạt động, luận điểm chính và dẫn chứng xác thực xuyên suốt toàn bộ tài liệu.";
   }
 }
-

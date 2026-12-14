@@ -54,10 +54,10 @@ export interface UnitSources {
   resolve: (sourceId: number, claim?: string) => Source;
 }
 
-export function buildUnitSources(units: ParsedUnit[]): UnitSources {
+export function buildUnitSources(units: ParsedUnit[], budgetChars = BUDGET_CHARS): UnitSources {
   const n = units.length;
-  let perUnit = Math.max(MIN_CHARS_PER_UNIT, Math.floor(BUDGET_CHARS / Math.max(n, 1)));
-  if (perUnit * n > BUDGET_CHARS * 1.5) perUnit = Math.max(FLOOR_CHARS_PER_UNIT, Math.floor((BUDGET_CHARS * 1.5) / n));
+  let perUnit = Math.max(MIN_CHARS_PER_UNIT, Math.floor(budgetChars / Math.max(n, 1)));
+  if (perUnit * n > budgetChars * 1.5) perUnit = Math.max(FLOOR_CHARS_PER_UNIT, Math.floor((budgetChars * 1.5) / n));
   const binCount = Math.min(MAX_UNITS, n);
   const bins: ParsedUnit[][] = Array.from({ length: binCount }, (_, i) =>
     units.slice(Math.floor((i * n) / binCount), Math.floor(((i + 1) * n) / binCount)),

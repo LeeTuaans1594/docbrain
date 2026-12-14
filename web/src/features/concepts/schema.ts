@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Source } from "@/features/chat/citations";
+import type { DocArchetype } from "@/features/study/doc-profile";
 
 export const CONCEPTS_CACHE_KEY = "concepts" as const;
 
@@ -11,14 +12,42 @@ export const ConceptsLlmSchema = z.object({
     .array(
       z.object({
         title: z.string().min(1),
+        section: z.string().optional(),
         importance: z.enum(["core", "supporting"]),
         takeaway: z.string().min(1),
+        detailBullets: z.array(z.string().min(1)).max(8).optional(),
         selfCheckQuestion: z.string().min(1),
         sourceId: z.number().int().min(1),
       }),
     )
     .min(1)
-    .max(12),
+    .max(14),
+  keyTerms: z
+    .array(
+      z.object({
+        term: z.string().min(1),
+        translation: z.string().optional(),
+        definition: z.string().min(1),
+      }),
+    )
+    .max(10)
+    .optional(),
+});
+
+export const ExamSectionStudyLlmSchema = z.object({
+  blocks: z
+    .array(
+      z.object({
+        title: z.string().min(1),
+        importance: z.enum(["core", "supporting"]),
+        takeaway: z.string().min(1),
+        detailBullets: z.array(z.string().min(1)).min(2).max(8),
+        selfCheckQuestion: z.string().min(1),
+        coveredUids: z.array(z.string().min(1)).min(1),
+      }),
+    )
+    .min(1)
+    .max(6),
 });
 
 export const FeynmanLlmSchema = z.object({
@@ -36,11 +65,22 @@ export interface FeynmanResult {
   evaluatedAt: string;
 }
 
+export interface KeyTermInline {
+  term: string;
+  translation?: string;
+  definition: string;
+}
+
 export interface ConceptItem {
   id: number;
   title: string;
+  section?: string;
   importance: "core" | "supporting";
   takeaway: string;
+  /** Concrete bulleted rules, thresholds, steps, formulas, or essay outline points. */
+  detailBullets?: string[];
+  /** Human-readable question labels covered by this study block (for exam syllabi). */
+  coveredQuestions?: string[];
   selfCheckQuestion: string;
   source: Source;
   status: ConceptMasteryStatus;
@@ -49,8 +89,17 @@ export interface ConceptItem {
 }
 
 export interface ConceptsArtifact {
+  version?: number;
+  archetype?: DocArchetype;
   summaryLine: string;
   concepts: ConceptItem[];
+  coverageStats?: {
+    coveredCount: number;
+    totalCount: number;
+    percentage: number;
+  };
+  /** Compact inline terminology block (shown only for English or technical documents; replaces bloated standalone Glossary tab). */
+  keyTerms?: KeyTermInline[];
   generatedAt: string;
 }
 
@@ -79,4 +128,3 @@ export function computeConceptMastery(concepts: ConceptItem[]): {
     percent: Math.round((mastered / total) * 100),
   };
 }
-

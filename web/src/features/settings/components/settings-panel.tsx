@@ -1,20 +1,62 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { KeyRound, Loader2, LogOut, ShieldAlert, Trash2, User } from "lucide-react";
+import { CheckCircle2, ExternalLink, KeyRound, Loader2, LogOut, ShieldAlert, Sparkles, Trash2, User } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { signOutAction } from "@/features/auth/actions";
+import {
+  clearPersonalGeminiKeyAction,
+  savePersonalGeminiKeyAction,
+  type ByokStatus,
+} from "@/features/auth/byok-actions";
 import { changePasswordAction, wipeMyDataAction, type SettingsActionState } from "../actions";
 
 const initialPasswordState: SettingsActionState = {};
 
-/** F16: Account profile, password change, wipe all user data, and sign out. */
-export function SettingsPanel({ email, userId }: { email: string; userId: string }) {
+/** F16: Account profile, password change, personal free Gemini BYOK key, wipe user data, and sign out. */
+export function SettingsPanel({
+  email,
+  userId,
+  initialByok = { configured: false },
+}: {
+  email: string;
+  userId: string;
+  initialByok?: ByokStatus;
+}) {
   const [pwState, pwAction, pwPending] = useActionState(changePasswordAction, initialPasswordState);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [wiping, setWiping] = useState(false);
   const [wipeMsg, setWipeMsg] = useState<string | null>(null);
+
+  const [byok, setByok] = useState<ByokStatus>(initialByok);
+  const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const [savingKey, setSavingKey] = useState(false);
+  const [keyError, setKeyError] = useState<string | null>(null);
+
+  async function handleSaveByok(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingKey(true);
+    setKeyError(null);
+    const res = await savePersonalGeminiKeyAction(apiKeyDraft);
+    setSavingKey(false);
+    if (res.ok) {
+      setByok({ configured: true, masked: res.masked });
+      setApiKeyDraft("");
+      toast.success("Đã kích hoạt Gemini API Key cá nhân (HttpOnly Cookie an toàn)!");
+    } else {
+      setKeyError(res.error);
+    }
+  }
+
+  async function handleClearByok() {
+    setSavingKey(true);
+    await clearPersonalGeminiKeyAction();
+    setSavingKey(false);
+    setByok({ configured: false });
+    toast.success("Đã gỡ khóa cá nhân và quay về dùng hạn mức mặc định của hệ thống.");
+  }
 
   async function handleWipe() {
     setWiping(true);
@@ -104,6 +146,87 @@ export function SettingsPanel({ email, userId }: { email: string; userId: string
               {pwPending && <Loader2 className="size-4 animate-spin" />} Cập nhật mật khẩu
             </Button>
           </form>
+        </CardContent>
+      </Card>
+
+      {/* Optional Free-Tier Quota Scaling: Personal Google AI Studio Key (BYOK) */}
+      <Card className="rounded-2xl border-primary/25 bg-primary/[0.03] lg:col-span-2" data-testid="byok-card">
+        <CardContent className="space-y-3.5 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold text-foreground">
+              <Sparkles className="size-5 text-primary" aria-hidden />
+              <span>Gemini API Key cá nhân (Miễn phí 0đ — Tăng tốc &amp; Hạn mức riêng)</span>
+            </div>
+            {byok.configured ? (
+              <span
+                data-testid="byok-active-badge"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-xs font-semibold text-emerald-800 dark:text-emerald-300"
+              >
+                <CheckCircle2 className="size-3.5" aria-hidden />
+                Đang dùng khóa riêng: {byok.masked}
+              </span>
+            ) : (
+              <span className="whitespace-nowrap rounded-full border border-border bg-card px-2.5 py-0.5 text-xs text-muted-foreground">
+                Đang dùng hạn mức chung hệ thống
+              </span>
+            )}
+          </div>
+
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Khi mùa thi đông sinh viên truy cập, bạn có thể gắn khóa miễn phí từ{" "}
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-primary underline underline-offset-2"
+            >
+              Google AI Studio <ExternalLink className="size-3" aria-hidden />
+            </a>{" "}
+            (không cần thẻ ngân hàng, có riêng <b>1.500 lượt giải đề/ngày</b>). Khóa được lưu bảo mật trong{" "}
+            <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">HttpOnly Cookie</code>, tuyệt đối không lộ ra mã JavaScript trình duyệt.
+          </p>
+
+          <form onSubmit={(e) => void handleSaveByok(e)} className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <input
+              type="password"
+              value={apiKeyDraft}
+              onChange={(e) => setApiKeyDraft(e.target.value)}
+              placeholder={byok.configured ? "Nhập khóa AIza... mới để thay thế" : "Dán khóa Gemini API miễn phí (bắt đầu bằng AIza...)"}
+              aria-label="Gemini API Key cá nhân"
+              data-testid="byok-input"
+              autoComplete="off"
+              suppressHydrationWarning
+              className="h-9 min-w-0 flex-1 rounded-xl border border-input bg-background px-3 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <div className="flex shrink-0 items-center gap-2">
+              <Button
+                type="submit"
+                size="sm"
+                disabled={savingKey || apiKeyDraft.trim().length === 0}
+                data-testid="byok-save"
+              >
+                {savingKey && <Loader2 className="size-3.5 animate-spin" />} Lưu khóa riêng
+              </Button>
+              {byok.configured && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={savingKey}
+                  data-testid="byok-clear"
+                  onClick={() => void handleClearByok()}
+                >
+                  Gỡ khóa
+                </Button>
+              )}
+            </div>
+          </form>
+
+          {keyError && (
+            <p role="alert" className="text-xs font-medium text-destructive" data-testid="byok-error">
+              {keyError}
+            </p>
+          )}
         </CardContent>
       </Card>
 
