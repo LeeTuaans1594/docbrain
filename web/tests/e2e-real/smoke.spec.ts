@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { SIGNUP_TEST_USER, TEST_USER } from "./global-setup";
 
 const FIX = path.resolve(__dirname, "../fixtures");
-const IMG = path.resolve(__dirname, "../../../docs/images");
+const IMG = path.join(os.tmpdir(), "docbrain-e2e-screenshots");
+fs.mkdirSync(IMG, { recursive: true });
 
 test("REAL: đăng ký /signup → đăng nhập admin123@gmail.com (giữ nguyên UUID) → upload → hỏi đáp + tóm tắt + quiz", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
