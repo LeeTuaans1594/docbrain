@@ -12,7 +12,7 @@
  *    are strictly isolated into `category: "khac"` (`Khác`, `isNoise: true`).
  */
 
-import mlWeights from "./ml-weights.json";
+import { predictDocBrainMacro } from "@/features/analyzer/docbrain-net";
 
 export type DocumentCategory = string;
 
@@ -527,13 +527,9 @@ function inferOpenDomainTopic(
   };
 }
 
-const ML_TERM_INDEX: Map<string, number> = new Map(
-  mlWeights.terms.map((t, idx) => [t, idx]),
-);
-
 /**
- * ML05: Executes exact mathematical inference using the trained L2-normalized Word TF-IDF +
- * Logistic Regression parameters (`ml-weights.json` trained on 1,200 samples in `ml/src/topic_classifier.py`).
+ * Executes sub-millisecond inference via the unified Multi-Task Int8 Neural Network `DocBrain-Net`
+ * (`web/src/features/analyzer/docbrain-net-weights.json` trained in `ml/src/docbrain_net.py`).
  */
 export function predictWithTrainedMlWeights(rawText: string): {
   category: string;
@@ -541,68 +537,12 @@ export function predictWithTrainedMlWeights(rawText: string): {
   entropy: number;
   probabilities: Record<string, number>;
 } {
-  const folded = fold(rawText);
-  const tokens = folded.match(/\b[a-z0-9]{2,}\b/g) ?? [];
-  const tfCounts = new Map<number, number>();
-
-  for (let i = 0; i < tokens.length; i++) {
-    const uni = tokens[i]!;
-    const uIdx = ML_TERM_INDEX.get(uni);
-    if (uIdx !== undefined) tfCounts.set(uIdx, (tfCounts.get(uIdx) ?? 0) + 1);
-    if (i + 1 < tokens.length) {
-      const bi = `${uni} ${tokens[i + 1]!}`;
-      const bIdx = ML_TERM_INDEX.get(bi);
-      if (bIdx !== undefined) tfCounts.set(bIdx, (tfCounts.get(bIdx) ?? 0) + 1);
-    }
-  }
-
-  // Sublinear TF-IDF: (1 + ln(tf)) * idf, followed by L2 normalization
-  const sparseIdx: number[] = [];
-  const sparseVal: number[] = [];
-  let normSq = 0;
-  for (const [featIdx, count] of tfCounts.entries()) {
-    const idf = mlWeights.idf[featIdx] ?? 1;
-    const val = (1 + Math.log(count)) * idf;
-    sparseIdx.push(featIdx);
-    sparseVal.push(val);
-    normSq += val * val;
-  }
-  const norm = normSq > 0 ? Math.sqrt(normSq) : 1;
-
-  const logits: number[] = mlWeights.classes.map((_, cIdx) => {
-    const row = mlWeights.coef[cIdx]!;
-    let dot = mlWeights.intercept[cIdx] ?? 0;
-    for (let k = 0; k < sparseIdx.length; k++) {
-      dot += (row[sparseIdx[k]!] ?? 0) * (sparseVal[k]! / norm);
-    }
-    return dot;
-  });
-
-  const maxLogit = Math.max(...logits);
-  const exps = logits.map((z) => Math.exp(z - maxLogit));
-  const sumExp = exps.reduce((a, b) => a + b, 0) || 1;
-  const probs = exps.map((e) => e / sumExp);
-
-  let bestIdx = 0;
-  for (let i = 1; i < probs.length; i++) {
-    if (probs[i]! > probs[bestIdx]!) bestIdx = i;
-  }
-
-  const probabilities = Object.fromEntries(
-    mlWeights.classes.map((cls, i) => [cls, Math.round(probs[i]! * 10000) / 10000]),
-  );
-  const k = Math.max(probs.length, 2);
-  let ent = 0;
-  for (const p of probs) {
-    if (p > 1e-12) ent -= p * Math.log(p);
-  }
-  const normalizedEntropy = Math.round((ent / Math.log(k)) * 10000) / 10000;
-
+  const pred = predictDocBrainMacro(rawText);
   return {
-    category: mlWeights.classes[bestIdx] ?? "khac",
-    probability: probabilities[mlWeights.classes[bestIdx]!] ?? 0,
-    entropy: normalizedEntropy,
-    probabilities,
+    category: pred.domain,
+    probability: pred.domainProbability,
+    entropy: pred.domainEntropy,
+    probabilities: pred.domainProbabilities,
   };
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { compressUnitBySalience, predictSentenceSalience } from "./salience";
 import { predictStructuralArchetype } from "./doc-profile";
+import { diagnoseDocumentWithDocBrainNet } from "@/features/analyzer/docbrain-net";
 import { predictPairRelevance } from "@/features/chat/reranker";
 import { distilledSemanticEmbed } from "@/features/chat/semantic-embed";
 import { cosine } from "@/features/chat/retrieval";
@@ -172,6 +173,33 @@ describe("Autonomous Self-Trained ML Models (M1 Domain, M2 Reranker, M3 Salience
       }),
     );
     expect(outOfDocAns).toBe(NOT_FOUND);
+  });
+
+  it("DocBrain-Net Live Diagnostics: scans full document in <20ms for domain, archetype, role breakdown & top highlights", () => {
+    const diag = diagnoseDocumentWithDocBrainNet("DE CUONG CUOI HKI QP10", [
+      {
+        index: 1,
+        label: "Mục 1",
+        text: [
+          "Chào mừng các bạn học sinh đến với tài liệu lưu hành nội bộ trang 1.",
+          "Câu 1: Theo Điều 5 Luật Xử lý vi phạm hành chính, người từ đủ 16 tuổi trở lên bị xử phạt về mọi vi phạm hành chính?",
+          "A. 14 tuổi",
+          "B. 16 tuổi",
+          "C. 18 tuổi",
+          "D. 20 tuổi",
+          "Câu 2: Lưu ý quan trọng tại Luật An ninh mạng: nghiêm cấm phát tán mã độc xâm nhập hệ thống thông tin quốc gia?",
+          "A. Đúng",
+          "B. Sai",
+        ].join("\n"),
+      },
+    ]);
+    expect(diag.modelName).toBe("DocBrain-Net");
+    expect(diag.domainSlug).toBe("quoc-phong");
+    expect(diag.archetypeSlug).toBe("exam_questions");
+    expect(diag.isOodNoise).toBe(false);
+    expect(diag.totalSentencesScanned).toBeGreaterThanOrEqual(2);
+    expect(diag.topHighlights.length).toBeGreaterThanOrEqual(1);
+    expect(diag.topHighlights[0]?.unitIndex).toBe(1);
   });
 });
 

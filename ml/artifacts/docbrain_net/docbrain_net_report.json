@@ -1,0 +1,428 @@
+{
+  "model_name": "DocBrain-Net",
+  "version": "1.0.0-int8",
+  "total_pipeline_seconds": 67.47,
+  "zero_leakage_audit": {
+    "macro_group_overlap": 0,
+    "macro_hash_overlap": 0,
+    "micro_group_overlap": 0,
+    "micro_hash_overlap": 0
+  },
+  "dataset_summary": {
+    "macro_documents_total": 2400,
+    "macro_train_val_test": [
+      1680,
+      360,
+      360
+    ],
+    "macro_domains": 10,
+    "macro_archetypes": 6,
+    "micro_sentences_total": 960,
+    "micro_train_val_test": [
+      672,
+      144,
+      144
+    ],
+    "micro_pedagogical_roles": 6,
+    "reranker_pairs_total": 288,
+    "bilingual_concept_families": 36,
+    "long_page_compression_docs": 30
+  },
+  "parameter_efficiency": {
+    "macro_multitask_params": 117616,
+    "equivalent_single_task_mlp_params": 233680,
+    "multitask_param_reduction_pct": 49.67,
+    "micro_salience_params": 39030,
+    "bilingual_projector_params": 48636,
+    "total_neural_params": 205294
+  },
+  "macro_heldout_metrics": {
+    "domain_test_macro_f1_fp32": 0.939,
+    "domain_test_macro_f1_int8": 0.939,
+    "archetype_test_macro_f1_fp32": 1.0,
+    "archetype_test_macro_f1_int8": 1.0,
+    "joint_exact_match_fp32": 0.9389,
+    "joint_exact_match_int8": 0.9389,
+    "cv5_domain_macro_f1_mean": 0.8754,
+    "cv5_domain_macro_f1_std": 0.0175,
+    "cv5_archetype_macro_f1_mean": 1.0,
+    "cv5_archetype_macro_f1_std": 0.0,
+    "cv5_joint_exact_match_mean": 0.8892,
+    "domain_confusion_matrix": [
+      [
+        34,
+        2,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        34,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0
+      ],
+      [
+        0,
+        0,
+        32,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        2
+      ],
+      [
+        0,
+        0,
+        0,
+        34,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2
+      ],
+      [
+        2,
+        0,
+        0,
+        1,
+        33,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        2,
+        0,
+        0,
+        1,
+        33,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        2,
+        1,
+        0,
+        0,
+        32,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        36,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        35,
+        1
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        35
+      ]
+    ],
+    "archetype_confusion_matrix": [
+      [
+        60,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        60,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        60,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        60,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        60,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        0,
+        60
+      ]
+    ]
+  },
+  "micro_salience_metrics": {
+    "test_macro_f1_fp32": 0.8664,
+    "test_macro_f1_int8": 0.8664,
+    "test_accuracy_int8": 0.875,
+    "ece_before_temp_scaling": 0.30356,
+    "ece_after_temp_scaling": 0.08837,
+    "optimal_temperature": 0.45
+  },
+  "calibration_and_ood": {
+    "optimal_temperature_domain": 0.4562,
+    "optimal_temperature_archetype": 0.45,
+    "domain_ece_uncalibrated": 0.19249,
+    "domain_ece_calibrated": 0.03328,
+    "domain_brier_uncalibrated": 0.13115,
+    "domain_brier_calibrated": 0.08369,
+    "ood_noise_detection_roc_auc": 0.9984
+  },
+  "quantization_ablation": {
+    "fp32_weight_matrices_kb": 2076.99,
+    "int8_weight_matrices_kb": 266.55,
+    "matrix_compression_reduction_pct": 87.17,
+    "total_unified_web_bundle_kb": 332.71,
+    "domain_f1_delta_int8_vs_fp32": 0.0,
+    "salience_f1_delta_int8_vs_fp32": 0.0
+  },
+  "downstream_utility_benchmarks": {
+    "long_page_compression_38pct_budget": {
+      "num_long_pages": 30,
+      "naive_prefix_slice_retention": 0.3,
+      "docbrain_net_salience_retention": 1.0,
+      "retention_lift_points": 70.0
+    },
+    "answer_type_salience_reranker": {
+      "scenario_overlap": 0,
+      "lexical_baseline_hit_at_1": 0.5,
+      "lexical_baseline_mrr": 0.75,
+      "docbrain_net_reranker_hit_at_1": 1.0,
+      "docbrain_net_reranker_mrr": 1.0,
+      "test_roc_auc": 1.0
+    },
+    "bilingual_768d_crosslingual_retrieval": {
+      "num_crosslingual_queries": 72,
+      "random_hash_recall_at_1": 0.0278,
+      "docbrain_net_int8_recall_at_1": 0.8056,
+      "docbrain_net_int8_recall_at_3": 0.8889,
+      "docbrain_net_int8_mrr": 0.8511
+    }
+  },
+  "six_model_benchmark": [
+    {
+      "model": "Multinomial Naive Bayes",
+      "domain_macro_f1": 0.9222,
+      "archetype_macro_f1": 0.8822,
+      "joint_exact_match": 0.8528,
+      "domain_ece": 0.0551,
+      "fit_ms": 40.3,
+      "infer_per_doc_ms": 0.024
+    },
+    {
+      "model": "Random Forest (200 Trees)",
+      "domain_macro_f1": 0.9168,
+      "archetype_macro_f1": 0.9694,
+      "joint_exact_match": 0.9083,
+      "domain_ece": 0.28969,
+      "fit_ms": 5853.1,
+      "infer_per_doc_ms": 0.294
+    },
+    {
+      "model": "Calibrated Linear SVM",
+      "domain_macro_f1": 0.9141,
+      "archetype_macro_f1": 1.0,
+      "joint_exact_match": 0.9139,
+      "domain_ece": 0.06981,
+      "fit_ms": 1107.8,
+      "infer_per_doc_ms": 0.0791
+    },
+    {
+      "model": "Single-Task Logistic Regression",
+      "domain_macro_f1": 0.9278,
+      "archetype_macro_f1": 1.0,
+      "joint_exact_match": 0.9278,
+      "domain_ece": 0.25024,
+      "fit_ms": 493.5,
+      "infer_per_doc_ms": 0.012
+    },
+    {
+      "model": "Single-Task MLP (2 Separate 96-Unit Trunks)",
+      "domain_macro_f1": 0.9222,
+      "archetype_macro_f1": 0.9722,
+      "joint_exact_match": 0.9056,
+      "domain_ece": 0.13561,
+      "fit_ms": 3057.9,
+      "infer_per_doc_ms": 0.0113
+    },
+    {
+      "model": "DocBrain-Net (Shared-Trunk Multi-Task MLP + Temp. Scaling)",
+      "domain_macro_f1": 0.939,
+      "archetype_macro_f1": 1.0,
+      "joint_exact_match": 0.9389,
+      "domain_ece": 0.03328,
+      "fit_ms": 5469.3,
+      "infer_per_doc_ms": 0.0036
+    }
+  ],
+  "feature_stream_ablation": [
+    {
+      "variant": "Lexical TF-IDF Stream Only (1200d)",
+      "domain_macro_f1": 0.9223,
+      "archetype_macro_f1": 0.8506,
+      "joint_exact_match": 0.8194
+    },
+    {
+      "variant": "Structural Density Stream Only (8d)",
+      "domain_macro_f1": 0.1384,
+      "archetype_macro_f1": 1.0,
+      "joint_exact_match": 0.1472
+    },
+    {
+      "variant": "Full Hybrid Multi-Task Fusion (1208d DocBrain-Net)",
+      "domain_macro_f1": 0.939,
+      "archetype_macro_f1": 1.0,
+      "joint_exact_match": 0.9389
+    }
+  ],
+  "training_curves": [
+    {
+      "epoch": 1,
+      "train_joint_loss": 1.9164,
+      "val_domain_f1": 0.8892,
+      "val_archetype_f1": 0.9749
+    },
+    {
+      "epoch": 4,
+      "train_joint_loss": 0.3483,
+      "val_domain_f1": 0.9165,
+      "val_archetype_f1": 1.0
+    },
+    {
+      "epoch": 8,
+      "train_joint_loss": 0.3114,
+      "val_domain_f1": 0.9273,
+      "val_archetype_f1": 1.0
+    },
+    {
+      "epoch": 12,
+      "train_joint_loss": 0.3017,
+      "val_domain_f1": 0.9245,
+      "val_archetype_f1": 1.0
+    },
+    {
+      "epoch": 16,
+      "train_joint_loss": 0.3003,
+      "val_domain_f1": 0.9301,
+      "val_archetype_f1": 1.0
+    },
+    {
+      "epoch": 20,
+      "train_joint_loss": 0.2972,
+      "val_domain_f1": 0.9301,
+      "val_archetype_f1": 1.0
+    },
+    {
+      "epoch": 24,
+      "train_joint_loss": 0.2961,
+      "val_domain_f1": 0.9303,
+      "val_archetype_f1": 1.0
+    },
+    {
+      "epoch": 28,
+      "train_joint_loss": 0.2938,
+      "val_domain_f1": 0.9277,
+      "val_archetype_f1": 1.0
+    },
+    {
+      "epoch": 32,
+      "train_joint_loss": 0.2942,
+      "val_domain_f1": 0.9331,
+      "val_archetype_f1": 1.0
+    },
+    {
+      "epoch": 36,
+      "train_joint_loss": 0.293,
+      "val_domain_f1": 0.9358,
+      "val_archetype_f1": 1.0
+    },
+    {
+      "epoch": 40,
+      "train_joint_loss": 0.2918,
+      "val_domain_f1": 0.9303,
+      "val_archetype_f1": 1.0
+    },
+    {
+      "epoch": 44,
+      "train_joint_loss": 0.2937,
+      "val_domain_f1": 0.9359,
+      "val_archetype_f1": 1.0
+    },
+    {
+      "epoch": 48,
+      "train_joint_loss": 0.2927,
+      "val_domain_f1": 0.933,
+      "val_archetype_f1": 1.0
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+[
+  {
+    "model": "Multinomial Naive Bayes",
+    "domain_macro_f1": 0.9222,
+    "archetype_macro_f1": 0.8822,
+    "joint_exact_match": 0.8528,
+    "domain_ece": 0.0551,
+    "fit_ms": 40.3,
+    "infer_per_doc_ms": 0.024
+  },
+  {
+    "model": "Random Forest (200 Trees)",
+    "domain_macro_f1": 0.9168,
+    "archetype_macro_f1": 0.9694,
+    "joint_exact_match": 0.9083,
+    "domain_ece": 0.28969,
+    "fit_ms": 5853.1,
+    "infer_per_doc_ms": 0.294
+  },
+  {
+    "model": "Calibrated Linear SVM",
+    "domain_macro_f1": 0.9141,
+    "archetype_macro_f1": 1.0,
+    "joint_exact_match": 0.9139,
+    "domain_ece": 0.06981,
+    "fit_ms": 1107.8,
+    "infer_per_doc_ms": 0.0791
+  },
+  {
+    "model": "Single-Task Logistic Regression",
+    "domain_macro_f1": 0.9278,
+    "archetype_macro_f1": 1.0,
+    "joint_exact_match": 0.9278,
+    "domain_ece": 0.25024,
+    "fit_ms": 493.5,
+    "infer_per_doc_ms": 0.012
+  },
+  {
+    "model": "Single-Task MLP (2 Separate 96-Unit Trunks)",
+    "domain_macro_f1": 0.9222,
+    "archetype_macro_f1": 0.9722,
+    "joint_exact_match": 0.9056,
+    "domain_ece": 0.13561,
+    "fit_ms": 3057.9,
+    "infer_per_doc_ms": 0.0113
+  },
+  {
+    "model": "DocBrain-Net (Shared-Trunk Multi-Task MLP + Temp. Scaling)",
+    "domain_macro_f1": 0.939,
+    "archetype_macro_f1": 1.0,
+    "joint_exact_match": 0.9389,
+    "domain_ece": 0.03328,
+    "fit_ms": 5469.3,
+    "infer_per_doc_ms": 0.0036
+  }
+]

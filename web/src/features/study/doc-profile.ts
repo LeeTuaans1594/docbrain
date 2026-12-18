@@ -1,4 +1,4 @@
-import archetypeWeights from "./archetype-weights.json";
+import { predictDocBrainMacro } from "@/features/analyzer/docbrain-net";
 import type { ExtractedExamBank, ParsedUnit } from "@/features/documents/types";
 
 export type DocLanguage = "en" | "vi";
@@ -42,12 +42,8 @@ const FORMULA_RE =
 const LEGAL_OR_POLICY_RE =
   /\b(hợp\s*đồng|bên\s*a|bên\s*b|điều\s*khoản|nghĩa\s*vụ|quyền\s*lợi|bồi\s*thường|chấm\s*dứt|luật\s*số|nghị\s*định|hướng\s*dẫn|quy\s*trình|thủ\s*tục|hồ\s*sơ|biểu\s*mẫu|thông\s*tin\s*cơ\s*sở|bước\s*\d+|quy\s*định|agreement|contract|hereby|liability|clause|whereas|party\s+a|party\s+b|procedure|guideline|checklist)\b/gi;
 
-const STEP_MARKER_RE =
-  /(\bbước\s*\d+|\bstep\s*\d+|\bhồ\s*sơ|\bbiểu\s*mẫu|\bthủ\s*tục|\bquy\s*trình|\bchecklist|\bdeadline|\bthời\s*hạn)/gi;
-
 /**
- * M1-Archetype: Predicts structural document archetype in <0.1ms using trained 8-feature
- * Logistic Regression weights (`archetype-weights.json`, 97.13% Test Macro-F1 on disjoint families).
+ * Predicts structural document archetype via `DocBrain-Net` Head 1B (Shared-Trunk Multi-Task Int8 MLP).
  */
 export function predictStructuralArchetype(
   units: ParsedUnit[],
@@ -56,49 +52,15 @@ export function predictStructuralArchetype(
   const nUnits = Math.max(units.length, 1);
   const totalChars = units.reduce((s, u) => s + u.text.length, 0);
   const avgChars = totalChars / nUnits;
-  const wordCount = Math.max((sampleText.match(/[\p{L}\p{N}]+/gu) ?? []).length, 1);
-  const per100Words = 100 / wordCount;
-
   const slideCount = units.filter((u) => /^Slide\s+\d+/i.test(u.label)).length;
-  const qStems = (sampleText.match(/\b(?:câu|question)\s+\d+[.:)]/gi) ?? []).length;
-  const optPrefixes = (sampleText.match(/(?:^|\s)[A-D][.)]\s+\S+/gm) ?? []).length;
-  const codeHits = (sampleText.match(CODE_RE) ?? []).length;
-  const mathHits = (sampleText.match(FORMULA_RE) ?? []).length;
-  const stepHits = (sampleText.match(STEP_MARKER_RE) ?? []).length;
-
-  const feats = [
-    Math.min(1, nUnits / 35),
-    Math.min(1, avgChars / 2400),
-    slideCount / nUnits,
-    Math.min(1, (qStems * per100Words) / 3.5),
-    Math.min(1, (optPrefixes * per100Words) / 8.0),
-    Math.min(1, (codeHits * per100Words) / 4.5),
-    Math.min(1, (mathHits * per100Words) / 3.5),
-    Math.min(1, (stepHits * per100Words) / 3.0),
-  ];
-
-  const logits = archetypeWeights.classes.map((_, cIdx) => {
-    const row = archetypeWeights.coef[cIdx]!;
-    let dot = archetypeWeights.intercept[cIdx] ?? 0;
-    for (let i = 0; i < feats.length; i++) {
-      dot += (row[i] ?? 0) * feats[i]!;
-    }
-    return dot;
+  const pred = predictDocBrainMacro(sampleText, {
+    unitCount: nUnits,
+    avgChars,
+    slideRatio: slideCount / nUnits,
   });
-
-  const maxL = Math.max(...logits);
-  const exps = logits.map((z) => Math.exp(z - maxL));
-  const sumE = exps.reduce((a, b) => a + b, 0) || 1;
-  const probs = exps.map((e) => e / sumE);
-
-  let bestIdx = 0;
-  for (let i = 1; i < probs.length; i++) {
-    if (probs[i]! > probs[bestIdx]!) bestIdx = i;
-  }
-
   return {
-    archetype: (archetypeWeights.classes[bestIdx] as DocArchetype) ?? "textbook_monograph",
-    probability: Math.round(probs[bestIdx]! * 10000) / 10000,
+    archetype: pred.archetype,
+    probability: pred.archetypeProbability,
   };
 }
 

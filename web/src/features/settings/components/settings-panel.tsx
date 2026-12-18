@@ -190,7 +190,7 @@ export function SettingsPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-semibold text-foreground">
               <Cpu className="size-5 text-primary" aria-hidden />
-              <span>Động cơ AI Tự chủ (5 Mô hình ML Tự Huấn luyện Cục bộ)</span>
+              <span>Động cơ AI Tự chủ — Mô hình Mạng Nơ-ron Đa nhiệm DocBrain-Net (Int8)</span>
             </div>
             <span
               data-testid="active-ai-mode-badge"
@@ -202,15 +202,15 @@ export function SettingsPanel({
               )}
             >
               <CheckCircle2 className="size-3.5" aria-hidden />
-              {aiMode === "autonomous" ? "Đang chạy: Tự chủ 0-Token (<20ms)" : "Đang chạy: Tự động Hybrid"}
+              {aiMode === "autonomous" ? "Đang chạy: DocBrain-Net 0-Token (<2ms)" : "Đang chạy: Tự động Hybrid"}
             </span>
           </div>
 
           <p className="text-xs leading-relaxed text-muted-foreground">
-            DocBrain tích hợp sẵn <b>5 mô hình học máy tự huấn luyện</b> chạy trực tiếp dưới <code>1ms</code> (Phân loại
-            10 chuyên ngành · Nhận diện 6 thể loại · Vector song ngữ 768 chiều · Xếp hạng kiểu đáp án · Chấm điểm trọng
-            tâm 6 vai trò). Bạn có thể chuyển sang chế độ <b>Tự chủ 0-Token</b> để học tập hoàn toàn độc lập không gọi
-            bất kỳ API ngoài nào.
+            DocBrain tích hợp trực tiếp mạng nơ-ron đa nhiệm tự huấn luyện <b>DocBrain-Net (v1.0-int8 · ~333 KB)</b>{" "}
+            chạy dưới <code>1ms</code> để phân tích đồng thời 10 chuyên ngành, 6 thể loại cấu trúc, lọc nhiễu Shannon
+            Entropy, chấm điểm 6 vai trò câu sư phạm và ánh xạ vector song ngữ 768 chiều. Bạn có thể bật chế độ{" "}
+            <b>Tự chủ 0-Token</b> để trải nghiệm hệ thống vận hành độc lập không gọi bất kỳ API ngoài nào.
           </p>
 
           <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Chế độ vận hành AI">

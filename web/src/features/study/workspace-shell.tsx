@@ -140,7 +140,7 @@ export function ViewerReadingContainer({ children }: { children: ReactNode }) {
   return (
     <div
       className={cn(
-        "transition-all duration-200",
+        "min-w-0 transition-all duration-200",
         isReaderZoomed ? "mx-auto w-full max-w-4xl" : "w-full",
       )}
     >
@@ -168,7 +168,7 @@ export function WorkspaceBodyGrid({
   }
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.04fr)_minmax(480px,0.96fr)] xl:grid-cols-[minmax(0,1.06fr)_minmax(520px,0.94fr)]">
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1.04fr)_minmax(480px,0.96fr)] xl:grid-cols-[minmax(0,1.06fr)_minmax(520px,0.94fr)]">
       {viewerBody}
       {studyPanel}
     </div>

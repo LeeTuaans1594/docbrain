@@ -229,7 +229,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
     <ViewerReadingContainer>
       <div className="flex h-[calc(100vh-8.5rem)] min-h-[560px] flex-col overflow-hidden rounded-xl border bg-card shadow-2xs">
         {/* Compact Sticky Reader Toolbar: Full-Text Searchable TOC + Page Stepper + Zoom Button */}
-        <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b bg-muted/25 px-3.5 py-2">
+        <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b bg-muted/25 px-3 py-2 sm:flex-nowrap sm:gap-2 sm:px-3.5">
           <div className="relative flex items-center gap-2" ref={tocRef}>
             <button
               type="button"

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { CategoryBadge } from "@/features/classification/components/category-badge";
+import { diagnoseDocumentWithDocBrainNet } from "@/features/analyzer/docbrain-net";
+import { DocBrainNetInspector } from "@/features/analyzer/components/docbrain-net-inspector";
 import { StudyGuideToolbar } from "@/features/study/study-guide-toolbar";
 import { StudyPanel } from "@/features/study/study-panel";
 import type { WorkspaceTab } from "@/features/study/workspace-state";
@@ -32,7 +34,11 @@ export async function DocumentHeaderBar({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const data = await getMyDocument(id);
   if (!data) notFound();
-  const { doc, classification } = data;
+  const { doc, units, classification } = data;
+  const diagnosticReport =
+    doc.status === "ready" && units.length > 0
+      ? diagnoseDocumentWithDocBrainNet(doc.title, units)
+      : null;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2.5 shadow-2xs sm:flex-nowrap sm:gap-2.5 sm:px-4">
@@ -53,6 +59,7 @@ export async function DocumentHeaderBar({ params }: { params: Promise<{ id: stri
 
       <div className="order-2 flex w-full flex-wrap items-center justify-end gap-1 sm:order-3 sm:w-auto sm:shrink-0 sm:gap-2">
         {classification && <CategoryBadge classification={classification} compact />}
+        {diagnosticReport && <DocBrainNetInspector documentId={doc.id} report={diagnosticReport} />}
         {doc.status === "ready" ? (
           <StudyGuideToolbar
             documentId={doc.id}
