@@ -13,7 +13,17 @@ import {
 
 export const CLASSIFICATION_ARTIFACT_KEY = "classification";
 const CLASSIFIER_CACHE_VERSION = 2;
-const CORE_SLUGS = ["cntt", "toan", "kinh-te", "khoa-hoc", "xa-hoi", "quoc-phong", "hanh-chinh"];
+const CORE_SLUGS = [
+  "cntt",
+  "toan",
+  "kinh-te",
+  "khoa-hoc",
+  "xa-hoi",
+  "quoc-phong",
+  "hanh-chinh",
+  "ngoai-ngu",
+  "y-duoc",
+];
 
 export interface ClassifiedDocument {
   doc: DocumentRecord;
@@ -75,11 +85,15 @@ export async function getOrClassifyDocument(
   const fullText = units.map((u) => `${u.label}\n${u.text}`).join("\n\n");
   let classification = classifyDocumentText(doc.title, fullText);
 
-  // Stage 2: LLM decides for novel real-world topics, and for weak (single-keyword) core matches
+  // Stage 2: Trust calibrated 10-class Local ML (`>= 0.70`) and coherent Open-Domain (`>= 0.80`) with 0 API tokens;
+  // only query external LLM when local evidence is ambiguous (`< 0.70`) or uncategorized non-gibberish text.
   const wordCount = (fullText.match(/[\p{L}\p{N}]+/gu) ?? []).length;
   const isCoreUniversity = CORE_SLUGS.includes(classification.category);
+  const isConfidentOpenDomain =
+    !isCoreUniversity && classification.category !== "khac" && !classification.isNoise && classification.confidence >= 0.8;
   const isWeakCore = isCoreUniversity && classification.confidence < 0.7;
   if (
+    !isConfidentOpenDomain &&
     (!isCoreUniversity || isWeakCore) &&
     wordCount >= 12 &&
     classification.confidence < 0.93 &&

@@ -1,6 +1,7 @@
 import type { ParsedUnit } from "@/features/documents/types";
 import type { Source } from "@/features/chat/citations";
 import { splitSentences } from "@/features/documents/chunker";
+import { compressUnitBySalience, predictSentenceSalience } from "./salience";
 
 const MAX_UNITS = 24;
 
@@ -17,7 +18,9 @@ export function extractRepresentativeSnippet(u: ParsedUnit): string {
     .filter(Boolean);
 
   const nonHeading = candidates.filter((c) => !headingSuffix || c.toLowerCase() !== headingSuffix);
+  const substantive = nonHeading.filter((c) => c.length >= 28 && predictSentenceSalience(c).role !== "boilerplate");
   const best =
+    substantive[0] ??
     nonHeading.find((c) => c.length >= 28) ??
     nonHeading[0] ??
     candidates[0] ??
@@ -73,8 +76,8 @@ export function buildUnitSources(units: ParsedUnit[], budgetChars = BUDGET_CHARS
     sources.push({ sid, unitStart: first.index, unitEnd: last.index, label, snippet: extractRepresentativeSnippet(first) });
     const body =
       members.length === 1
-        ? first.text.slice(0, perUnit)
-        : members.map((u) => `(${u.label}) ${u.text.slice(0, perUnit)}`).join("\n");
+        ? compressUnitBySalience(first.text, perUnit)
+        : members.map((u) => `(${u.label}) ${compressUnitBySalience(u.text, perUnit)}`).join("\n");
     lines.push(`[S${sid}] (${label})\n${body}`);
   });
 

@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { compressUnitBySalience, predictSentenceSalience } from "./salience";
+import { predictPairRelevance } from "@/features/chat/reranker";
+import { predictWithTrainedMlWeights } from "@/features/classification/classifier";
+import { ResilientHybridLlm } from "@/server/adapters/autonomous/resilient-llm";
+import { EMBEDDING_DIM, type LlmPort } from "@/server/ports/llm";
+
+describe("Autonomous Self-Trained ML Models (M1 Domain, M2 Reranker, M3 Salience & Zero-Token Survival)", () => {
+  it("M1: 10-class ml-weights.json predicts GDQPAN, Administrative, IELTS/TOEIC, and Medical domains with low entropy", () => {
+    const gdqp = predictWithTrainedMlWeights(
+      "Đề cương Giáo dục quốc phòng và an ninh QP10: bảo vệ an ninh mạng và trật tự an toàn giao thông đường bộ",
+    );
+    expect(gdqp.category).toBe("quoc-phong");
+    expect(gdqp.probability).toBeGreaterThan(0.45);
+    expect(gdqp.entropy).toBeLessThan(0.75);
+
+    const med = predictWithTrainedMlWeights(
+      "Dược lý học lâm sàng, dược động học hấp thu chuyển hóa thải trừ kháng sinh và chỉ số huyết áp bệnh nhân",
+    );
+    expect(med.category).toBe("y-duoc");
+    expect(med.probability).toBeGreaterThan(0.45);
+  });
+
+  it("M3: predictSentenceSalience & compressUnitBySalience preserve bottom-of-page laws/formulas while dropping boilerplate", () => {
+    const boiler = predictSentenceSalience(
+      "Chào mừng các bạn sinh viên quay trở lại với tài liệu lưu hành nội bộ trang 12 trên tổng số 85 bản quyền.",
+    );
+    const trap = predictSentenceSalience(
+      "Lưu ý quan trọng: người từ đủ 14 tuổi đến dưới 16 tuổi CHỈ bị xử phạt vi phạm hành chính về hành vi cố ý.",
+    );
+    expect(boiler.role).toBe("boilerplate");
+    expect(trap.utilityScore).toBeGreaterThan(boiler.utilityScore + 0.4);
+
+    const filler = Array.from(
+      { length: 8 },
+      (_, i) =>
+        `Lời nói đầu phần ${i + 1}: cảm ơn quý bạn đọc đã theo dõi trang in thử nghiệm lưu hành nội bộ học kỳ này.`,
+    ).join(" ");
+    const anchor = "Chương 4: Quy định xử phạt vi phạm hành chính.";
+    const criticalBottomRule =
+      "Theo Điều 5 Luật Xử lý vi phạm hành chính, người từ đủ 16 tuổi trở lên bị xử phạt về mọi vi phạm hành chính.";
+    const longPage = `${anchor}\n${filler}\n${criticalBottomRule}`;
+
+    const compressed = compressUnitBySalience(longPage, 280);
+    expect(compressed.length).toBeLessThanOrEqual(280);
+    expect(compressed).toContain("16 tuổi");
+  });
+
+  it("M2: predictPairRelevance ranks statutory age answer passage above keyword-echo question distractors", () => {
+    const q = "Người bao nhiêu tuổi bị xử phạt về mọi vi phạm hành chính?";
+    const pGold = predictPairRelevance(
+      q,
+      "Điều 5: Đối tượng bị xử phạt",
+      "Theo Điều 5 Luật Xử lý vi phạm hành chính, người từ đủ 16 tuổi trở lên bị xử phạt về mọi vi phạm hành chính.",
+    );
+    const pDistractor = predictPairRelevance(
+      q,
+      "Câu hỏi thảo luận",
+      "Câu hỏi ôn tập: Người bị xử phạt về mọi vi phạm hành chính cần nâng cao ý thức tự giác chấp hành pháp luật.",
+    );
+    expect(pGold).toBeGreaterThan(pDistractor + 0.15);
+  });
+
+  it("Gate 5: ResilientHybridLlm survives total HTTP 429 quota exhaustion via 0-token AutonomousExtractiveLlm", async () => {
+    const err429 = Object.assign(new Error("429 RESOURCE_EXHAUSTED"), { status: 429 });
+    const throttledPrimary: LlmPort = {
+      name: "gemini",
+      async embed() {
+        throw err429;
+      },
+      async *streamText() {
+        yield* [];
+        throw err429;
+      },
+      async generateJson() {
+        throw err429;
+      },
+    };
+
+    const resilient = new ResilientHybridLlm(throttledPrimary);
+    const vecs = await resilient.embed(["Kiến trúc HNSW tìm kiếm vector logarit"], "query");
+    expect(vecs[0]?.length).toBe(EMBEDDING_DIM);
+
+    const summarySchema = z.object({
+      overview: z.string(),
+      bullets: z.array(z.object({ heading: z.string(), body: z.string(), sourceId: z.number() })),
+    });
+    const sum = await resilient.generateJson(
+      {
+        system: "Bạn là trợ giảng DocBrain.",
+        prompt:
+          "YÊU CẦU CẤP ĐỘ: Tóm tắt 30 giây\n\nĐOẠN TRÍCH:\n[S1] (Bài 4)\nTheo Điều 5 Luật Xử lý vi phạm hành chính, người từ đủ 16 tuổi trở lên bị xử phạt về mọi vi phạm hành chính.",
+      },
+      summarySchema,
+    );
+    expect(sum.bullets[0]?.body).toContain("16 tuổi");
+
+    // Blind external exam solving MUST NOT silently fabricate answers on 429 (`Gate 2` Zero False-Confidence)
+    await expect(
+      resilient.generateJson(
+        { system: "Exam solver", prompt: "EXAM_SOLVE_BATCH\nID=1: Câu hỏi mù" },
+        z.object({ items: z.array(z.unknown()) }),
+      ),
+    ).rejects.toThrow("429");
+  });
+});
+

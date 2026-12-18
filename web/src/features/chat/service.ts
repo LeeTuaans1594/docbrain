@@ -10,6 +10,7 @@ import { statusOf } from "@/server/retry";
 import type { SessionUser } from "@/server/dal/session";
 import { buildQaPrompt, EXAM_TUTOR_QA_SYSTEM, NOT_FOUND, QA_SYSTEM, questionLanguage } from "./prompts";
 import { makeSnippet, unitLabel, type Source } from "./citations";
+import { predictPairRelevance } from "./reranker";
 
 export const askInput = z.object({
   question: z.string().trim().min(2).max(1000),
@@ -112,15 +113,20 @@ export async function prepareAnswer(
         d.id,
         retrievalQuery,
         qvec,
-        targetDocs.length > 1 ? 4 : TOP_K,
+        targetDocs.length > 1 ? 6 : TOP_K + 4,
       );
-      return docHits.map((h) => ({
-        doc: d,
-        hit: {
-          ...h,
-          score: h.score + (isPrimary ? 0.002 : 0),
-        },
-      }));
+      return docHits.map((h) => {
+        // Apply self-trained 0-token Answer-Type Reranker (`reranker-weights.json`) to boost statutory ages,
+        // articles, formulas, deadlines, and definitions matching the user's exact question intent
+        const rerankProb = predictPairRelevance(question, d.title, h.content);
+        return {
+          doc: d,
+          hit: {
+            ...h,
+            score: h.score + rerankProb * 0.015 + (isPrimary ? 0.002 : 0),
+          },
+        };
+      });
     }),
   );
 

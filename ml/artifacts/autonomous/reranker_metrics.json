@@ -1,0 +1,24 @@
+{
+  "task": "Supervised Pairwise Answer-Type QA Reranking (0-Token FTS & Hybrid RAG Boost)",
+  "num_scenarios": 24,
+  "num_queries": 72,
+  "num_pairs": 288,
+  "query_overlap_train_test": 0,
+  "baseline_lexical_hit_at_1": 0.5,
+  "baseline_lexical_mrr": 0.75,
+  "trained_reranker_hit_at_1": 1.0,
+  "trained_reranker_mrr": 1.0,
+  "test_roc_auc": 1.0,
+  "feature_weights": {
+    "lexical_hit_ratio": 3.30129,
+    "bigram_hit_ratio": 0.0,
+    "heading_hit_ratio": 4.94939,
+    "number_code_match": 2.60223,
+    "age_quantity_affinity": 2.629,
+    "statutory_article_affinity": 1.39725,
+    "time_duration_affinity": 2.85636,
+    "formula_code_affinity": 2.59265,
+    "definition_concept_affinity": 2.09275,
+    "info_density": 0.0
+  }
+}

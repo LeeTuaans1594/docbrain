@@ -1,15 +1,17 @@
-# `ml/` — Huấn luyện Mô hình AI/ML Tự chủ & Đánh giá Truy xuất cho DocBrain
+# `ml/` — Huấn luyện Bộ Mô hình AI/ML Tự chủ & Đánh giá Truy xuất cho DocBrain
 
-Thư mục `ml/` chứa pipeline huấn luyện mô hình học máy cục bộ và đánh giá định lượng truy xuất thông tin (Information Retrieval), giúp **DocBrain** vận hành tự chủ với độ trễ `< 2ms` và giảm tối đa sự phụ thuộc vào các API tính phí/giới hạn theo token.
+Thư mục `ml/` chứa toàn bộ pipeline huấn luyện các mô hình học máy cục bộ và chưng cất mô hình ngôn ngữ nhỏ (QLoRA SLM), giúp **DocBrain** vận hành tự chủ với độ trễ `< 1ms` và giảm tối đa sự phụ thuộc vào các API tính theo token.
 
 ## 📁 Cấu trúc thư mục
 
 | Đường dẫn | Vai trò |
 |---|---|
-| `src/topic_classifier.py` | Huấn luyện & đối sánh 4 mô hình phân loại tài liệu học thuật song ngữ Việt–Anh (Multinomial NB, Logistic Regression Word+Char N-gram, Calibrated Linear SVM, Random Forest) trên tập dữ liệu kiểm soát chống rò rỉ (`doc_overlap = 0`), đồng thời xuất trọng số toán học nén sang `web/src/features/classification/ml-weights.json` để suy luận trực tiếp trong Next.js (`0` token, `< 2ms`). |
-| `src/rag_benchmark.py` | Đánh giá thực nghiệm 4 kiến trúc truy xuất (Lexical Exact, Unaccented BM25, Dense Vector, Domain-Aware Hybrid RRF `k=60`) trên tập truy vấn có dấu, không dấu, song ngữ và bẫy nhiễu (`Recall@1/3/5`, `MRR@5`, `NDCG@5`). |
-| `artifacts/` | Các tệp kết quả đo đạc định lượng (`dataset_stats.json`, `benchmark_comparison.json`, `topic_metrics.json`, `rag_metrics.json`) và pipeline `joblib`. |
-| `tests/` | Bộ kiểm thử tự động `pytest` xác minh chống rò rỉ dữ liệu, ngưỡng F1, cấu trúc trọng số xuất sang Web và thứ tự cải thiện của Hybrid RRF. |
+| `src/topic_classifier.py` | **M1 (`ML05`)** — Huấn luyện & đối sánh 4 mô hình phân loại **10 lĩnh vực thực tế** (`cntt, toan, kinh-te, khoa-hoc, xa-hoi, quoc-phong, hanh-chinh, ngoai-ngu, y-duoc, khac` — `2.000` mẫu tách gốc không chồng lấn `stem_overlap = 0`, kèm cổng lọc ngoại lai Shannon Entropy), xuất trọng số nén sang `web/src/features/classification/ml-weights.json` (`104 KB`, `Test Macro-F1 = 93.32%`). |
+| `src/autonomous_study_models.py` | **M2 (`ML08`) & M3 (`ML07`)** — Huấn luyện mô hình **Chấm điểm Trọng tâm Sư phạm 6 Vai trò** (`salience-weights.json`, `51 KB`, `Test Macro-F1 = 93.40%` — bảo toàn điều luật/công thức cuối chương khi nén prompt & vận hành `AutonomousExtractiveLlm` khi `0` token) và mô hình **Xếp hạng Cặp Câu hỏi – Đoạn trích theo Kiểu Đáp án** (`reranker-weights.json`, `583 B`, nâng `Hit@1` từ `50.0% -> 100.0%`). |
+| `src/qlora_slm_pipeline.py` | **M4 (`ML09`)** — Xây dựng & kiểm định tập dữ liệu chưng cất đa nhiệm ChatML JSON (`doc_overlap = 0`, `100%` hợp lệ schema) và chạy tinh chỉnh `4-bit NF4 QLoRA` cho `Qwen2.5-3B-Instruct` / `1.5B-Instruct` trên Kaggle GPU T4 miễn phí (`GGUF Q4_K_M` cắm qua `OpenAiCompatibleLlm`). |
+| `src/rag_benchmark.py` | **ML06** — Đánh giá định lượng 4 kiến trúc truy xuất (Lexical Exact, Unaccented BM25, Dense Vector, Domain-Aware Hybrid RRF). |
+| `artifacts/` | Toàn bộ tệp kết quả đo đạc thực nghiệm có thể tái lập (`topic_classifier/`, `autonomous/`, `rag_benchmark/`). |
+| `tests/` | `6` bài kiểm thử tự động `pytest` xác minh chống rò rỉ dữ liệu, ngưỡng F1/Hit@1, tính đơn điệu trọng số và tính toàn vẹn schema xuất sang Web. |
 
 ## 🚀 Cài đặt & Chạy kiểm thử (CPU, không cần GPU)
 
@@ -18,12 +20,12 @@ Thư mục `ml/` chứa pipeline huấn luyện mô hình học máy cục bộ 
 python -m venv ml/.venv
 ml\.venv\Scripts\pip install -r ml/requirements.txt
 
-# Chạy toàn bộ kiểm thử tự động
+# Chạy toàn bộ 6 bài kiểm thử tự động
 ml\.venv\Scripts\python -m pytest ml/tests -q
 
-# Huấn luyện lại & xuất trọng số sang ứng dụng Web
+# Huấn luyện & xuất trọn bộ trọng số tự chủ sang ứng dụng Web
 ml\.venv\Scripts\python ml/src/topic_classifier.py
-
-# Chạy thực nghiệm đối sánh truy xuất Hybrid RRF
+ml\.venv\Scripts\python ml/src/autonomous_study_models.py
+ml\.venv\Scripts\python ml/src/qlora_slm_pipeline.py
 ml\.venv\Scripts\python ml/src/rag_benchmark.py
 ```

@@ -54,6 +54,10 @@ function markdownToPrintableHtml(markdown: string, title: string): string {
   </style></head><body>${htmlLines.join("\n")}</body></html>`;
 }
 
+function noteDraftKey(documentId: string): string {
+  return `docbrain:note-draft:${documentId}`;
+}
+
 export function StudyGuideToolbar({
   documentId,
   initialNote,
@@ -84,7 +88,13 @@ export function StudyGuideToolbar({
     setExportOpen(false);
     setNotesOpen(nextOpen);
     if (nextOpen) {
-      setDraftNote(null);
+      let unsaved: string | null = null;
+      try {
+        unsaved = window.sessionStorage.getItem(noteDraftKey(documentId));
+      } catch {
+        // Ignore storage access errors
+      }
+      setDraftNote(unsaved);
       const fresh = await getStudyNoteAction(documentId);
       notifyStudyNoteUpdated(fresh);
     }
@@ -98,6 +108,11 @@ export function StudyGuideToolbar({
     if (res.ok) {
       notifyStudyNoteUpdated(trimmed);
       setDraftNote(null);
+      try {
+        window.sessionStorage.removeItem(noteDraftKey(documentId));
+      } catch {
+        // Ignore storage errors
+      }
       toast.success("Đã lưu ghi chú học tập.");
       setNotesOpen(false);
     } else {
@@ -261,7 +276,15 @@ export function StudyGuideToolbar({
           <textarea
             data-testid="study-notes-input"
             value={noteText}
-            onChange={(e) => setDraftNote(e.target.value)}
+            onChange={(e) => {
+              const val = e.target.value;
+              setDraftNote(val);
+              try {
+                window.sessionStorage.setItem(noteDraftKey(documentId), val);
+              } catch {
+                // Ignore storage quota errors
+              }
+            }}
             rows={5}
             placeholder="Ghi lại ý chính, công thức cần nhớ hoặc các câu đã ghim từ Khung đọc & Hỏi đáp (sẽ được đính kèm khi Xuất Đề cương)..."
             className="w-full rounded-lg border bg-background p-2.5 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-primary/40"

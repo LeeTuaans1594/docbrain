@@ -280,6 +280,50 @@ const CORE_ACADEMIC_SIGNATURES: DomainSignature[] = [
       { phrase: "cong tac sinh vien", display: "công tác sinh viên", weight: 2.8 },
     ],
   },
+  {
+    id: "ngoai-ngu",
+    label: "Ngoại ngữ & Luyện thi Quốc tế (IELTS/TOEIC)",
+    shortLabel: "Ngoại ngữ & IELTS/TOEIC",
+    icon: "🌐",
+    searchAliases: "ngoai ngu tieng anh english toeic ielts toefl vstep grammar vocabulary reading listening writing",
+    terms: [
+      { phrase: "toeic", display: "TOEIC", weight: 3.4 },
+      { phrase: "ielts", display: "IELTS", weight: 3.4 },
+      { phrase: "toefl", display: "TOEFL", weight: 3.2 },
+      { phrase: "vstep", display: "VSTEP", weight: 3.2 },
+      { phrase: "reading comprehension", display: "Reading Comprehension", weight: 3.0 },
+      { phrase: "incomplete sentences", display: "Incomplete Sentences", weight: 3.0 },
+      { phrase: "grammar", display: "Grammar", weight: 2.6 },
+      { phrase: "vocabulary", display: "Vocabulary", weight: 2.6 },
+      { phrase: "ngu phap tieng anh", display: "ngữ pháp tiếng Anh", weight: 3.0 },
+      { phrase: "tu vung tieng anh", display: "từ vựng tiếng Anh", weight: 3.0 },
+      { phrase: "phrasal verbs", display: "phrasal verbs", weight: 2.8 },
+      { phrase: "menh de quan he", display: "mệnh đề quan hệ", weight: 2.6 },
+      { phrase: "cau dieu kien", display: "câu điều kiện", weight: 2.5 },
+    ],
+  },
+  {
+    id: "y-duoc",
+    label: "Y học, Dược lý & Khoa học Sức khỏe",
+    shortLabel: "Y sinh & Sức khỏe",
+    icon: "🩺",
+    searchAliases: "y duoc y khoa duoc ly lam sang benh hoc dieu duong giai phau sinh ly medicine pharmacology clinical",
+    terms: [
+      { phrase: "duoc ly", display: "dược lý", weight: 3.2 },
+      { phrase: "duoc dong hoc", display: "dược động học", weight: 3.2 },
+      { phrase: "lam sang", display: "lâm sàng", weight: 2.8 },
+      { phrase: "giai phau", display: "giải phẫu", weight: 2.8 },
+      { phrase: "benh hoc", display: "bệnh học", weight: 3.0 },
+      { phrase: "khang sinh", display: "kháng sinh", weight: 2.8 },
+      { phrase: "mien dich", display: "miễn dịch", weight: 2.6 },
+      { phrase: "huyet ap", display: "huyết áp", weight: 2.6 },
+      { phrase: "chan doan", display: "chẩn đoán", weight: 2.5 },
+      { phrase: "dieu duong", display: "điều dưỡng", weight: 2.8 },
+      { phrase: "pharmacology", display: "pharmacology", weight: 3.0 },
+      { phrase: "pathophysiology", display: "pathophysiology", weight: 3.0 },
+      { phrase: "clinical medicine", display: "clinical medicine", weight: 3.0 },
+    ],
+  },
 ];
 
 const SIGNATURE_BY_ID: Record<string, DomainSignature> = Object.fromEntries(
@@ -494,6 +538,7 @@ const ML_TERM_INDEX: Map<string, number> = new Map(
 export function predictWithTrainedMlWeights(rawText: string): {
   category: string;
   probability: number;
+  entropy: number;
   probabilities: Record<string, number>;
 } {
   const folded = fold(rawText);
@@ -546,10 +591,17 @@ export function predictWithTrainedMlWeights(rawText: string): {
   const probabilities = Object.fromEntries(
     mlWeights.classes.map((cls, i) => [cls, Math.round(probs[i]! * 10000) / 10000]),
   );
+  const k = Math.max(probs.length, 2);
+  let ent = 0;
+  for (const p of probs) {
+    if (p > 1e-12) ent -= p * Math.log(p);
+  }
+  const normalizedEntropy = Math.round((ent / Math.log(k)) * 10000) / 10000;
 
   return {
     category: mlWeights.classes[bestIdx] ?? "khac",
     probability: probabilities[mlWeights.classes[bestIdx]!] ?? 0,
+    entropy: normalizedEntropy,
     probabilities,
   };
 }

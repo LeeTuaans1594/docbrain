@@ -17,6 +17,7 @@ import {
   PenTool,
   RefreshCw,
   ShieldCheck,
+  Shuffle,
   Sparkles,
   Target,
   XCircle,
@@ -55,6 +56,54 @@ import {
 
 type TopQuizTab = "exam" | "ai";
 type ExamViewMode = "study" | "practice";
+
+interface ExamPracticeDraft {
+  viewMode: ExamViewMode;
+  selections: Record<number, number[]>;
+  submitted: boolean;
+  shuffleSeed: number;
+  sectionFilter: string;
+}
+
+function examDraftStorageKey(docId: string): string {
+  return `docbrain:exam-draft:${docId}`;
+}
+
+function writeExamDraft(docId: string, draft: ExamPracticeDraft | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    const key = examDraftStorageKey(docId);
+    if (!draft) {
+      window.sessionStorage.removeItem(key);
+    } else {
+      window.sessionStorage.setItem(key, JSON.stringify(draft));
+    }
+  } catch {
+    // Ignore storage quota errors in private browsing
+  }
+}
+
+/**
+ * Deterministic per-question Fisher-Yates option permutation (`Gate 3` Anti-Rote Learning):
+ * When `seed === 0`, preserves original A/B/C/D order (1:1 with paper syllabus).
+ * When `seed > 0`, shuffles display positions deterministically while selections still record canonical indices.
+ */
+function buildOptionOrder(questionId: number, optionCount: number, seed: number): number[] {
+  const order = Array.from({ length: optionCount }, (_, i) => i);
+  if (seed <= 0 || optionCount <= 1) return order;
+  let state = ((questionId * 2654435761) ^ (seed * 1597334677)) >>> 0;
+  if (state === 0) state = 0x9e3779b9;
+  for (let i = optionCount - 1; i > 0; i--) {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    const j = (state >>> 0) % (i + 1);
+    const tmp = order[i]!;
+    order[i] = order[j]!;
+    order[j] = tmp;
+  }
+  return order;
+}
 
 function provenanceMeta(provenance: SolvedExamMcq["provenance"]) {
   switch (provenance) {
@@ -107,6 +156,7 @@ export function QuizPanel({
   const [sectionFilter, setSectionFilter] = useState<string>("all");
   const [examSelections, setExamSelections] = useState<Record<number, number[]>>({});
   const [examSubmitted, setExamSubmitted] = useState(false);
+  const [examShuffleSeed, setExamShuffleSeed] = useState(0);
   const [examOnlyWrong, setExamOnlyWrong] = useState(false);
   const [examOnlyUnanswered, setExamOnlyUnanswered] = useState(false);
   const [pushingCards, setPushingCards] = useState(false);
@@ -118,10 +168,40 @@ export function QuizPanel({
   const [isWeakDrillResult, setIsWeakDrillResult] = useState(false);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
+  const [aiShuffleSeed, setAiShuffleSeed] = useState(0);
   const [onlyWrong, setOnlyWrong] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<QuizHistoryArtifact | null>(initialHistory ?? null);
+
+  // Restore in-progress exam practice selections across F5 reload / accidental navigation (`Gate 6`)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    void Promise.resolve().then(() => {
+      try {
+        const raw = window.sessionStorage.getItem(examDraftStorageKey(id));
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as Partial<ExamPracticeDraft>;
+        if (parsed.viewMode === "practice" || parsed.viewMode === "study") {
+          setExamViewMode(parsed.viewMode);
+        }
+        if (parsed.selections && typeof parsed.selections === "object") {
+          setExamSelections(parsed.selections);
+        }
+        if (typeof parsed.submitted === "boolean") {
+          setExamSubmitted(parsed.submitted);
+        }
+        if (typeof parsed.shuffleSeed === "number") {
+          setExamShuffleSeed(parsed.shuffleSeed);
+        }
+        if (typeof parsed.sectionFilter === "string") {
+          setSectionFilter(parsed.sectionFilter);
+        }
+      } catch {
+        // Ignore malformed sessionStorage draft
+      }
+    });
+  }, [id]);
 
   useEffect(() => {
     if (initialHistory !== undefined) return;
@@ -236,16 +316,35 @@ export function QuizPanel({
     const isMulti = q.correctIndices.length > 1;
     setExamSelections((prev) => {
       const cur = prev[q.id] ?? [];
-      if (!isMulti) return { ...prev, [q.id]: [optIdx] };
-      const exists = cur.includes(optIdx);
-      const next = exists ? cur.filter((x) => x !== optIdx) : [...cur, optIdx].sort((a, b) => a - b);
-      return { ...prev, [q.id]: next };
+      let nextMap: Record<number, number[]>;
+      if (!isMulti) {
+        nextMap = { ...prev, [q.id]: [optIdx] };
+      } else {
+        const exists = cur.includes(optIdx);
+        const next = exists ? cur.filter((x) => x !== optIdx) : [...cur, optIdx].sort((a, b) => a - b);
+        nextMap = { ...prev, [q.id]: next };
+      }
+      writeExamDraft(id, {
+        viewMode: "practice",
+        selections: nextMap,
+        submitted: false,
+        shuffleSeed: examShuffleSeed,
+        sectionFilter,
+      });
+      return nextMap;
     });
   }
 
   async function handleSubmitExamPractice() {
     if (filteredExamMcqs.length === 0) return;
     setExamSubmitted(true);
+    writeExamDraft(id, {
+      viewMode: "practice",
+      selections: examSelections,
+      submitted: true,
+      shuffleSeed: examShuffleSeed,
+      sectionFilter,
+    });
     const g = gradeExamPractice(filteredExamMcqs, examSelections);
     const wrongUnits = filteredExamMcqs
       .filter((q) => g.wrongIds.includes(q.id))
@@ -426,7 +525,16 @@ export function QuizPanel({
                 <button
                   type="button"
                   data-testid="exam-submode-study"
-                  onClick={() => setExamViewMode("study")}
+                  onClick={() => {
+                    setExamViewMode("study");
+                    writeExamDraft(id, {
+                      viewMode: "study",
+                      selections: examSelections,
+                      submitted: examSubmitted,
+                      shuffleSeed: examShuffleSeed,
+                      sectionFilter,
+                    });
+                  }}
                   className={cn(
                     "whitespace-nowrap rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors",
                     examViewMode === "study"
@@ -443,6 +551,13 @@ export function QuizPanel({
                     setExamViewMode("practice");
                     setExamSubmitted(false);
                     setExamOnlyWrong(false);
+                    writeExamDraft(id, {
+                      viewMode: "practice",
+                      selections: examSelections,
+                      submitted: false,
+                      shuffleSeed: examShuffleSeed,
+                      sectionFilter,
+                    });
                   }}
                   className={cn(
                     "whitespace-nowrap rounded-md px-2.5 py-1 text-[11.5px] font-medium transition-colors",
@@ -617,11 +732,123 @@ export function QuizPanel({
                     setExamSubmitted(false);
                     setExamOnlyWrong(false);
                     setExamOnlyUnanswered(false);
+                    writeExamDraft(id, {
+                      viewMode: "practice",
+                      selections: {},
+                      submitted: false,
+                      shuffleSeed: examShuffleSeed,
+                      sectionFilter,
+                    });
                   }}
                 >
                   Làm lại
                 </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  data-testid="exam-shuffle-after-grade"
+                  onClick={() => {
+                    const nextSeed = examShuffleSeed + 1;
+                    setExamShuffleSeed(nextSeed);
+                    setExamSelections({});
+                    setExamSubmitted(false);
+                    setExamOnlyWrong(false);
+                    setExamOnlyUnanswered(false);
+                    writeExamDraft(id, {
+                      viewMode: "practice",
+                      selections: {},
+                      submitted: false,
+                      shuffleSeed: nextSeed,
+                      sectionFilter,
+                    });
+                    toast.success("Đã đảo thứ tự phương án A/B/C/D để chống học vẹt vị trí!");
+                  }}
+                  className="gap-1"
+                >
+                  <Shuffle className="size-3" /> Làm lại &amp; Đảo đáp án
+                </Button>
               </div>
+            </div>
+          )}
+
+          {/* Sticky Top Practice Action Bar (visible immediately at Question 1 & pinned while scrolling!) */}
+          {examViewMode === "practice" && !examSubmitted && filteredExamMcqs.length > 0 && (
+            <div
+              data-testid="exam-practice-toolbar"
+              className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-card/95 p-2.5 shadow-sm backdrop-blur-md"
+            >
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="font-mono font-medium text-foreground">
+                  Đã làm <b className="text-primary">{answeredExamCount}</b>/{filteredExamMcqs.length} câu
+                </span>
+                {answeredExamCount > 0 && (
+                  <span
+                    className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10.5px] font-medium text-emerald-800 dark:text-emerald-300"
+                    data-testid="exam-draft-saved-badge"
+                  >
+                    Tự lưu nháp
+                  </span>
+                )}
+                <button
+                  type="button"
+                  data-testid="exam-shuffle-options"
+                  onClick={() => {
+                    const nextSeed = examShuffleSeed === 0 ? 1 : 0;
+                    setExamShuffleSeed(nextSeed);
+                    writeExamDraft(id, {
+                      viewMode: "practice",
+                      selections: examSelections,
+                      submitted: false,
+                      shuffleSeed: nextSeed,
+                      sectionFilter,
+                    });
+                    toast.success(
+                      nextSeed > 0
+                        ? "Đã đảo vị trí phương án A/B/C/D chống học vẹt!"
+                        : "Đã khôi phục thứ tự phương án gốc của đề.",
+                    );
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                    examShuffleSeed > 0
+                      ? "border-primary/40 bg-primary/12 text-primary"
+                      : "border-border bg-muted/60 text-muted-foreground hover:text-foreground",
+                  )}
+                  title="Đảo vị trí A/B/C/D để kiểm tra hiểu bản chất thay vì nhớ vẹt vị trí đáp án"
+                >
+                  <Shuffle className="size-3" aria-hidden />
+                  {examShuffleSeed > 0 ? "Đang đảo đáp án" : "Đảo đáp án"}
+                </button>
+                {answeredExamCount < filteredExamMcqs.length && answeredExamCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setExamOnlyUnanswered((v) => !v)}
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                      examOnlyUnanswered
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-muted/60 text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {examOnlyUnanswered
+                      ? "Hiện tất cả câu"
+                      : `Lọc chưa làm (${filteredExamMcqs.length - answeredExamCount})`}
+                  </button>
+                )}
+              </div>
+              <Button
+                type="button"
+                size="xs"
+                data-testid="exam-practice-submit"
+                disabled={answeredExamCount === 0}
+                onClick={() => {
+                  setExamOnlyUnanswered(false);
+                  void handleSubmitExamPractice();
+                }}
+              >
+                Chấm điểm ngay ({answeredExamCount}/{filteredExamMcqs.length})
+              </Button>
             </div>
           )}
 
@@ -695,9 +922,14 @@ export function QuizPanel({
                 </div>
 
                 <div className="space-y-1.5">
-                  {q.options.map((opt, idx) => {
-                    const isRight = q.correctIndices.includes(idx);
-                    const isSelected = userPicked.includes(idx);
+                  {buildOptionOrder(
+                    q.id,
+                    q.options.length,
+                    examViewMode === "practice" ? examShuffleSeed : 0,
+                  ).map((origIdx, displayIdx) => {
+                    const opt = q.options[origIdx] ?? "";
+                    const isRight = q.correctIndices.includes(origIdx);
+                    const isSelected = userPicked.includes(origIdx);
                     const showRight = revealAnswers && isRight;
                     const showWrong = examViewMode === "practice" && examSubmitted && isSelected && !isRight;
                     const showMissedRight =
@@ -705,10 +937,10 @@ export function QuizPanel({
 
                     return (
                       <button
-                        key={idx}
+                        key={origIdx}
                         type="button"
                         disabled={examViewMode === "study" || examSubmitted}
-                        onClick={() => toggleExamOption(q, idx)}
+                        onClick={() => toggleExamOption(q, origIdx)}
                         className={cn(
                           "flex w-full items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors sm:text-[13px]",
                           examViewMode === "practice" &&
@@ -723,7 +955,7 @@ export function QuizPanel({
                           examViewMode === "practice" && !examSubmitted && !isSelected && "hover:bg-muted",
                         )}
                       >
-                        <span className="font-mono font-semibold">{String.fromCharCode(65 + idx)}.</span>
+                        <span className="font-mono font-semibold">{String.fromCharCode(65 + displayIdx)}.</span>
                         <span className="min-w-0 flex-1 leading-relaxed">{opt}</span>
                         {showRight && (
                           <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
@@ -757,44 +989,6 @@ export function QuizPanel({
               </article>
             );
           })}
-
-          {examViewMode === "practice" && !examSubmitted && filteredExamMcqs.length > 0 && (
-            <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-card/95 p-2.5 shadow-md backdrop-blur-md">
-              <div className="flex items-center gap-2 text-xs">
-                <span className="font-mono font-medium text-foreground">
-                  Đã làm <b className="text-primary">{answeredExamCount}</b>/{filteredExamMcqs.length} câu
-                </span>
-                {answeredExamCount < filteredExamMcqs.length && answeredExamCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setExamOnlyUnanswered((v) => !v)}
-                    className={cn(
-                      "rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
-                      examOnlyUnanswered
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-muted/60 text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {examOnlyUnanswered
-                      ? "Hiện tất cả câu"
-                      : `Lọc chưa làm (${filteredExamMcqs.length - answeredExamCount})`}
-                  </button>
-                )}
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                data-testid="exam-practice-submit"
-                disabled={answeredExamCount === 0}
-                onClick={() => {
-                  setExamOnlyUnanswered(false);
-                  void handleSubmitExamPractice();
-                }}
-              >
-                Chấm điểm ngay ({answeredExamCount}/{filteredExamMcqs.length})
-              </Button>
-            </div>
-          )}
 
           {/* Essay Rubrics & Model Answers */}
           {solvedExam &&
@@ -1121,7 +1315,7 @@ export function QuizPanel({
                           </Button>
                         </>
                       )}
-                      <Button
+                       <Button
                         type="button"
                         size="xs"
                         variant="outline"
@@ -1130,9 +1324,11 @@ export function QuizPanel({
                           setAnswers({});
                           setSubmitted(false);
                           setOnlyWrong(false);
+                          setAiShuffleSeed((s) => s + 1);
                         }}
+                        className="gap-1"
                       >
-                        Làm lại
+                        <Shuffle className="size-3" /> Làm lại (Đảo đáp án)
                       </Button>
                       <Button
                         type="button"
@@ -1155,17 +1351,18 @@ export function QuizPanel({
                         <span className="text-muted-foreground">Câu {q.id}.</span> {q.question}
                       </p>
                       <div className="space-y-2" role="radiogroup" aria-label={`Câu ${q.id}`}>
-                        {q.options.map((opt, idx) => {
-                          const selected = picked === idx;
-                          const showRight = submitted && idx === q.correctIndex;
+                        {buildOptionOrder(q.id, q.options.length, aiShuffleSeed).map((origIdx, displayIdx) => {
+                          const opt = q.options[origIdx] ?? "";
+                          const selected = picked === origIdx;
+                          const showRight = submitted && origIdx === q.correctIndex;
                           const showWrong = submitted && selected && !isCorrect;
                           return (
                             <button
-                              key={idx}
+                              key={origIdx}
                               type="button"
                               disabled={submitted}
-                              data-testid={`quiz-option-${q.id}-${idx}`}
-                              onClick={() => setAnswers((a) => ({ ...a, [q.id]: idx }))}
+                              data-testid={`quiz-option-${q.id}-${displayIdx}`}
+                              onClick={() => setAnswers((a) => ({ ...a, [q.id]: origIdx }))}
                               className={cn(
                                 "flex w-full items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-left text-xs transition-colors sm:text-[13px]",
                                 selected && !submitted && "border-primary bg-primary/12 font-medium text-foreground",
@@ -1176,7 +1373,7 @@ export function QuizPanel({
                                 !selected && !showRight && "hover:bg-muted",
                               )}
                             >
-                              <span className="font-semibold">{String.fromCharCode(65 + idx)}.</span>
+                              <span className="font-semibold">{String.fromCharCode(65 + displayIdx)}.</span>
                               <span className="flex-1">{opt}</span>
                               {showRight && <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />}
                               {showWrong && <XCircle className="size-4 shrink-0 text-red-600" aria-hidden />}

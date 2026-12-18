@@ -341,8 +341,22 @@ export async function parseDocxOpenXml(data: ArrayBuffer): Promise<{
   const units: ParsedUnit[] = [];
   for (const sec of effectiveSections) {
     const bodyParas = sec.title && sec.items.length > 1 ? sec.items.slice(1) : sec.items;
-    const formattedBody = bodyParas.map((p) => formatReaderParagraph(p.text)).filter(Boolean);
-    const bodyText = formattedBody.join("\n\n");
+    // Keep consecutive `isTableRow` rows joined with single `\n` so structured tables remain cohesive blocks
+    const bodyChunks: string[] = [];
+    for (let pIdx = 0; pIdx < bodyParas.length; pIdx++) {
+      const p = bodyParas[pIdx]!;
+      const clean = formatReaderParagraph(p.text);
+      if (!clean) continue;
+      const prevWasTable = pIdx > 0 && bodyParas[pIdx - 1]?.isTableRow;
+      if (bodyChunks.length === 0) {
+        bodyChunks.push(clean);
+      } else if (p.isTableRow && prevWasTable) {
+        bodyChunks[bodyChunks.length - 1] = `${bodyChunks[bodyChunks.length - 1]}\n${clean}`;
+      } else {
+        bodyChunks.push(clean);
+      }
+    }
+    const bodyText = bodyChunks.join("\n\n");
     const text = sec.title && bodyText.length >= 12 ? bodyText : [sec.title, bodyText].filter(Boolean).join("\n\n");
     if (!text) continue;
 

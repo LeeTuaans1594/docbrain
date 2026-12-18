@@ -1,18 +1,22 @@
 {
-  "task": "Academic Domain Classification & Out-of-Domain Noise Isolation (6 classes)",
+  "task": "10-Class Academic & Practical Domain Classification + Entropy OOD Isolation",
   "classes": [
     "cntt",
     "toan",
     "kinh-te",
     "khoa-hoc",
     "xa-hoi",
+    "quoc-phong",
+    "hanh-chinh",
+    "ngoai-ngu",
+    "y-duoc",
     "khac"
   ],
-  "total_samples": 1200,
+  "total_samples": 2000,
   "splits": {
-    "train": 840,
-    "val": 180,
-    "test": 180
+    "train": 1370,
+    "val": 270,
+    "test": 360
   },
   "class_distribution": {
     "cntt": 200,
@@ -20,6 +24,10 @@
     "kinh-te": 200,
     "khoa-hoc": 200,
     "xa-hoi": 200,
+    "quoc-phong": 200,
+    "hanh-chinh": 200,
+    "ngoai-ngu": 200,
+    "y-duoc": 200,
     "khac": 200
   },
   "leakage_overlap_train_test": 0

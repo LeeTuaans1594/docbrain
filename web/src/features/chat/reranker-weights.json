@@ -1,0 +1,29 @@
+{
+  "model_type": "pairwise_answer_type_reranker_logreg_v1",
+  "num_training_pairs": 288,
+  "feature_names": [
+    "lexical_hit_ratio",
+    "bigram_hit_ratio",
+    "heading_hit_ratio",
+    "number_code_match",
+    "age_quantity_affinity",
+    "statutory_article_affinity",
+    "time_duration_affinity",
+    "formula_code_affinity",
+    "definition_concept_affinity",
+    "info_density"
+  ],
+  "coef": [
+    3.30129,
+    0.0,
+    4.94939,
+    2.60223,
+    2.629,
+    1.39725,
+    2.85636,
+    2.59265,
+    2.09275,
+    0.0
+  ],
+  "intercept": -1.42449
+}

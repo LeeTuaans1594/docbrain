@@ -7,6 +7,8 @@ import type { LlmPort } from "@/server/ports/llm";
 import { MemoryDocumentRepo } from "@/server/adapters/mock/memory-repo";
 import { MockLlm } from "@/server/adapters/mock/mock-llm";
 import { GeminiLlm } from "@/server/adapters/gemini/gemini-llm";
+import { OpenAiCompatibleLlm } from "@/server/adapters/local-slm/openai-compatible-llm";
+import { ResilientHybridLlm } from "@/server/adapters/autonomous/resilient-llm";
 import { createSupabaseServerClient, type SupabaseServerClient } from "@/server/adapters/supabase/server-client";
 import { SupabaseDocumentRepo } from "@/server/adapters/supabase/document-repo";
 
@@ -14,7 +16,10 @@ export const BYOK_COOKIE_NAME = "docbrain_gemini_key";
 
 /**
  * Composition root: the ONLY place that picks concrete adapters (ADR 0001, 0005).
- * Supports optional user-supplied BYOK Gemini API key via HttpOnly cookie for $0 quota scaling.
+ * Supports:
+ * 1. User-supplied BYOK Gemini key (`HttpOnly` cookie),
+ * 2. Self-trained QLoRA Local SLM (`LOCAL_LLM_BASE_URL` via Ollama / `llama.cpp`),
+ * 3. Tiered Gemini Pool wrapped in `ResilientHybridLlm` (0-token `AutonomousExtractiveLlm` survival on quota exhaustion).
  */
 export interface Container {
   mode: "mock" | "real";
@@ -27,7 +32,7 @@ export interface Container {
 }
 
 let mock: Container | null = null;
-let systemGemini: GeminiLlm | null = null;
+let systemPrimaryLlm: LlmPort | null = null;
 let sharedMemoryRepo: MemoryDocumentRepo | null = null;
 let supaProbe: { ok: boolean; checkedAt: number } | null = null;
 
@@ -60,6 +65,25 @@ async function checkSupabaseReachable(url: string): Promise<boolean> {
   }
 }
 
+function buildSystemLlm(): LlmPort {
+  if (env.LOCAL_LLM_BASE_URL) {
+    return new ResilientHybridLlm(
+      new OpenAiCompatibleLlm({
+        baseUrl: env.LOCAL_LLM_BASE_URL,
+        model: env.LOCAL_LLM_MODEL,
+        apiKey: env.LOCAL_LLM_API_KEY,
+      }),
+    );
+  }
+  return new ResilientHybridLlm(
+    new GeminiLlm({
+      apiKey: env.GEMINI_API_KEY!,
+      embedModel: env.GEMINI_EMBED_MODEL,
+      genModel: env.GEMINI_GEN_MODEL,
+    }),
+  );
+}
+
 export const getDeps = cache(async (): Promise<Container> => {
   const byok = await readByokCookie();
 
@@ -69,17 +93,15 @@ export const getDeps = cache(async (): Promise<Container> => {
     return mock;
   }
 
-  const activeLlm = byok
-    ? new GeminiLlm({
-        apiKey: byok,
-        embedModel: env.GEMINI_EMBED_MODEL,
-        genModel: env.GEMINI_GEN_MODEL,
-      })
-    : (systemGemini ??= new GeminiLlm({
-        apiKey: env.GEMINI_API_KEY!,
-        embedModel: env.GEMINI_EMBED_MODEL,
-        genModel: env.GEMINI_GEN_MODEL,
-      }));
+  const activeLlm: LlmPort = byok
+    ? new ResilientHybridLlm(
+        new GeminiLlm({
+          apiKey: byok,
+          embedModel: env.GEMINI_EMBED_MODEL,
+          genModel: env.GEMINI_GEN_MODEL,
+        }),
+      )
+    : (systemPrimaryLlm ??= buildSystemLlm());
 
   const supaUrl = env.NEXT_PUBLIC_SUPABASE_URL;
   const reachable = supaUrl ? await checkSupabaseReachable(supaUrl) : false;

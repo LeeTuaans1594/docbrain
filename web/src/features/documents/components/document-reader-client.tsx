@@ -34,6 +34,31 @@ interface Props {
   quote?: string;
 }
 
+/** Splits plain body text into cohesive prose blocks and pipe-delimited table blocks (`Gate 4` Structural Fidelity). */
+function parseProseAndTableBlocks(
+  body: string,
+): Array<{ kind: "prose"; text: string } | { kind: "table"; rows: string[][] }> {
+  const blocks = body.split(/\n{2,}/);
+  const out: Array<{ kind: "prose"; text: string } | { kind: "table"; rows: string[][] }> = [];
+  for (const b of blocks) {
+    const lines = b.split("\n").map((l) => l.trim()).filter(Boolean);
+    const isTableBlock =
+      lines.length >= 2 &&
+      lines.every((l) => l.includes(" | ") && l.split(" | ").length >= 2);
+    if (isTableBlock) {
+      const rows = lines
+        .filter((l) => !/^[-|:\s]+$/.test(l))
+        .map((l) => l.split(" | ").map((cell) => cell.replace(/^\||\|$/g, "").trim()));
+      if (rows.length >= 2) {
+        out.push({ kind: "table", rows });
+        continue;
+      }
+    }
+    out.push({ kind: "prose", text: b });
+  }
+  return out;
+}
+
 function stripDuplicateLeadingHeading(label: string, text: string): string {
   const headingSuffix = label.replace(/^(?:Mục|Phần|Trang|Slide)\s+\d+(?::\s*)?/i, "").trim();
   if (!headingSuffix) return text;
@@ -499,21 +524,60 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                 </header>
 
                 <div
-                  className="whitespace-pre-line text-[15px] leading-[1.8] text-foreground/90"
+                  className="text-[15px] leading-[1.8] text-foreground/90"
                   data-testid={isActive ? "unit-text" : undefined}
                 >
-                  {segs.map((seg, j) =>
-                    seg.hit ? (
-                      <mark
-                        key={j}
-                        className="rounded-sm bg-amber-200/90 px-1 py-0.5 text-slate-950 shadow-2xs dark:bg-amber-400/30 dark:text-amber-100"
-                        data-testid="highlight"
-                      >
-                        {seg.text}
-                      </mark>
-                    ) : (
-                      <span key={j}>{seg.text}</span>
-                    ),
+                  {activeHighlightTerm ? (
+                    <div className="whitespace-pre-line">
+                      {segs.map((seg, j) =>
+                        seg.hit ? (
+                          <mark
+                            key={j}
+                            className="rounded-sm bg-amber-200/90 px-1 py-0.5 text-slate-950 shadow-2xs dark:bg-amber-400/30 dark:text-amber-100"
+                            data-testid="highlight"
+                          >
+                            {seg.text}
+                          </mark>
+                        ) : (
+                          <span key={j}>{seg.text}</span>
+                        ),
+                      )}
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {parseProseAndTableBlocks(body).map((blk, bIdx) =>
+                        blk.kind === "table" ? (
+                          <div key={bIdx} className="overflow-x-auto rounded-xl border border-border/80 bg-muted/25">
+                            <table className="w-full border-collapse text-left text-[13.5px] leading-snug">
+                              <thead>
+                                <tr className="border-b border-border/80 bg-muted/60 font-semibold text-foreground">
+                                  {blk.rows[0]!.map((cell, cIdx) => (
+                                    <th key={cIdx} className="px-3 py-2">
+                                      {cell}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-border/60">
+                                {blk.rows.slice(1).map((row, rIdx) => (
+                                  <tr key={rIdx} className="bg-card/60">
+                                    {row.map((cell, cIdx) => (
+                                      <td key={cIdx} className="px-3 py-2 align-top">
+                                        {cell}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : (
+                          <div key={bIdx} className="whitespace-pre-line">
+                            {blk.text}
+                          </div>
+                        ),
+                      )}
+                    </div>
                   )}
                 </div>
               </section>
