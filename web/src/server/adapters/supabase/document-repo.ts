@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { DocumentRepo } from "@/server/ports/repos";
 import type { Chunk, DocumentRecord, ParsedUnit } from "@/features/documents/types";
+import { buildLexicalQueries } from "@/features/chat/retrieval";
 
 interface DocumentRow {
   id: string;
@@ -166,14 +167,40 @@ export class SupabaseDocumentRepo implements DocumentRepo {
   }
 
   async searchChunks(_userId: string, documentId: string, query: string, embedding: number[], k: number) {
-    const { data, error } = await this.sb.rpc("hybrid_search", {
-      p_document_id: documentId,
-      query_text: query,
-      query_embedding: JSON.stringify(embedding),
-      match_count: k,
-    });
-    if (error) throw new Error(`db_error: ${error.message}`);
-    const rows = (data ?? []) as { chunk_index: number; unit_start: number; unit_end: number; content: string; score: number }[];
+    const { strict, relaxedOr } = buildLexicalQueries(query);
+    const isZeroEmbedding = embedding.every((v) => v === 0);
+
+    const runRpc = async (qText: string) => {
+      const { data, error } = await this.sb.rpc("hybrid_search", {
+        p_document_id: documentId,
+        query_text: qText,
+        query_embedding: JSON.stringify(embedding),
+        match_count: k,
+      });
+      if (error) throw new Error(`db_error: ${error.message}`);
+      return (data ?? []) as {
+        chunk_index: number;
+        unit_start: number;
+        unit_end: number;
+        content: string;
+        score: number;
+      }[];
+    };
+
+    let rows = await runRpc(strict || query);
+    // Pass 2 fallback: when strict AND lexical match yields 0 rows (or FTS-First 429 fallback yields <2 rows),
+    // retry with stopword-stripped OR query ranked by ts_rank_cd cover density.
+    if (relaxedOr && (rows.length === 0 || (isZeroEmbedding && rows.length < Math.min(k, 2)))) {
+      const relaxedRows = await runRpc(relaxedOr);
+      if (relaxedRows.length > rows.length) {
+        const seen = new Set(rows.map((r) => r.chunk_index));
+        rows = [
+          ...rows,
+          ...relaxedRows.filter((r) => !seen.has(r.chunk_index)).map((r) => ({ ...r, score: r.score * 0.85 })),
+        ].slice(0, k);
+      }
+    }
+
     return rows.map((r) => ({
       chunkIndex: r.chunk_index,
       unitStart: r.unit_start,

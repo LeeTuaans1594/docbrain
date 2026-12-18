@@ -3,9 +3,11 @@ import {
   ArrowRight,
   BookOpen,
   BookOpenCheck,
+  Columns3,
   FileUp,
   GitBranch,
   Layers,
+  Lightbulb,
   MessageSquareQuote,
   Network,
   Sparkles,
@@ -17,60 +19,60 @@ import { ThemeToggle } from "@/features/app-shell/theme-toggle";
 const STEPS = [
   {
     step: "01",
-    title: "Đọc đa định dạng tại trình duyệt",
-    text: "Web Worker tự bóc tách PDF, Word (.docx), Slide (.pptx), Markdown & Text ngay trên máy — giữ trọn dấu tiếng Việt NFC.",
+    title: "Bóc tách OpenXML & PDF tại trình duyệt",
+    text: "Web Worker xử lý PDF, Word (.docx), Slide (.pptx), Markdown & Text ngay trên máy — giữ nguyên dấu đáp án tô màu, in đậm và tiếng Việt NFC.",
     icon: FileUp,
   },
   {
     step: "02",
-    title: "Phân loại Lĩnh vực Mở bằng AI",
-    text: "Tự động nhận diện môn học / chuyên ngành, gom nhóm tri thức liên tài liệu và cô lập ghi chú ngoài luồng.",
+    title: "Nhận diện 3 Trục & Phân loại Môn học",
+    text: "Tự động phân tích ngôn ngữ (Việt/Anh), thể loại đề cương/giáo trình, liên kết tài liệu cùng môn và cô lập ghi chú ngoài luồng.",
     icon: Network,
   },
   {
     step: "03",
-    title: "Truy hồi lai Hybrid RAG (RRF)",
-    text: "Kết hợp Vector 768 chiều và Tìm kiếm từ khóa không dấu để trả lời chính xác kèm chỉ mục [Trang/Mục N].",
+    title: "Giải đề Kiểm chứng Chéo & Hybrid RAG",
+    text: "Kết hợp Vector 768 chiều, tìm kiếm từ khóa không dấu 2 pha và kiểm chứng đa mô hình để dẫn nguồn chính xác từng [Trang/Mục N].",
     icon: MessageSquareQuote,
   },
   {
     step: "04",
-    title: "Luyện tập chủ động & SM-2",
-    text: "Biến giáo trình thành Tóm tắt 3 cấp, Quiz chẩn đoán lỗ hổng, Flashcard SuperMemo-2, Từ điển & Sơ đồ tư duy.",
+    title: "Ôn tập Chủ động & Nước rút Mùa thi",
+    text: "Khép kín từ Kiến thức trọng tâm phủ 100% đề, tự giải thích Feynman, luyện xoáy vùng yếu đến Thẻ nhớ Nước rút 48h & Xuất PDF/MD.",
     icon: BookOpenCheck,
   },
 ];
 
 const FEATURES = [
   {
-    icon: MessageSquareQuote,
-    title: "Hỏi đáp có trích dẫn nguồn",
-    text: "Mỗi câu trả lời đều gắn nút [Trang N] / [Mục N]. Bấm vào là cuộn mượt tới đúng câu gốc và tô vàng đối chiếu.",
-  },
-  {
-    icon: Network,
-    title: "Liên kết tri thức cùng môn học",
-    text: "AI tự phân loại lĩnh vực chuyên ngành khi tải file, giúp hỏi đáp xuyên qua nhiều giáo trình cùng môn mà không bị nhiễu.",
-  },
-  {
-    icon: Sparkles,
-    title: "Tóm tắt 3 cấp độ siêu nhanh",
-    text: "Chuyển đổi tức thì giữa Tóm tắt 30 giây, Theo chương/trang và Chi tiết ôn thi với bộ nhớ đệm JSONB tức thì.",
-  },
-  {
     icon: BookOpenCheck,
-    title: "Quiz tự chấm & Chẩn đoán điểm yếu",
-    text: "Tùy chọn số câu và độ khó, tự lưu lịch sử điểm nắm vững và chỉ ra đúng mục hay làm sai để ôn tập lại.",
+    title: "Giải đề 3 tầng & Luyện xoáy vùng yếu",
+    text: "Trích xuất chuẩn đáp án gốc trong đề cương .docx, giải & kiểm chứng chéo câu chưa có đáp án kèm thang điểm Tự luận và ra đề xoáy riêng phần hay sai.",
+  },
+  {
+    icon: Lightbulb,
+    title: "Kiến thức trọng tâm phủ 100% đề & Feynman",
+    text: "Hệ thống hóa đầy đủ quy tắc, mốc số liệu bao phủ toàn bộ câu hỏi trong đề; hỗ trợ tự giảng lại theo phương pháp Feynman để AI chấm lỗ hổng.",
+  },
+  {
+    icon: MessageSquareQuote,
+    title: "Hỏi đáp đa lượt & Gia sư Socratic",
+    text: "Mỗi câu trả lời đều gắn nút [Trang N] / [Slide N] cuộn mượt và tô vàng đoạn gốc; bôi đen đoạn bất kỳ trên khung đọc để hỏi hoặc tạo thẻ nhớ 1 chạm.",
   },
   {
     icon: Layers,
-    title: "Flashcard lặp lại ngắt quãng SM-2",
-    text: "Tự động tính ngày ôn tối ưu theo trí nhớ từng sinh viên, nhắc lịch tại trang Ôn tập và xuất file .csv chuẩn Anki.",
+    title: "Thẻ nhớ Chủ động & Nước rút 48h",
+    text: "Ẩn nút chấm điểm trước khi lật thẻ để ép truy xuất trí nhớ; linh hoạt chuyển giữa SM-2 dài hạn cả kỳ và chế độ Nước rút 48h trước giờ thi.",
   },
   {
     icon: GitBranch,
-    title: "Từ điển song ngữ & Sơ đồ tư duy",
-    text: "Tra cứu thuật ngữ Việt–Anh hỗ trợ gõ không dấu, khám phá cây kiến thức tương tác và xuất Đề cương ôn tập (.md).",
+    title: "Tóm tắt 3 cấp & Sơ đồ tư duy tương tác",
+    text: "Đồng nhất 100% kiến thức chuẩn với đề đã giải; chuyển tức thì giữa Tóm tắt 30 giây / Theo mục / Chi tiết và tự kiểm tra nhanh trên từng nhánh sơ đồ.",
+  },
+  {
+    icon: Columns3,
+    title: "So sánh đa tài liệu & Xuất Đề cương PDF/MD",
+    text: "Đối chiếu song song 2–4 giáo trình cùng chuyên ngành và xuất trọn bộ Đề cương ôn tập (Ghi chú + Trọng tâm + Đề đã giải + Thẻ nhớ) ra Markdown hoặc PDF.",
   },
 ];
 
@@ -122,8 +124,8 @@ export default function LandingPage() {
             </h1>
 
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-              Tải giáo trình PDF, Word, Slide PowerPoint hoặc Markdown lên. DocBrain phân tích nội dung bằng Hybrid RAG,
-              dẫn nguồn chính xác tới từng trang và tạo ngay Tóm tắt, Quiz, Flashcard SM-2 cùng Sơ đồ tư duy.
+              Tải đề cương Word, giáo trình PDF, Slide PowerPoint hoặc Markdown lên. DocBrain giải &amp; kiểm chứng đề
+              thi 3 tầng, tổng hợp kiến thức phủ 100% câu hỏi, dẫn nguồn từng trang và khép kín lộ trình ôn tập chủ động.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">

@@ -49,17 +49,7 @@ export async function proxy(request: NextRequest) {
     },
   });
   const { data, error } = await supabase.auth.getUser();
-  let signedIn = Boolean(!error && data.user);
-  if (!signedIn) {
-    const { data: claimsData } = await supabase.auth.getClaims();
-    if (claimsData?.claims?.email === "admin123@gmail.com") {
-      const { data: healed } = await supabase.auth.signInWithPassword({
-        email: "admin123@gmail.com",
-        password: "12345678",
-      });
-      signedIn = Boolean(healed.user);
-    }
-  }
+  const signedIn = Boolean(!error && data.user);
   const { pathname, search } = request.nextUrl;
 
   if (!signedIn && pathname.startsWith("/app")) {

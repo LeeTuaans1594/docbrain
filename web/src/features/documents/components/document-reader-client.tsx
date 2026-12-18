@@ -2,11 +2,28 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { BookmarkPlus, ChevronLeft, ChevronRight, ListTree, MessageSquareQuote, Search, Sparkles, X } from "lucide-react";
+import {
+  BookmarkPlus,
+  ChevronLeft,
+  ChevronRight,
+  Layers,
+  ListTree,
+  Loader2,
+  MessageSquareQuote,
+  Search,
+  Sparkles,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { questionLanguage } from "@/features/chat/prompts";
+import { createFlashcardFromSelectionAction } from "@/features/flashcards/actions";
 import { ZoomReaderButton, ViewerReadingContainer } from "@/features/study/workspace-shell";
-import { askInChat } from "@/features/study/workspace-state";
+import {
+  askInChat,
+  notifyFlashcardsUpdated,
+  notifyStudyNoteUpdated,
+} from "@/features/study/workspace-state";
 import { appendStudyNoteAction } from "@/features/study/study-guide-actions";
 import type { ParsedUnit } from "../types";
 import { highlightSegments } from "../highlight";
@@ -37,6 +54,17 @@ function foldSearch(s: string): string {
     .trim();
 }
 
+function findMatchingSnippet(text: string, foldedQuery: string): string | null {
+  if (!foldedQuery) return null;
+  const clean = text.replace(/\s+/g, " ").trim();
+  const folded = foldSearch(clean);
+  const idx = folded.indexOf(foldedQuery);
+  if (idx < 0) return null;
+  const start = Math.max(0, idx - 32);
+  const end = Math.min(clean.length, idx + foldedQuery.length + 56);
+  return `${start > 0 ? "…" : ""}${clean.slice(start, end).trim()}${end < clean.length ? "…" : ""}`;
+}
+
 export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
   const { id: documentId } = useParams<{ id: string }>();
   const clampedInitial = units.some((u) => u.index === initialUnit)
@@ -47,7 +75,9 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
   const [pageInput, setPageInput] = useState<string>(String(clampedInitial));
   const [tocOpen, setTocOpen] = useState(false);
   const [tocQuery, setTocQuery] = useState("");
+  const [localHighlight, setLocalHighlight] = useState<{ unitIndex: number; term: string } | null>(null);
   const [selectionBar, setSelectionBar] = useState<{ text: string; top: number; left: number } | null>(null);
+  const [creatingCard, setCreatingCard] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const tocRef = useRef<HTMLDivElement>(null);
@@ -85,6 +115,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
     const target = units.some((u) => u.index === initialUnit) ? initialUnit : (units[0]?.index ?? 1);
     if (target <= 1 && !quote) return;
     const rafId = requestAnimationFrame(() => {
+      setLocalHighlight(null);
       scrollToUnit(target, Boolean(quote));
     });
     return () => cancelAnimationFrame(rafId);
@@ -131,20 +162,48 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
 
   const filteredToc = useMemo(() => {
     const q = foldSearch(tocQuery);
-    if (!q) return units;
-    return units.filter(
-      (u) => foldSearch(u.label).includes(q) || String(u.index) === q,
-    );
+    if (!q) return units.map((u) => ({ unit: u, snippet: null as string | null }));
+    const results: { unit: ParsedUnit; snippet: string | null }[] = [];
+    for (const u of units) {
+      const labelHit = foldSearch(u.label).includes(q) || String(u.index) === q;
+      const snippet = findMatchingSnippet(u.text, q);
+      if (labelHit || snippet) {
+        results.push({ unit: u, snippet });
+      }
+    }
+    return results;
   }, [units, tocQuery]);
 
+  const captureTextSelection = useCallback(() => {
+    const sel = window.getSelection();
+    const txt = sel?.toString().replace(/\s+/g, " ").trim() ?? "";
+    if (txt.length < 6 || !scrollContainerRef.current) {
+      setSelectionBar(null);
+      return;
+    }
+    const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+    if (!range || !scrollContainerRef.current.contains(range.commonAncestorContainer)) {
+      setSelectionBar(null);
+      return;
+    }
+    const rect = range.getBoundingClientRect();
+    const box = scrollContainerRef.current.getBoundingClientRect();
+    setSelectionBar({
+      text: txt.slice(0, 360),
+      top: Math.max(8, rect.top - box.top + scrollContainerRef.current.scrollTop - 46),
+      left: Math.min(Math.max(8, rect.left - box.left + rect.width / 2 - 165), Math.max(8, box.width - 345)),
+    });
+  }, []);
+
   const activePos = units.findIndex((u) => u.index === activeUnit);
+  const activeUnitObj = activePos >= 0 ? units[activePos] : units[0];
   const prevUnit = activePos > 0 ? units[activePos - 1] : null;
   const nextUnit = activePos >= 0 && activePos < units.length - 1 ? units[activePos + 1] : null;
 
   return (
     <ViewerReadingContainer>
       <div className="flex h-[calc(100vh-8.5rem)] min-h-[560px] flex-col overflow-hidden rounded-xl border bg-card shadow-2xs">
-        {/* Compact Sticky Reader Toolbar: Searchable TOC + Page Stepper + Zoom Button */}
+        {/* Compact Sticky Reader Toolbar: Full-Text Searchable TOC + Page Stepper + Zoom Button */}
         <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b bg-muted/25 px-3.5 py-2">
           <div className="relative flex items-center gap-2" ref={tocRef}>
             <button
@@ -160,15 +219,15 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
               )}
             >
               <ListTree className="size-3.5 text-primary" aria-hidden />
-              <span>Mục lục</span>
+              <span>Mục lục &amp; Tìm</span>
               <span className="font-mono text-[11px] text-muted-foreground">({units.length})</span>
             </button>
 
-            {/* Searchable TOC Popover — scales cleanly to 500+ pages */}
+            {/* Full-Text Searchable TOC Popover — searches both headings and full body text */}
             {tocOpen && (
               <div
                 data-testid="toc-popover"
-                className="absolute left-0 top-9 z-30 flex max-h-[380px] w-80 flex-col overflow-hidden rounded-xl border bg-card shadow-lg sm:w-96"
+                className="absolute left-0 top-9 z-30 flex max-h-[400px] w-80 flex-col overflow-hidden rounded-xl border bg-card shadow-lg sm:w-96"
               >
                 <div className="border-b p-2">
                   <div className="relative">
@@ -177,7 +236,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                       type="text"
                       value={tocQuery}
                       onChange={(e) => setTocQuery(e.target.value)}
-                      placeholder="Tìm trang hoặc tên mục..."
+                      placeholder="Tìm từ khóa nội dung, trang hoặc tên mục..."
                       data-testid="toc-search"
                       autoFocus
                       className="w-full rounded-md border bg-background py-1.5 pl-8 pr-7 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -185,7 +244,10 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                     {tocQuery && (
                       <button
                         type="button"
-                        onClick={() => setTocQuery("")}
+                        onClick={() => {
+                          setTocQuery("");
+                          setLocalHighlight(null);
+                        }}
                         className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                         aria-label="Xóa tìm kiếm"
                       >
@@ -200,27 +262,40 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                 >
                   {filteredToc.length === 0 ? (
                     <li className="py-6 text-center text-xs text-muted-foreground">
-                      Không tìm thấy mục nào phù hợp.
+                      Không tìm thấy nội dung nào khớp &ldquo;{tocQuery}&rdquo;.
                     </li>
                   ) : (
-                    filteredToc.map((u) => {
+                    filteredToc.map(({ unit: u, snippet }) => {
                       const isCurrent = u.index === activeUnit;
                       return (
                         <li key={u.index}>
                           <button
                             type="button"
-                            onClick={() => scrollToUnit(u.index)}
+                            onClick={() => {
+                              const trimmedQ = tocQuery.trim();
+                              setLocalHighlight(
+                                trimmedQ.length >= 2 ? { unitIndex: u.index, term: trimmedQ } : null,
+                              );
+                              scrollToUnit(u.index, trimmedQ.length >= 2);
+                            }}
                             className={cn(
-                              "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors",
+                              "flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left text-xs transition-colors",
                               isCurrent
                                 ? "bg-primary/10 font-semibold text-primary"
                                 : "text-foreground/85 hover:bg-muted",
                             )}
                           >
-                            <span className="w-8 shrink-0 font-mono text-[11px] text-muted-foreground">
-                              #{u.index}
-                            </span>
-                            <span className="min-w-0 flex-1 truncate">{u.label}</span>
+                            <div className="flex w-full items-center gap-2">
+                              <span className="w-8 shrink-0 font-mono text-[11px] text-muted-foreground">
+                                #{u.index}
+                              </span>
+                              <span className="min-w-0 flex-1 truncate">{u.label}</span>
+                            </div>
+                            {snippet && (
+                              <p className="line-clamp-2 pl-10 text-[11px] font-normal leading-snug text-muted-foreground">
+                                {snippet}
+                              </p>
+                            )}
                           </button>
                         </li>
                       );
@@ -285,26 +360,8 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
         {/* Continuous Scrollable Document Stream */}
         <div
           ref={scrollContainerRef}
-          onMouseUp={() => {
-            const sel = window.getSelection();
-            const txt = sel?.toString().replace(/\s+/g, " ").trim() ?? "";
-            if (txt.length < 6 || !scrollContainerRef.current) {
-              setSelectionBar(null);
-              return;
-            }
-            const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
-            if (!range || !scrollContainerRef.current.contains(range.commonAncestorContainer)) {
-              setSelectionBar(null);
-              return;
-            }
-            const rect = range.getBoundingClientRect();
-            const box = scrollContainerRef.current.getBoundingClientRect();
-            setSelectionBar({
-              text: txt.slice(0, 320),
-              top: Math.max(8, rect.top - box.top + scrollContainerRef.current.scrollTop - 44),
-              left: Math.min(Math.max(12, rect.left - box.left + rect.width / 2 - 140), Math.max(12, box.width - 290)),
-            });
-          }}
+          onMouseUp={captureTextSelection}
+          onTouchEnd={() => setTimeout(captureTextSelection, 60)}
           className="relative min-h-0 flex-1 space-y-8 overflow-y-auto px-5 py-6 sm:px-8"
           data-testid="reader-stream"
         >
@@ -313,13 +370,17 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
               data-testid="selection-ai-toolbar"
               style={{ top: selectionBar.top, left: selectionBar.left }}
               onMouseDown={(e) => e.preventDefault()}
-              className="absolute z-30 flex items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-[11px] font-medium text-zinc-100 shadow-lg"
+              className="absolute z-30 flex flex-wrap items-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-[11px] font-medium text-zinc-100 shadow-lg"
             >
               <button
                 type="button"
                 data-testid="selection-explain-btn"
                 onClick={() => {
-                  const q = `Hãy giải thích thật dễ hiểu và trực quan đoạn sau dựa trên tài liệu: "${selectionBar.text}"`;
+                  const isEn = questionLanguage(selectionBar.text) === "English";
+                  const unitRef = activeUnitObj?.label ?? `#${activeUnit}`;
+                  const q = isEn
+                    ? `Please explain clearly based on the document (${unitRef}): "${selectionBar.text}"`
+                    : `Hãy giải thích thật dễ hiểu và trực quan đoạn sau (${unitRef}): "${selectionBar.text}"`;
                   setSelectionBar(null);
                   window.getSelection()?.removeAllRanges();
                   askInChat(q);
@@ -332,25 +393,68 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                 type="button"
                 data-testid="selection-ask-btn"
                 onClick={() => {
-                  const q = `Đoạn sau có ý nghĩa và vai trò gì trong toàn bộ tài liệu? "${selectionBar.text}"`;
+                  const isEn = questionLanguage(selectionBar.text) === "English";
+                  const unitRef = activeUnitObj?.label ?? `#${activeUnit}`;
+                  const q = isEn
+                    ? `What is the key significance and exam takeaway of this passage (${unitRef})? "${selectionBar.text}"`
+                    : `Đoạn sau (${unitRef}) có ý nghĩa cốt lõi và điểm nào cần nhớ khi thi? "${selectionBar.text}"`;
                   setSelectionBar(null);
                   window.getSelection()?.removeAllRanges();
                   askInChat(q);
                 }}
                 className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 transition-colors hover:bg-zinc-800"
               >
-                <MessageSquareQuote className="size-3" aria-hidden /> Hỏi sâu hơn
+                <MessageSquareQuote className="size-3" aria-hidden /> Hỏi sâu
+              </button>
+              <button
+                type="button"
+                data-testid="selection-flashcard-btn"
+                disabled={creatingCard}
+                onClick={() => {
+                  const selected = selectionBar.text;
+                  const unitRef = activeUnitObj?.label ?? `Trang ${activeUnit}`;
+                  setCreatingCard(true);
+                  setSelectionBar(null);
+                  window.getSelection()?.removeAllRanges();
+                  void createFlashcardFromSelectionAction({
+                    documentId,
+                    unitIndex: activeUnit,
+                    unitLabel: unitRef,
+                    selectedText: selected,
+                  }).then((res) => {
+                    setCreatingCard(false);
+                    if (res.ok) {
+                      notifyFlashcardsUpdated();
+                      toast.success(`Đã tạo 1 Thẻ nhớ mới (tổng ${res.totalCards} thẻ)!`);
+                    } else {
+                      toast.error(res.error);
+                    }
+                  });
+                }}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 transition-colors hover:bg-zinc-800 hover:text-amber-300"
+              >
+                {creatingCard ? (
+                  <Loader2 className="size-3 animate-spin text-amber-400" aria-hidden />
+                ) : (
+                  <Layers className="size-3 text-amber-400" aria-hidden />
+                )}
+                + Thẻ nhớ
               </button>
               <button
                 type="button"
                 data-testid="selection-note-btn"
                 onClick={() => {
-                  const snippet = `> "${selectionBar.text}" (Mục/Trang #${activeUnit})`;
+                  const unitRef = activeUnitObj?.label ?? `Mục/Trang #${activeUnit}`;
+                  const snippet = `> "${selectionBar.text}" (${unitRef})`;
                   setSelectionBar(null);
                   window.getSelection()?.removeAllRanges();
                   void appendStudyNoteAction(documentId, snippet).then((res) => {
-                    if (res.ok) toast.success("Đã lưu đoạn trích vào Ghi chú tài liệu.");
-                    else toast.error(res.error);
+                    if (res.ok) {
+                      notifyStudyNoteUpdated(res.content);
+                      toast.success("Đã lưu đoạn trích vào Ghi chú tài liệu.");
+                    } else {
+                      toast.error(res.error);
+                    }
                   });
                 }}
                 className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 transition-colors hover:bg-zinc-800 hover:text-emerald-300"
@@ -362,10 +466,15 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
           {units.map((u) => {
             const isActive = u.index === activeUnit;
             const body = stripDuplicateLeadingHeading(u.label, u.text);
-            const segs =
-              quote && u.index === clampedInitial
-                ? highlightSegments(body, quote)
-                : [{ text: body, hit: false }];
+            const activeHighlightTerm =
+              localHighlight && localHighlight.unitIndex === u.index
+                ? localHighlight.term
+                : quote && u.index === clampedInitial
+                  ? quote
+                  : undefined;
+            const segs = activeHighlightTerm
+              ? highlightSegments(body, activeHighlightTerm)
+              : [{ text: body, hit: false }];
 
             return (
               <section
@@ -415,4 +524,3 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
     </ViewerReadingContainer>
   );
 }
-

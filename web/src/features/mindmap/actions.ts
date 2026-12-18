@@ -1,6 +1,7 @@
 "use server";
 
 import { getDeps } from "@/server/container";
+import { formatAiActionError } from "@/server/ai-error";
 import { requireUser } from "@/server/dal/session";
 import { log } from "@/server/logger";
 import type { MindmapArtifact } from "./schema";
@@ -31,7 +32,7 @@ export async function generateMindmapAction(input: {
   } catch (err) {
     const code = err instanceof Error ? err.message : "unknown";
     log("error", "mindmap.failed", { code });
-    return { ok: false, error: ERRORS[code] ?? "AI gặp lỗi khi tạo sơ đồ tư duy, hãy thử lại." };
+    return { ok: false, error: formatAiActionError(err, "AI gặp lỗi khi tạo sơ đồ tư duy, hãy thử lại.", ERRORS) };
   }
 }
 

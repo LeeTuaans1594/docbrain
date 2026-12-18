@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { getDeps } from "@/server/container";
+import { formatAiActionError } from "@/server/ai-error";
 import { requireUser } from "@/server/dal/session";
 import { log } from "@/server/logger";
 import { evaluateFeynmanExplanation, getOrGenerateConcepts, setConceptMasteryStatus } from "./service";
@@ -39,9 +40,10 @@ export async function loadConceptsAction(
   } catch (err) {
     const code = err instanceof Error ? err.message : "unknown";
     log("error", "concepts.load_failed", { code });
-    if (code === "not_found") return { ok: false, error: "Không tìm thấy tài liệu." };
-    if (code === "document_not_ready") return { ok: false, error: "Tài liệu chưa sẵn sàng." };
-    return { ok: false, error: "Không thể trích xuất khái niệm cốt lõi lúc này, hãy thử lại." };
+    return {
+      ok: false,
+      error: formatAiActionError(err, "Không thể trích xuất khái niệm cốt lõi lúc này, hãy thử lại."),
+    };
   }
 }
 
@@ -93,7 +95,10 @@ export async function evaluateFeynmanAction(
   } catch (err) {
     const code = err instanceof Error ? err.message : "unknown";
     log("error", "concepts.feynman_failed", { code });
-    return { ok: false, error: "AI chưa thể chấm bài lúc này, hãy thử lại." };
+    return {
+      ok: false,
+      error: formatAiActionError(err, "AI chưa thể chấm bài lúc này, hãy thử lại."),
+    };
   }
 }
 

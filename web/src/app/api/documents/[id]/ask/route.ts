@@ -4,6 +4,7 @@ import { AuthError, requireUser } from "@/server/dal/session";
 import { documentId, NotFoundError, ValidationError } from "@/features/documents/service";
 import { prepareAnswer } from "@/features/chat/service";
 import { log } from "@/server/logger";
+import { statusOf } from "@/server/retry";
 
 /**
  * POST /api/documents/:id/ask — streams NDJSON events:
@@ -21,7 +22,11 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/documents/[
     if (err instanceof AuthError) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     if (err instanceof NotFoundError) return NextResponse.json({ error: "not_found" }, { status: 404 });
     if (err instanceof ValidationError) return NextResponse.json({ error: err.message }, { status: 400 });
-    log("error", "ask.prepare_failed", { docId: id, message: err instanceof Error ? err.message : String(err) });
+    const msg = err instanceof Error ? err.message : String(err);
+    if (statusOf(err) === 429 || /\b429\b|RESOURCE_EXHAUSTED|quota/i.test(msg)) {
+      return NextResponse.json({ error: "quota_429" }, { status: 429 });
+    }
+    log("error", "ask.prepare_failed", { docId: id, message: msg });
     return NextResponse.json({ error: "ask_failed" }, { status: 500 });
   }
 
@@ -35,8 +40,10 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/documents/[
         for await (const text of stream) send({ type: "delta", text });
         send({ type: "done" });
       } catch (err) {
-        log("error", "ask.stream_failed", { docId: id, message: err instanceof Error ? err.message : String(err) });
-        send({ type: "error", error: "generation_failed" });
+        const msg = err instanceof Error ? err.message : String(err);
+        log("error", "ask.stream_failed", { docId: id, message: msg });
+        const is429 = statusOf(err) === 429 || /\b429\b|RESOURCE_EXHAUSTED|quota/i.test(msg);
+        send({ type: "error", error: is429 ? "quota_429" : "generation_failed" });
       } finally {
         controller.close();
       }

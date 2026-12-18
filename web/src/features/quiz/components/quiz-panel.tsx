@@ -9,9 +9,11 @@ import {
   BookOpen,
   CheckCircle2,
   FileCheck2,
+  Flame,
   HelpCircle,
   Layers,
   Loader2,
+  MessageCircleQuestion,
   PenTool,
   RefreshCw,
   ShieldCheck,
@@ -25,7 +27,13 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
 import type { ExtractedExamBank } from "@/features/documents/types";
-import { setWorkspaceManualSplit, setWorkspaceTab } from "@/features/study/workspace-state";
+import {
+  askInChat,
+  notifyConceptsUpdated,
+  notifyFlashcardsUpdated,
+  setWorkspaceManualSplit,
+  setWorkspaceTab,
+} from "@/features/study/workspace-state";
 import {
   generateQuizAction,
   getQuizHistoryAction,
@@ -76,9 +84,11 @@ function provenanceMeta(provenance: SolvedExamMcq["provenance"]) {
 export function QuizPanel({
   initialExamBank,
   initialSolvedExam,
+  initialHistory,
 }: {
   initialExamBank?: ExtractedExamBank;
   initialSolvedExam?: SolvedExamArtifact;
+  initialHistory?: QuizHistoryArtifact;
 }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -98,24 +108,27 @@ export function QuizPanel({
   const [examSelections, setExamSelections] = useState<Record<number, number[]>>({});
   const [examSubmitted, setExamSubmitted] = useState(false);
   const [examOnlyWrong, setExamOnlyWrong] = useState(false);
+  const [examOnlyUnanswered, setExamOnlyUnanswered] = useState(false);
   const [pushingCards, setPushingCards] = useState(false);
 
   // --- AI Generated Quiz State ---
   const [count, setCount] = useState<number>(hasUploadedExam ? 5 : 3);
   const [difficulty, setDifficulty] = useState<QuizDifficulty>("medium");
   const [artifact, setArtifact] = useState<QuizArtifact | null>(null);
+  const [isWeakDrillResult, setIsWeakDrillResult] = useState(false);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
   const [onlyWrong, setOnlyWrong] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [history, setHistory] = useState<QuizHistoryArtifact | null>(null);
+  const [history, setHistory] = useState<QuizHistoryArtifact | null>(initialHistory ?? null);
 
   useEffect(() => {
+    if (initialHistory !== undefined) return;
     void getQuizHistoryAction(id).then((h) => {
       if (h) setHistory(h);
     });
-  }, [id]);
+  }, [id, initialHistory]);
 
   // Progressive batch hydration for Uploaded Exam (< 2s first paint, pipelines remaining batches automatically)
   useEffect(() => {
@@ -209,11 +222,14 @@ export function QuizPanel({
   }, [examSubmitted, filteredExamMcqs, examSelections]);
 
   const visibleExamMcqs = useMemo(() => {
+    if (examViewMode === "practice" && !examSubmitted && examOnlyUnanswered) {
+      return filteredExamMcqs.filter((q) => (examSelections[q.id]?.length ?? 0) === 0);
+    }
     if (examViewMode === "practice" && examSubmitted && examOnlyWrong && examGrade) {
       return filteredExamMcqs.filter((q) => examGrade.wrongIds.includes(q.id));
     }
     return filteredExamMcqs;
-  }, [examViewMode, examSubmitted, examOnlyWrong, examGrade, filteredExamMcqs]);
+  }, [examViewMode, examSubmitted, examOnlyUnanswered, examSelections, examOnlyWrong, examGrade, filteredExamMcqs]);
 
   function toggleExamOption(q: SolvedExamMcq, optIdx: number) {
     if (examSubmitted) return;
@@ -245,7 +261,10 @@ export function QuizPanel({
       difficulty: "medium",
       wrongUnits,
     });
-    if (saved.ok) setHistory(saved.history);
+    if (saved.ok) {
+      setHistory(saved.history);
+      if (wrongUnits.length > 0) notifyConceptsUpdated();
+    }
   }
 
   async function handlePushExamWrongToFlashcards() {
@@ -269,22 +288,32 @@ export function QuizPanel({
     });
     setPushingCards(false);
     if (res.ok) {
-      toast.success(`Đã thêm ${res.addedCount} câu sai vào bộ Thẻ nhớ SM-2!`);
+      notifyFlashcardsUpdated();
+      toast.success(`Đã thêm ${res.addedCount} câu sai vào bộ Thẻ nhớ!`);
     } else {
       toast.error(res.error);
     }
   }
 
-  // --- Standard AI Quiz Handlers ---
-  async function startQuiz(force = false) {
+  // --- Standard AI Quiz & Targeted Weak-Spot Drill Handlers ---
+  async function startQuiz(force = false, focusUnitIndices?: number[]) {
+    const drillMode = Boolean(focusUnitIndices && focusUnitIndices.length > 0);
+    if (drillMode) setTopTab("ai");
     setLoading(true);
     setError(null);
-    const res = await generateQuizAction({ documentId: id, count, difficulty, force });
+    const res = await generateQuizAction({
+      documentId: id,
+      count: drillMode ? 5 : count,
+      difficulty: drillMode ? "medium" : difficulty,
+      force: force || drillMode,
+      focusUnitIndices,
+    });
     setLoading(false);
     if (!res.ok) {
       setError(res.error);
       return;
     }
+    setIsWeakDrillResult(drillMode);
     setArtifact(res.artifact);
     setAnswers({});
     setSubmitted(false);
@@ -311,6 +340,7 @@ export function QuizPanel({
     });
     if (saved.ok) {
       setHistory(saved.history);
+      if (wrongUnits.length > 0) notifyConceptsUpdated();
     }
   }
 
@@ -330,7 +360,8 @@ export function QuizPanel({
     });
     setPushingCards(false);
     if (res.ok) {
-      toast.success(`Đã chuyển ${res.addedCount} câu sai sang Thẻ nhớ SM-2!`);
+      notifyFlashcardsUpdated();
+      toast.success(`Đã chuyển ${res.addedCount} câu sai sang Thẻ nhớ!`);
     } else {
       toast.error(res.error);
     }
@@ -559,8 +590,22 @@ export function QuizPanel({
                       className="gap-1"
                     >
                       {pushingCards ? <Loader2 className="size-3 animate-spin" /> : <Layers className="size-3" />}
-                      Chuyển câu sai vào Thẻ nhớ SM-2
+                      Chuyển câu sai vào Thẻ nhớ
                     </Button>
+                    {history && history.weakUnits.length > 0 && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        data-testid="exam-weak-drill-btn"
+                        disabled={loading}
+                        onClick={() => void startQuiz(true, history.weakUnits.map((w) => w.unitStart))}
+                        className="gap-1 border-amber-500/40 bg-amber-500/12 text-amber-950 hover:bg-amber-500/20 dark:text-amber-200"
+                      >
+                        <Flame className="size-3 text-amber-600 dark:text-amber-400" />
+                        Luyện xoáy sâu vùng yếu
+                      </Button>
+                    )}
                   </>
                 )}
                 <Button
@@ -571,6 +616,7 @@ export function QuizPanel({
                     setExamSelections({});
                     setExamSubmitted(false);
                     setExamOnlyWrong(false);
+                    setExamOnlyUnanswered(false);
                   }}
                 >
                   Làm lại
@@ -619,16 +665,33 @@ export function QuizPanel({
                     <p className="text-sm font-medium leading-relaxed text-foreground">{q.question}</p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => openSource(q.source)}
-                    data-testid="citation"
-                    title={`${q.source.label} — Bấm để đối chiếu câu hỏi trong văn bản gốc`}
-                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-primary/25 bg-primary/10 px-2 py-1 font-mono text-[11px] font-medium text-primary transition-colors hover:bg-primary/20"
-                  >
-                    <BookOpen className="size-3" aria-hidden />
-                    {shortCiteLabel(q.source.label, q.source.unitStart)}
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {revealAnswers && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          askInChat(
+                            `Giải thích sâu hơn câu ${q.displayLabel} ("${q.question}") và phân tích vì sao các phương án còn lại sai.`,
+                          )
+                        }
+                        title="Hỏi AI phân tích kỹ hơn câu hỏi này"
+                        className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                      >
+                        <MessageCircleQuestion className="size-3" aria-hidden />
+                        <span className="hidden sm:inline">Hỏi AI</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openSource(q.source)}
+                      data-testid="citation"
+                      title={`${q.source.label} — Bấm để đối chiếu câu hỏi trong văn bản gốc`}
+                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-primary/25 bg-primary/10 px-2 py-1 font-mono text-[11px] font-medium text-primary transition-colors hover:bg-primary/20"
+                    >
+                      <BookOpen className="size-3" aria-hidden />
+                      {shortCiteLabel(q.source.label, q.source.unitStart)}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -696,15 +759,41 @@ export function QuizPanel({
           })}
 
           {examViewMode === "practice" && !examSubmitted && filteredExamMcqs.length > 0 && (
-            <Button
-              type="button"
-              className="w-full"
-              data-testid="exam-practice-submit"
-              disabled={answeredExamCount === 0}
-              onClick={() => void handleSubmitExamPractice()}
-            >
-              Chấm điểm phần đang chọn ({answeredExamCount}/{filteredExamMcqs.length} câu đã làm)
-            </Button>
+            <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-card/95 p-2.5 shadow-md backdrop-blur-md">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-mono font-medium text-foreground">
+                  Đã làm <b className="text-primary">{answeredExamCount}</b>/{filteredExamMcqs.length} câu
+                </span>
+                {answeredExamCount < filteredExamMcqs.length && answeredExamCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setExamOnlyUnanswered((v) => !v)}
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
+                      examOnlyUnanswered
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-muted/60 text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {examOnlyUnanswered
+                      ? "Hiện tất cả câu"
+                      : `Lọc chưa làm (${filteredExamMcqs.length - answeredExamCount})`}
+                  </button>
+                )}
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                data-testid="exam-practice-submit"
+                disabled={answeredExamCount === 0}
+                onClick={() => {
+                  setExamOnlyUnanswered(false);
+                  void handleSubmitExamPractice();
+                }}
+              >
+                Chấm điểm ngay ({answeredExamCount}/{filteredExamMcqs.length})
+              </Button>
+            </div>
           )}
 
           {/* Essay Rubrics & Model Answers */}
@@ -885,8 +974,35 @@ export function QuizPanel({
                         <span className="opacity-75">(sai {w.missCount} lần)</span>
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      data-testid="quiz-weak-drill-btn"
+                      disabled={loading}
+                      onClick={() => void startQuiz(true, history.weakUnits.map((w) => w.unitStart))}
+                      className="ml-auto inline-flex min-h-6 items-center gap-1 whitespace-nowrap rounded-lg border border-amber-500/45 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-500/25 disabled:opacity-50 dark:text-amber-200"
+                      title="Yêu cầu AI ra bộ 5 câu hỏi vận dụng mới xoáy riêng vào các mục bạn hay làm sai"
+                    >
+                      <Flame className="size-3 text-amber-600 dark:text-amber-400" aria-hidden />
+                      Luyện xoáy sâu vùng yếu ({history.weakUnits.length} mục)
+                    </button>
                   </div>
                 )}
+              </div>
+            )}
+
+            {isWeakDrillResult && artifact && !loading && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-950 dark:text-amber-200">
+                <span className="inline-flex items-center gap-1.5 font-medium">
+                  <Flame className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden />
+                  Đề luyện xoáy sâu riêng cho các phần kiến thức bạn từng làm sai
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void startQuiz(false)}
+                  className="font-semibold underline underline-offset-2 hover:opacity-80"
+                >
+                  Quay về đề tổng hợp
+                </button>
               </div>
             )}
 

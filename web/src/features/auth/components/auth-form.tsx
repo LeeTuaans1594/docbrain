@@ -105,7 +105,7 @@ export function AuthForm({
         <p className="text-center text-sm text-muted-foreground">
           {isLogin ? "Chưa có tài khoản? " : "Đã có tài khoản? "}
           <Link
-            href={isLogin ? "/signup" : "/login"}
+            href={`${isLogin ? "/signup" : "/login"}${next ? `?next=${encodeURIComponent(next)}` : ""}`}
             className="inline-flex min-h-7 items-center px-1 font-semibold text-primary hover:underline"
           >
             {isLogin ? "Đăng ký" : "Đăng nhập"}

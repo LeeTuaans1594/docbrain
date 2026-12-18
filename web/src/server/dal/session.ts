@@ -22,15 +22,6 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   if (!error && data.user) {
     return { id: data.user.id, email: data.user.email ?? "" };
   }
-  // Self-heal if the browser holds an older JWT for the demo account (admin123@gmail.com)
-  const { data: claimsData } = await deps.supabase!.auth.getClaims();
-  if (claimsData?.claims?.email === "admin123@gmail.com") {
-    const { data: healed } = await deps.supabase!.auth.signInWithPassword({
-      email: "admin123@gmail.com",
-      password: "12345678",
-    });
-    if (healed.user) return { id: healed.user.id, email: healed.user.email ?? "admin123@gmail.com" };
-  }
   return null;
 });
 

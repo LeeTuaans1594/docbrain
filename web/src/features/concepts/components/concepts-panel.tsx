@@ -21,7 +21,11 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
-import { setWorkspaceManualSplit, setWorkspaceTab } from "@/features/study/workspace-state";
+import {
+  setWorkspaceManualSplit,
+  setWorkspaceTab,
+  useWorkspaceState,
+} from "@/features/study/workspace-state";
 import { evaluateFeynmanAction, loadConceptsAction, setConceptStatusAction } from "../actions";
 import {
   computeConceptMastery,
@@ -43,8 +47,20 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
   const [filter, setFilter] = useState<FilterMode>("all");
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [updatingId, setUpdatingId] = useState<number | null>(null);
+  const { conceptsRev } = useWorkspaceState();
   const [feynmanDrafts, setFeynmanDrafts] = useState<Record<number, string>>({});
   const [gradingId, setGradingId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (conceptsRev === 0) return;
+    let active = true;
+    void loadConceptsAction({ documentId: id, force: false }).then((res) => {
+      if (active && res.ok) setArtifact(res.artifact);
+    });
+    return () => {
+      active = false;
+    };
+  }, [conceptsRev, id]);
 
   async function load(force = false) {
     setLoading(true);
@@ -310,11 +326,29 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                 )}
 
                 {c.coveredQuestions && c.coveredQuestions.length > 0 && (
-                  <p className="mt-2 text-[11px] text-muted-foreground">
-                    <span className="font-semibold text-foreground/80">Áp dụng giải: </span>
-                    {c.coveredQuestions.slice(0, 8).join(", ")}
-                    {c.coveredQuestions.length > 8 ? ` (+${c.coveredQuestions.length - 8} câu)` : ""}
-                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+                    <span className="font-semibold text-foreground/80">Áp dụng giải:</span>
+                    {c.coveredQuestions.slice(0, 8).map((qLabel) => (
+                      <button
+                        key={qLabel}
+                        type="button"
+                        onClick={() => setWorkspaceTab("quiz")}
+                        title={`Mở tab Giải & Luyện đề để xem ${qLabel}`}
+                        className="rounded-md border border-border/80 bg-background px-1.5 py-0.5 font-mono text-[10.5px] text-foreground/85 transition-colors hover:border-primary/40 hover:bg-primary/8 hover:text-primary"
+                      >
+                        {qLabel}
+                      </button>
+                    ))}
+                    {c.coveredQuestions.length > 8 && (
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceTab("quiz")}
+                        className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-primary hover:underline"
+                      >
+                        +{c.coveredQuestions.length - 8} câu
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {/* Self-check prompt + Mastery buttons */}

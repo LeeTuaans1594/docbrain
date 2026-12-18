@@ -3,9 +3,15 @@ import type { DocumentRepo } from "@/server/ports/repos";
 import type { LlmPort } from "@/server/ports/llm";
 import { singleFlight } from "@/server/single-flight";
 import { buildUnitSources, extractRepresentativeSnippet } from "@/features/study/sources";
-import { analyzeDocumentProfile, domainGuidance, type DocumentProfile } from "@/features/study/doc-profile";
+import {
+   analyzeDocumentProfile,
+  detectDocumentLanguage,
+  domainGuidance,
+  type DocumentProfile,
+} from "@/features/study/doc-profile";
 import { getOrExtractExamBank } from "@/features/documents/service";
 import type { ExtractedExamBank, ParsedUnit } from "@/features/documents/types";
+import { EXAM_SOLVED_KEY, type SolvedExamArtifact } from "@/features/quiz/schema";
 import type { Source } from "@/features/chat/citations";
 import {
   CONCEPTS_CACHE_KEY,
@@ -78,13 +84,19 @@ interface ExamCoverageTarget {
   promptBlock: string;
 }
 
-function buildExamTargets(bank: ExtractedExamBank): ExamCoverageTarget[] {
+function buildExamTargets(bank: ExtractedExamBank, solved?: SolvedExamArtifact | null): ExamCoverageTarget[] {
+  const solvedMap = new Map((solved?.mcqs ?? []).map((q) => [q.id, q]));
   const targets: ExamCoverageTarget[] = [];
   for (const m of bank.mcqs) {
     const opts = m.options.map((o, idx) => `${String.fromCharCode(65 + idx)}. ${o}`).join(" | ");
-    const marked =
+    const solvedItem = solvedMap.get(m.id);
+    const verifiedIndices =
       m.sourceCorrectIndices && m.sourceCorrectIndices.length > 0
-        ? ` [Đáp án gốc: ${m.sourceCorrectIndices.map((i) => String.fromCharCode(65 + i)).join(", ")}]`
+        ? m.sourceCorrectIndices
+        : solvedItem?.correctIndices;
+    const marked =
+      verifiedIndices && verifiedIndices.length > 0
+        ? ` [Đáp án chuẩn: ${verifiedIndices.map((i) => String.fromCharCode(65 + i)).join(", ")}${solvedItem?.domainBasis ? ` — ${solvedItem.domainBasis}` : ""}]`
         : "";
     targets.push({
       uid: `M${m.id}`,
@@ -159,8 +171,9 @@ async function generateExamMasteryConcepts(
   profile: DocumentProfile,
   bank: ExtractedExamBank,
   units: ParsedUnit[],
+  solved?: SolvedExamArtifact | null,
 ): Promise<ConceptsArtifact> {
-  const targets = buildExamTargets(bank);
+  const targets = buildExamTargets(bank, solved);
   const targetByUid = new Map(targets.map((t) => [t.uid, t]));
   const groups = groupTargetsForParallelSynthesis(targets);
 
@@ -368,7 +381,12 @@ export async function getOrGenerateConcepts(
     const profile = analyzeDocumentProfile(doc.title, units, bank);
 
     if (bank && bank.mcqs.length + bank.essays.length >= 3) {
-      const artifact = await generateExamMasteryConcepts(deps.llm, doc.title, profile, bank, units);
+      const solved = await deps.repo.getArtifact<SolvedExamArtifact>(
+        input.userId,
+        input.documentId,
+        EXAM_SOLVED_KEY,
+      );
+      const artifact = await generateExamMasteryConcepts(deps.llm, doc.title, profile, bank, units, solved);
       await deps.repo.saveArtifact(input.userId, input.documentId, CONCEPTS_CACHE_KEY, artifact);
       return { artifact, cached: false };
     }
@@ -444,14 +462,24 @@ export async function setConceptMasteryStatus(
   return updated;
 }
 
-const FEYNMAN_SYSTEM = [
+const FEYNMAN_SYSTEM_VI = [
   "Bạn là giảng viên chấm bài theo phương pháp Feynman (đánh giá sinh viên tự giảng lại khái niệm bằng lời của mình).",
   "QUY TẮC:",
   "1. Chỉ đối chiếu câu giải thích của sinh viên với KHÁI NIỆM GỐC và ĐOẠN TÀI LIỆU GỐC được cung cấp.",
   "2. Chấm `score` từ 0 đến 100 (0–54: còn thiếu nhiều/sai bản chất; 55–74: hiểu một phần; 75–100: nắm vững và diễn đạt đúng).",
   "3. `strengths`: tối đa 3 ý ngắn sinh viên đã nói đúng.",
   "4. `missingGaps`: tối đa 3 lỗ hổng/ý quan trọng sinh viên bỏ sót hoặc nói mơ hồ.",
-  "5. `feedback`: 1–2 câu góp ý ngắn gọn, khích lệ, viết bằng ngôn ngữ của sinh viên.",
+  "5. `feedback`: 1–2 câu góp ý ngắn gọn, khích lệ, viết bằng TIẾNG VIỆT.",
+].join("\n");
+
+const FEYNMAN_SYSTEM_EN = [
+  "You are a university instructor evaluating a student's Feynman self-explanation of a concept in their own words.",
+  "STRICT RULES:",
+  "1. Compare the student's explanation strictly against the TARGET CONCEPT and SOURCE PASSAGE provided.",
+  "2. Score `score` from 0 to 100 (0–54: major gaps/misconception; 55–74: partial grasp; 75–100: solid mastery & clear phrasing).",
+  "3. `strengths`: up to 3 concise points the student got right (in ENGLISH).",
+  "4. `missingGaps`: up to 3 important points/nuances omitted or imprecise (in ENGLISH).",
+  "5. `feedback`: 1–2 encouraging, actionable sentences written strictly in ENGLISH.",
 ].join("\n");
 
 export async function evaluateFeynmanExplanation(
@@ -474,19 +502,34 @@ export async function evaluateFeynmanExplanation(
 
   const units = await deps.repo.getUnits(input.userId, input.documentId);
   const unitText = units.find((u) => u.index === concept.source.unitStart)?.text ?? concept.source.snippet;
-  const bulletsText = concept.detailBullets?.length ? `\nCÁC Ý CHI TIẾT:\n- ${concept.detailBullets.join("\n- ")}` : "";
+  const isEn =
+    detectDocumentLanguage(concept.title, `${concept.takeaway}\n${input.explanation}`) === "en";
+  const bulletsText = concept.detailBullets?.length
+    ? isEn
+      ? `\nKEY DETAILS:\n- ${concept.detailBullets.join("\n- ")}`
+      : `\nCÁC Ý CHI TIẾT:\n- ${concept.detailBullets.join("\n- ")}`
+    : "";
 
   const raw = await deps.llm.generateJson(
     {
-      system: FEYNMAN_SYSTEM,
-      prompt: [
-        "YÊU CẦU CHẤM FEYNMAN:",
-        `KHÁI NIỆM: ${concept.title}`,
-        `TÓM TẮT CHUẨN: ${concept.takeaway}${bulletsText}`,
-        `ĐOẠN TÀI LIỆU GỐC (${concept.source.label}):\n${unitText.slice(0, 2200)}`,
-        "",
-        `LỜI GIẢNG LẠI CỦA SINH VIÊN:\n${input.explanation.trim()}`,
-      ].join("\n"),
+      system: isEn ? FEYNMAN_SYSTEM_EN : FEYNMAN_SYSTEM_VI,
+      prompt: isEn
+        ? [
+            "FEYNMAN EVALUATION REQUEST:",
+            `TARGET CONCEPT: ${concept.title}`,
+            `REFERENCE TAKEAWAY: ${concept.takeaway}${bulletsText}`,
+            `SOURCE PASSAGE (${concept.source.label}):\n${unitText.slice(0, 2200)}`,
+            "",
+            `STUDENT EXPLANATION:\n${input.explanation.trim()}`,
+          ].join("\n")
+        : [
+            "YÊU CẦU CHẤM FEYNMAN:",
+            `KHÁI NIỆM: ${concept.title}`,
+            `TÓM TẮT CHUẨN: ${concept.takeaway}${bulletsText}`,
+            `ĐOẠN TÀI LIỆU GỐC (${concept.source.label}):\n${unitText.slice(0, 2200)}`,
+            "",
+            `LỜI GIẢNG LẠI CỦA SINH VIÊN:\n${input.explanation.trim()}`,
+          ].join("\n"),
       temperature: 0.2,
       maxOutputTokens: 1024,
       tier: "fast",

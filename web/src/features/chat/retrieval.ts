@@ -17,13 +17,53 @@ export function tokenize(s: string): string[] {
   return foldText(s).match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
-/** Very common VI/EN function words (folded) that carry no topical signal. */
+/** Very common VI/EN function words (folded) that carry no topical signal and never collide with domain nouns. */
 const STOPWORDS = new Set(
   (
     "la cua gi va cac nhung co khong duoc trong cho voi mot nay do thi ma de nao sao nhu the bang " +
-    "the is are a an of what to in and or how why which who for on by with be does do"
+    "bao nhieu hay ve den khi " +
+    "the is are a an of what to in and or how why which who for on by with be does do " +
+    "explain clearly summarize please can could would should about from according"
   ).split(" "),
 );
+
+/** Multi-word accented conversational question prefixes stripped BEFORE diacritic folding (zero homograph collision). */
+const CONVERSATIONAL_PHRASES_RE =
+  /\b(?:hãy\s+giải\s+thích(?:\s+thật\s+dễ\s+hiểu(?:\s+và\s+trực\s+quan)?)?|giải\s+thích\s+rõ|xin\s+hỏi|cho\s+(?:mình\s+|tôi\s+|bạn\s+)?biết|theo\s+(?:bạn|tài\s+liệu(?:\s+này)?)|tại\s+sao|vì\s+sao|như\s+thế\s+nào|là\s+bao\s+nhiêu|là\s+gì|có\s+ý\s+nghĩa\s+và\s+vai\s+trò\s+gì)\b/giu;
+
+/**
+ * Builds two Postgres `websearch_to_tsquery('simple', ...)`-compatible lexical queries:
+ * 1. `strict`: stopword-stripped content tokens joined by space (AND precision, preserving Hit@1 >= 92.5%).
+ * 2. `relaxedOr`: stopword-stripped content tokens joined by ` or ` (compiled to `|` by `websearch_to_tsquery`
+ *    and ranked by `ts_rank_cd` cover density), rescuing long conversational Vietnamese questions & FTS-First fallback.
+ */
+export function buildLexicalQueries(rawQuery: string): {
+  strict: string;
+  relaxedOr: string | null;
+} {
+  const preCleaned = rawQuery.replace(CONVERSATIONAL_PHRASES_RE, " ");
+  const rawTokens = tokenize(preCleaned);
+  if (rawTokens.length === 0) return { strict: rawQuery.trim(), relaxedOr: null };
+
+  const contentTokens: string[] = [];
+  const seen = new Set<string>();
+  for (const tok of rawTokens) {
+    const isNumberOrCode = /\d/.test(tok);
+    if (!isNumberOrCode && (tok.length <= 1 || STOPWORDS.has(tok))) continue;
+    if (!seen.has(tok)) {
+      seen.add(tok);
+      contentTokens.push(tok);
+    }
+  }
+
+  if (contentTokens.length === 0) {
+    return { strict: rawTokens.slice(0, 6).join(" "), relaxedOr: null };
+  }
+
+  const strict = contentTokens.slice(0, 7).join(" ");
+  const relaxedOr = contentTokens.length >= 2 ? contentTokens.slice(0, 12).join(" or ") : null;
+  return { strict, relaxedOr };
+}
 
 /** Simple keyword score: number of distinct non-stopword query tokens present (0 = no match). */
 export function keywordScore(query: string, content: string): number {

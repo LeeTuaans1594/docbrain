@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { getDeps } from "@/server/container";
+import { formatAiActionError } from "@/server/ai-error";
 import { requireUser } from "@/server/dal/session";
 import { log } from "@/server/logger";
 import { SummaryLevelSchema, type SummaryArtifact, type SummaryLevel } from "./schema";
@@ -37,6 +38,6 @@ export async function generateSummaryAction(input: {
   } catch (err) {
     const code = err instanceof Error ? err.message : "unknown";
     log("error", "summary.failed", { code });
-    return { ok: false, error: ERRORS[code] ?? "AI gặp lỗi khi tóm tắt, hãy thử lại." };
+    return { ok: false, error: formatAiActionError(err, "AI gặp lỗi khi tóm tắt, hãy thử lại.", ERRORS) };
   }
 }

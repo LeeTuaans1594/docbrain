@@ -50,7 +50,7 @@ export function UploadPanel() {
       };
       const check = validateFile(file);
       if (!check.ok) return fail(check.error);
-      const kind = check.kind;
+      const { kind, format } = check;
       if (!isBrowserSupported()) return fail("old_browser");
 
       let docId: string | null = null;
@@ -69,6 +69,7 @@ export function UploadPanel() {
         const created = await createDocumentAction({
           title: parsed.title,
           kind,
+          sourceFormat: format,
           sizeBytes: file.size,
           unitCount: parsed.units.length,
         });
@@ -104,7 +105,7 @@ export function UploadPanel() {
           file: file.name,
           docId,
           units: parsed.units.length,
-          label: kind === "pdf" ? "trang" : "mục",
+          label: format === "pdf" ? "trang" : format === "pptx" ? "slide" : "mục",
         });
         toast.success(`Đã xử lý xong "${parsed.title}"`);
         router.refresh();

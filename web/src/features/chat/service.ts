@@ -4,16 +4,26 @@ import type { Deps } from "@/features/documents/service";
 import { EXAM_BANK_ARTIFACT_KEY, NotFoundError, ValidationError } from "@/features/documents/service";
 import type { DocumentRecord, ExtractedExamBank } from "@/features/documents/types";
 import { getOrClassifyDocument } from "@/features/classification/service";
+import { buildVerifiedExamContext } from "@/features/study/exam-context";
 import { EMBEDDING_DIM } from "@/server/ports/llm";
 import { statusOf } from "@/server/retry";
 import type { SessionUser } from "@/server/dal/session";
-import { buildQaPrompt, EXAM_TUTOR_QA_SYSTEM, NOT_FOUND, QA_SYSTEM } from "./prompts";
+import { buildQaPrompt, EXAM_TUTOR_QA_SYSTEM, NOT_FOUND, QA_SYSTEM, questionLanguage } from "./prompts";
 import { makeSnippet, unitLabel, type Source } from "./citations";
 
 export const askInput = z.object({
   question: z.string().trim().min(2).max(1000),
   scope: z.enum(["document", "category"]).optional().default("category"),
   mode: z.enum(["direct", "socratic"]).optional().default("direct"),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        text: z.string().max(1600),
+      }),
+    )
+    .max(6)
+    .optional(),
 });
 export const TOP_K = 6;
 
@@ -27,8 +37,9 @@ async function* single(text: string) {
 }
 
 /**
- * F05 + F17 RAG: embed question → automatically search across the current document AND any ready
- * peer documents sharing the same AI-assigned academic subject tag (while isolating `khac` noise documents).
+ * F05 + F17 RAG: parallelized doc fetch + query embedding + peer list → multi-turn context expansion →
+ * searches across the current document AND any ready peer documents sharing the same academic subject tag
+ * (while isolating `khac` noise documents) and injects Verified Exam Truth when answering exam questions.
  */
 export async function prepareAnswer(
   deps: Deps,
@@ -38,24 +49,33 @@ export async function prepareAnswer(
 ): Promise<PreparedAnswer> {
   const parsed = askInput.safeParse(raw);
   if (!parsed.success) throw new ValidationError("invalid_question");
-  const { question, scope, mode } = parsed.data;
+  const { question, scope, mode, history } = parsed.data;
 
-  const doc = await deps.repo.get(user.id, documentId);
+  // Expand retrieval query with recent turn context when user sends a short follow-up ("Ý 2 rõ hơn?", "Em nghĩ là 16 tuổi")
+  const recentTurns = (history ?? []).filter((t) => t.text.trim().length > 0).slice(-2);
+  const wordCount = question.trim().split(/\s+/).length;
+  const retrievalQuery =
+    recentTurns.length > 0 && wordCount <= 10
+      ? `${recentTurns.map((t) => t.text.slice(0, 180)).join(" ")} ${question}`.slice(0, 600)
+      : question;
+
+  const embedPromise = deps.llm.embed([retrievalQuery], "query").then(
+    ([vec]) => vec,
+    (err) => {
+      if (statusOf(err) === 429) return new Array<number>(EMBEDDING_DIM).fill(0);
+      throw err;
+    },
+  );
+
+  const [doc, qvec, allDocs] = await Promise.all([
+    deps.repo.get(user.id, documentId),
+    embedPromise,
+    scope === "category" ? deps.repo.list(user.id) : Promise.resolve([] as DocumentRecord[]),
+  ]);
+
   if (!doc) throw new NotFoundError();
   if (doc.status !== "ready") throw new ValidationError("document_not_ready");
 
-  let qvec: number[];
-  try {
-    [qvec] = await deps.llm.embed([question], "query");
-  } catch (err) {
-    if (statusOf(err) === 429) {
-      qvec = new Array<number>(EMBEDDING_DIM).fill(0);
-    } else {
-      throw err;
-    }
-  }
-
-  // Automatically link ready documents sharing the same AI-classified academic subject tag (zero N+1!)
   let targetDocs: DocumentRecord[] = [doc];
   if (scope === "category") {
     const cachedCurrent = doc.progress?.artifacts?.["classification"] as
@@ -65,7 +85,6 @@ export async function prepareAnswer(
       ? cachedCurrent
       : await getOrClassifyDocument(deps.repo, user.id, doc.id);
     if (currentCls && currentCls.category && currentCls.category !== "khac" && !currentCls.isNoise) {
-      const allDocs = await deps.repo.list(user.id);
       const readyDocs = allDocs.filter((d) => d.status === "ready");
       const peerChecks = await Promise.all(
         readyDocs.map(async (d) => {
@@ -91,7 +110,7 @@ export async function prepareAnswer(
       const docHits = await deps.repo.searchChunks(
         user.id,
         d.id,
-        question,
+        retrievalQuery,
         qvec,
         targetDocs.length > 1 ? 4 : TOP_K,
       );
@@ -99,8 +118,6 @@ export async function prepareAnswer(
         doc: d,
         hit: {
           ...h,
-          // Tiny tie-breaker for the active document (RRF scores are ≤ ~0.04, so a large bonus
-          // would make peer documents unreachable in cross-document answers).
           score: h.score + (isPrimary ? 0.002 : 0),
         },
       }));
@@ -115,7 +132,8 @@ export async function prepareAnswer(
   if (merged.length === 0) return { sources: [], stream: single(NOT_FOUND) };
 
   const sources: Source[] = merged.map(({ doc: sourceDoc, hit: h }, i) => {
-    const baseLabel = unitLabel(sourceDoc.kind, h.unitStart, h.unitEnd);
+    const srcFmt = String(sourceDoc.progress?.artifacts?.["source_format"] ?? "");
+    const baseLabel = unitLabel(sourceDoc.kind, h.unitStart, h.unitEnd, srcFmt);
     const isPeer = sourceDoc.id !== documentId;
     return {
       sid: i + 1,
@@ -130,23 +148,42 @@ export async function prepareAnswer(
 
   const prompt = buildQaPrompt(
     question,
-    merged.map(({ doc: sourceDoc, hit: h }, i) => ({
-      sid: i + 1,
-      label:
-        sourceDoc.id !== documentId
-          ? `${sourceDoc.title} — ${unitLabel(sourceDoc.kind, h.unitStart, h.unitEnd)}`
-          : sources[i].label,
-      content: h.content,
-    })),
+    merged.map(({ doc: sourceDoc, hit: h }, i) => {
+      const srcFmt = String(sourceDoc.progress?.artifacts?.["source_format"] ?? "");
+      return {
+        sid: i + 1,
+        label:
+          sourceDoc.id !== documentId
+            ? `${sourceDoc.title} — ${unitLabel(sourceDoc.kind, h.unitStart, h.unitEnd, srcFmt)}`
+            : sources[i].label,
+        content: h.content,
+      };
+    }),
+    history,
   );
+
   const examBank = doc.progress?.artifacts?.[EXAM_BANK_ARTIFACT_KEY] as ExtractedExamBank | undefined;
   const isExamDoc = Boolean(examBank && examBank.mcqs.length + examBank.essays.length >= 3);
   const baseSystem = isExamDoc && deps.llm.name !== "mock" ? EXAM_TUTOR_QA_SYSTEM : QA_SYSTEM;
+  const lang = questionLanguage(question) === "English" ? "en" : "vi";
+  const verifiedExam = isExamDoc
+    ? await buildVerifiedExamContext(deps.repo, {
+        userId: user.id,
+        documentId,
+        language: lang,
+        maxChars: 5_000,
+      })
+    : "";
 
-  const systemPrompt =
+  const socraticRule =
     mode === "socratic"
-      ? `${baseSystem}\n\nCHẾ ĐỘ GIA SƯ SOCRATIC (QUAN TRỌNG): Không đưa ngay đáp án đầy đủ. Thay vào đó: (1) đưa ra 1 gợi ý ngắn bám sát nguồn [S#] giúp sinh viên định hướng, và (2) đặt 1–2 câu hỏi gợi mở ngắn gọn để sinh viên tự suy luận ra câu trả lời. Nếu tài liệu không đề cập thì vẫn trả về đúng ${NOT_FOUND}.`
-      : baseSystem;
+      ? lang === "en"
+        ? `\n\nSOCRATIC TUTOR MODE (IMPORTANT): Do NOT reveal the full final answer immediately unless the student has already reasoned it out in the conversation history. Instead: (1) confirm what the student got right (if replying to your previous prompt) and give 1 short hint grounded in [S#], and (2) ask 1–2 concise guiding questions so the student deduces the answer themselves. If the document does not mention the topic at all, output ${NOT_FOUND}.`
+        : `\n\nCHẾ ĐỘ GIA SƯ SOCRATIC (QUAN TRỌNG): Không đưa ngay toàn bộ đáp án cuối cùng nếu sinh viên mới hỏi lần đầu. Thay vào đó: (1) nhận xét ngắn câu trả lời của sinh viên (nếu đang đối đáp tiếp mạch hội thoại trước) kèm 1 gợi ý bám sát nguồn [S#], và (2) đặt 1–2 câu hỏi gợi mở ngắn gọn để sinh viên tự suy luận ra đáp án. Nếu sinh viên đã suy luận đúng thì xác nhận và chốt lại kiến thức chuẩn kèm trích dẫn [S#]. Nếu tài liệu không đề cập thì trả về đúng ${NOT_FOUND}.`
+      : "";
+
+  const systemPrompt = [baseSystem, verifiedExam, socraticRule].filter(Boolean).join("\n\n");
+
   return {
     sources,
     stream: deps.llm.streamText({

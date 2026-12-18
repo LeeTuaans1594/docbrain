@@ -12,6 +12,7 @@ import {
 } from "./classifier";
 
 export const CLASSIFICATION_ARTIFACT_KEY = "classification";
+const CLASSIFIER_CACHE_VERSION = 2;
 const CORE_SLUGS = ["cntt", "toan", "kinh-te", "khoa-hoc", "xa-hoi", "quoc-phong", "hanh-chinh"];
 
 export interface ClassifiedDocument {
@@ -49,12 +50,17 @@ export async function getOrClassifyDocument(
   const doc = await repo.get(userId, documentId);
   if (!doc) return null;
 
-  const existing = await repo.getArtifact<DocumentClassification>(
+  const existing = await repo.getArtifact<DocumentClassification & { version?: number }>(
     userId,
     documentId,
     CLASSIFICATION_ARTIFACT_KEY,
   );
-  if (existing && existing.category) {
+  const isStaleLegacyNoise =
+    existing &&
+    existing.category === "khac" &&
+    !existing.manualOverride &&
+    existing.version !== CLASSIFIER_CACHE_VERSION;
+  if (existing && existing.category && !isStaleLegacyNoise) {
     const resolved = resolveCategoryMeta(existing);
     return {
       ...existing,
@@ -117,7 +123,10 @@ export async function getOrClassifyDocument(
   }
 
   if (doc.status === "ready") {
-    await repo.saveArtifact(userId, documentId, CLASSIFICATION_ARTIFACT_KEY, classification);
+    await repo.saveArtifact(userId, documentId, CLASSIFICATION_ARTIFACT_KEY, {
+      ...classification,
+      version: CLASSIFIER_CACHE_VERSION,
+    });
   }
   return classification;
 }
@@ -135,9 +144,14 @@ export async function listClassifiedDocuments(
   const results = await Promise.all(
     docs.map(async (doc) => {
       const cached = doc.progress?.artifacts?.[CLASSIFICATION_ARTIFACT_KEY] as
-        | DocumentClassification
+        | (DocumentClassification & { version?: number })
         | undefined;
-      if (cached && cached.category) {
+      const isStaleNoise =
+        cached &&
+        cached.category === "khac" &&
+        !cached.manualOverride &&
+        cached.version !== CLASSIFIER_CACHE_VERSION;
+      if (cached && cached.category && !isStaleNoise) {
         const resolved = resolveCategoryMeta(cached);
         return {
           doc,

@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { getDeps } from "@/server/container";
+import { formatAiActionError } from "@/server/ai-error";
 import { requireUser } from "@/server/dal/session";
 import { log } from "@/server/logger";
 import { CompareLlmSchema, type ComparisonMatrix } from "./schema";
@@ -68,6 +69,7 @@ export async function compareDocumentsAction(
         prompt: `YÊU CẦU SO SÁNH ĐA TÀI LIỆU:\n${focusLine}${contextBlocks}`,
         temperature: 0.2,
         maxOutputTokens: 2560,
+        tier: "balanced",
       },
       CompareLlmSchema,
     );
@@ -93,7 +95,10 @@ export async function compareDocumentsAction(
   } catch (err) {
     const code = err instanceof Error ? err.message : "unknown";
     log("error", "compare.failed", { code });
-    return { ok: false, error: "AI chưa thể tạo bảng so sánh lúc này, hãy thử lại." };
+    return {
+      ok: false,
+      error: formatAiActionError(err, "AI chưa thể tạo bảng so sánh lúc này, hãy thử lại."),
+    };
   }
 }
 

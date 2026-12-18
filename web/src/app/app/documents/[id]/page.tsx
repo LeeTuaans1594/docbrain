@@ -22,7 +22,7 @@ export default function DocumentPage({ params, searchParams }: PageProps<"/app/d
           }
           studyPanel={
             <Suspense fallback={null}>
-              <DocumentStudyGuard params={params} />
+              <DocumentStudyGuard params={params} searchParams={searchParams} />
             </Suspense>
           }
         />

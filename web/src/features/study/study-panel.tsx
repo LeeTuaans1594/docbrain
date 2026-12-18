@@ -1,21 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { FileText, GitBranch, HelpCircle, Layers, Lightbulb, MessageCircleQuestion } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { DocumentClassification } from "@/features/classification/classifier";
 import { ConceptsPanel } from "@/features/concepts/components/concepts-panel";
 import { ChatPanel } from "@/features/chat/components/chat-panel";
+import type { StoredChatMessage } from "@/features/chat/actions";
 import { SummaryPanel } from "@/features/summary/components/summary-panel";
 import { QuizPanel } from "@/features/quiz/components/quiz-panel";
 import { FlashcardPanel } from "@/features/flashcards/components/flashcard-panel";
 import { MindmapPanel } from "@/features/mindmap/components/mindmap-panel";
 import type { ConceptsArtifact } from "@/features/concepts/schema";
-import type { SummaryArtifact } from "@/features/summary/schema";
+import type { SummaryArtifact, SummaryLevel } from "@/features/summary/schema";
 import type { FlashcardArtifact } from "@/features/flashcards/schema";
 import type { MindmapArtifact } from "@/features/mindmap/schema";
 import type { ExtractedExamBank } from "@/features/documents/types";
-import type { SolvedExamArtifact } from "@/features/quiz/schema";
-import { setWorkspaceTab, type WorkspaceTab } from "./workspace-state";
+import type { QuizHistoryArtifact, SolvedExamArtifact } from "@/features/quiz/schema";
+import {
+  setWorkspaceTab,
+  syncWorkspaceDocument,
+  VALID_WORKSPACE_TABS,
+  type WorkspaceTab,
+} from "./workspace-state";
 import { useIsSplitView, ZoomStudyButton } from "./workspace-shell";
 
 const MOBILE_TABS: { id: WorkspaceTab; label: string; icon: typeof MessageCircleQuestion }[] = [
@@ -32,29 +40,62 @@ const TAB_TITLES: Record<WorkspaceTab, { title: string; icon: typeof MessageCirc
   chat: { title: "Hỏi đáp & Đối chiếu", icon: MessageCircleQuestion },
   summary: { title: "Tóm tắt 3 cấp độ", icon: FileText },
   quiz: { title: "Giải đề & Trắc nghiệm", icon: HelpCircle },
-  flashcards: { title: "Thẻ nhớ SM-2 (Flashcard)", icon: Layers },
+  flashcards: { title: "Thẻ nhớ Chủ động (SRS)", icon: Layers },
   mindmap: { title: "Sơ đồ tư duy", icon: GitBranch },
 };
 
 /**
  * Clean Study Workspace for `/app/documents/[id]`:
- * - Desktop tool navigation lives in the Left Sidebar (6 high-value tools; standalone Glossary pruned).
- * - Top bar inside StudyPanel shows the active tool title + an intuitive Zoom/Expand toggle.
+ * - Hydrates all cached artifacts from SSR so switching tabs/levels consumes 0 duplicate mount fetches.
+ * - Supports `?tab=` URL deep-linking and cross-tab reactive updates via `workspace-state`.
  */
 export function StudyPanel({
+  documentId,
+  documentTitle,
+  initialTab,
+  initialNote,
+  initialClassification,
   initialArtifacts = {},
 }: {
+  documentId?: string;
+  documentTitle?: string;
+  initialTab?: WorkspaceTab;
+  initialNote?: string;
+  initialClassification?: DocumentClassification | null;
   initialArtifacts?: Record<string, unknown>;
 }) {
+  const searchParams = useSearchParams();
+  const rawUrlTab = searchParams.get("tab");
+  const effectiveInitialTab: WorkspaceTab | undefined =
+    rawUrlTab && VALID_WORKSPACE_TABS.has(rawUrlTab)
+      ? (rawUrlTab as WorkspaceTab)
+      : initialTab;
+
   const { tab, isSplit, showStudy } = useIsSplitView();
+
+  useEffect(() => {
+    if (!documentId) return;
+    syncWorkspaceDocument({
+      documentId,
+      initialTab: effectiveInitialTab,
+      initialNote,
+    });
+  }, [documentId, effectiveInitialTab, initialNote]);
+
+  useEffect(() => {
+    if (effectiveInitialTab) {
+      setWorkspaceTab(effectiveInitialTab);
+    }
+  }, [effectiveInitialTab]);
+
   const safeTab: WorkspaceTab = tab in TAB_TITLES ? tab : "chat";
   const [visited, setVisited] = useState<Record<WorkspaceTab, boolean>>(() => ({
-    concepts: safeTab === "concepts",
+    concepts: safeTab === "concepts" || initialTab === "concepts",
     chat: true,
-    summary: safeTab === "summary",
-    quiz: safeTab === "quiz",
-    flashcards: safeTab === "flashcards",
-    mindmap: safeTab === "mindmap",
+    summary: safeTab === "summary" || initialTab === "summary",
+    quiz: safeTab === "quiz" || initialTab === "quiz",
+    flashcards: safeTab === "flashcards" || initialTab === "flashcards",
+    mindmap: safeTab === "mindmap" || initialTab === "mindmap",
   }));
 
   if (!visited[safeTab]) {
@@ -67,11 +108,20 @@ export function StudyPanel({
   const Icon = meta.icon;
 
   const initialConcepts = initialArtifacts["concepts"] as ConceptsArtifact | undefined;
-  const initialSummaryBrief = initialArtifacts["summary:brief"] as SummaryArtifact | undefined;
+  const initialSummaries: Partial<Record<SummaryLevel, SummaryArtifact>> = {
+    brief: initialArtifacts["summary:brief"] as SummaryArtifact | undefined,
+    section: initialArtifacts["summary:section"] as SummaryArtifact | undefined,
+    detailed: initialArtifacts["summary:detailed"] as SummaryArtifact | undefined,
+  };
   const initialFlashcards = initialArtifacts["flashcards"] as FlashcardArtifact | undefined;
   const initialMindmap = initialArtifacts["mindmap"] as MindmapArtifact | undefined;
   const initialExamBank = initialArtifacts["exam_bank"] as ExtractedExamBank | undefined;
   const initialSolvedExam = initialArtifacts["exam_solved:v1"] as SolvedExamArtifact | undefined;
+  const initialQuizHistory = initialArtifacts["quiz_history"] as QuizHistoryArtifact | undefined;
+  const chatHistoryRaw = initialArtifacts["chat_history"] as { messages?: StoredChatMessage[] } | undefined;
+  const initialChatHistory = Array.isArray(chatHistoryRaw?.messages) ? chatHistoryRaw.messages : [];
+  const examQuestionCount = (initialExamBank?.mcqs.length ?? 0) + (initialExamBank?.essays.length ?? 0);
+  const hasExamBank = examQuestionCount >= 3;
 
   return (
     <div
@@ -130,22 +180,32 @@ export function StudyPanel({
         )}
         {visited.chat && (
           <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "chat" && "hidden")}>
-            <ChatPanel />
+            <ChatPanel
+              documentTitle={documentTitle}
+              initialHistory={initialChatHistory}
+              initialClassification={initialClassification}
+              hasExamBank={hasExamBank}
+              examQuestionCount={examQuestionCount}
+            />
           </div>
         )}
         {visited.summary && (
           <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "summary" && "hidden")}>
-            <SummaryPanel initialBrief={initialSummaryBrief} />
+            <SummaryPanel initialBrief={initialSummaries.brief} initialSummaries={initialSummaries} />
           </div>
         )}
         {visited.quiz && (
           <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "quiz" && "hidden")}>
-            <QuizPanel initialExamBank={initialExamBank} initialSolvedExam={initialSolvedExam} />
+            <QuizPanel
+              initialExamBank={initialExamBank}
+              initialSolvedExam={initialSolvedExam}
+              initialHistory={initialQuizHistory}
+            />
           </div>
         )}
         {visited.flashcards && (
           <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "flashcards" && "hidden")}>
-            <FlashcardPanel initialArtifact={initialFlashcards} />
+            <FlashcardPanel documentTitle={documentTitle} initialArtifact={initialFlashcards} />
           </div>
         )}
         {visited.mindmap && (

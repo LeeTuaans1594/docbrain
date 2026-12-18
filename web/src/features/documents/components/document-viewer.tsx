@@ -4,10 +4,21 @@ import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { CategoryBadge } from "@/features/classification/components/category-badge";
 import { StudyGuideToolbar } from "@/features/study/study-guide-toolbar";
 import { StudyPanel } from "@/features/study/study-panel";
+import type { WorkspaceTab } from "@/features/study/workspace-state";
 import { getMyDocument } from "../queries";
 import { StatusBadge } from "./status-badge";
 import { DocumentReaderClient } from "./document-reader-client";
 import { DeleteDocumentButton } from "./delete-document-button";
+import { RetryDocumentButton } from "./retry-document-button";
+
+const SERVER_VALID_TABS: ReadonlySet<string> = new Set<WorkspaceTab>([
+  "concepts",
+  "chat",
+  "summary",
+  "quiz",
+  "flashcards",
+  "mindmap",
+]);
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -24,7 +35,7 @@ export async function DocumentHeaderBar({ params }: { params: Promise<{ id: stri
   const { doc, classification } = data;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-4 py-2.5 shadow-2xs sm:flex-nowrap sm:gap-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2.5 shadow-2xs sm:flex-nowrap sm:gap-2.5 sm:px-4">
       <Link
         href="/app/documents"
         className="order-1 inline-flex shrink-0 items-center gap-1 rounded-md border bg-muted/50 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -40,7 +51,7 @@ export async function DocumentHeaderBar({ params }: { params: Promise<{ id: stri
         {doc.title}
       </h1>
 
-      <div className="order-2 ml-auto flex shrink-0 flex-wrap items-center gap-1.5 sm:order-3 sm:ml-0 sm:gap-2">
+      <div className="order-2 flex w-full flex-wrap items-center justify-end gap-1 sm:order-3 sm:w-auto sm:shrink-0 sm:gap-2">
         {classification && <CategoryBadge classification={classification} compact />}
         {doc.status === "ready" ? (
           <StudyGuideToolbar
@@ -80,13 +91,21 @@ export async function DocumentViewer({ params, searchParams }: Props) {
 }
 
 /** Guards AI Study tools when a document failed processing or is still embedding (prevents HTTP 400). */
-export async function DocumentStudyGuard({ params }: { params: Promise<{ id: string }> }) {
+export async function DocumentStudyGuard({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { id } = await params;
+  const sp = searchParams ? await searchParams : {};
   const data = await getMyDocument(id);
   if (!data) notFound();
-  const { doc } = data;
+  const { doc, units, classification } = data;
 
   if (doc.status !== "ready") {
+    const hasStoredUnits = units.length > 0;
     return (
       <div
         className="flex flex-col items-center justify-center gap-4 rounded-xl border border-destructive/25 bg-card p-8 text-center shadow-2xs"
@@ -102,23 +121,40 @@ export async function DocumentStudyGuard({ params }: { params: Promise<{ id: str
               : "Tài liệu đang được xử lý..."}
           </h2>
           <p className="text-sm text-muted-foreground">
-            {doc.error
-              ? `Chi tiết kỹ thuật: ${doc.error}`
-              : "Quá trình tạo chỉ mục tìm kiếm cho tài liệu này chưa hoàn tất. Bạn có thể xóa và tải lại tài liệu này (hoặc kiểm tra hạn mức API)."}
+            {hasStoredUnits
+              ? `Nội dung văn bản (${units.length} phần) đã được lưu an toàn. Bạn hãy bấm "Kích hoạt lại công cụ AI" bên dưới để tạo lại chỉ mục tìm kiếm ngay lập tức mà không cần tải lại file.`
+              : doc.error
+                ? `Chi tiết kỹ thuật: ${doc.error}`
+                : "Quá trình tạo chỉ mục tìm kiếm cho tài liệu này chưa hoàn tất. Bạn có thể xóa và tải lại tài liệu này."}
           </p>
         </div>
-        <div className="flex items-center gap-2.5 pt-1">
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          {doc.status === "failed" && hasStoredUnits && <RetryDocumentButton id={doc.id} />}
           <Link
             href="/app/documents"
-            className="inline-flex items-center gap-1.5 rounded-lg border bg-background px-3.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
           >
             <ArrowLeft className="size-3.5" aria-hidden /> Quay lại Thư viện
           </Link>
-          <DeleteDocumentButton id={doc.id} title={doc.title} />
+          <DeleteDocumentButton id={doc.id} title={doc.title} redirectTo="/app/documents" showLabel />
         </div>
       </div>
     );
   }
 
-  return <StudyPanel initialArtifacts={doc.progress.artifacts ?? {}} />;
+  const rawTab = one(sp.tab);
+  const requestedTab = rawTab && SERVER_VALID_TABS.has(rawTab) ? (rawTab as WorkspaceTab) : undefined;
+  const initialNote =
+    (doc.progress.artifacts?.study_notes as { content?: string } | undefined)?.content ?? "";
+
+  return (
+    <StudyPanel
+      documentId={doc.id}
+      documentTitle={doc.title}
+      initialTab={requestedTab}
+      initialNote={initialNote}
+      initialClassification={classification}
+      initialArtifacts={doc.progress.artifacts ?? {}}
+    />
+  );
 }

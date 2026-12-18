@@ -54,8 +54,9 @@ export async function signUpAction(_prev: AuthState, form: FormData): Promise<Au
   if (form.get("confirmPassword") !== parsed.data.password) {
     return { error: "Mật khẩu xác nhận không khớp.", email };
   }
+  const nextDest = safeNext(form.get("next"));
   const deps = await getDeps();
-  if (deps.mode === "mock") redirect("/app");
+  if (deps.mode === "mock") redirect(nextDest);
 
   if (env.SUPABASE_SECRET_KEY) {
     const admin = createSupabaseAdminClient();
@@ -72,7 +73,7 @@ export async function signUpAction(_prev: AuthState, form: FormData): Promise<Au
       log("warn", "auth.sign_in_after_signup_failed", { code: signInErr.code });
       return { error: message(signInErr.code, "Tài khoản đã tạo, hãy đăng nhập."), email };
     }
-    redirect("/app");
+    redirect(nextDest);
   }
 
   const { data, error } = await deps.supabase!.auth.signUp(parsed.data);
@@ -81,7 +82,7 @@ export async function signUpAction(_prev: AuthState, form: FormData): Promise<Au
     return { error: message(error.code, "Đăng ký thất bại, hãy thử lại."), email };
   }
   if (!data.session) return { info: "Đã gửi email xác nhận. Hãy mở email và bấm vào liên kết để kích hoạt tài khoản.", email };
-  redirect("/app");
+  redirect(nextDest);
 }
 
 export async function signOutAction(): Promise<void> {

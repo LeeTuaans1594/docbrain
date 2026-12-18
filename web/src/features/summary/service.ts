@@ -4,6 +4,7 @@ import type { LlmPort } from "@/server/ports/llm";
 import { singleFlight } from "@/server/single-flight";
 import { buildUnitSources } from "@/features/study/sources";
 import { analyzeDocumentProfile, domainGuidance, type DocumentProfile } from "@/features/study/doc-profile";
+import { buildVerifiedExamContext } from "@/features/study/exam-context";
 import { SummaryLlmSchema, type SummaryArtifact, type SummaryBullet, type SummaryLevel } from "./schema";
 
 export interface SummaryDeps {
@@ -78,11 +79,17 @@ export async function getOrGenerateSummary(
     if (units.length === 0) throw new Error("document_not_ready");
 
     const profile = analyzeDocumentProfile(doc.title, units);
+    const verifiedExam = await buildVerifiedExamContext(deps.repo, {
+      userId: input.userId,
+      documentId: input.documentId,
+      language: profile.language,
+    });
     const budget = input.level === "brief" ? 14_000 : input.level === "section" ? 20_000 : 28_000;
     const { blocks, resolve } = buildUnitSources(units, budget);
+    const baseSystem = buildSummarySystemPrompt(profile);
     const raw = await deps.llm.generateJson(
       {
-        system: buildSummarySystemPrompt(profile),
+        system: verifiedExam ? `${baseSystem}\n\n${verifiedExam}` : baseSystem,
         prompt:
           profile.language === "en"
             ? `SUMMARY LEVEL: ${LEVEL_INSTRUCTIONS_EN[input.level]}\n\nSOURCE PASSAGES:\n${blocks}`

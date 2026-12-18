@@ -10,18 +10,35 @@ export type WorkspaceTab =
   | "flashcards"
   | "mindmap";
 
+export const VALID_WORKSPACE_TABS: ReadonlySet<string> = new Set<WorkspaceTab>([
+  "concepts",
+  "chat",
+  "summary",
+  "quiz",
+  "flashcards",
+  "mindmap",
+]);
+
 export type WorkspaceLayoutMode = "auto" | "split" | "study-full" | "reader-full";
 
 interface WorkspaceState {
+  activeDocumentId: string | null;
   tab: WorkspaceTab;
   layout: WorkspaceLayoutMode;
   pendingPrompt: { id: number; text: string } | null;
+  studyNote: string | null;
+  flashcardsRev: number;
+  conceptsRev: number;
 }
 
 let state: WorkspaceState = {
+  activeDocumentId: null,
   tab: "chat",
   layout: "auto",
   pendingPrompt: null,
+  studyNote: null,
+  flashcardsRev: 0,
+  conceptsRev: 0,
 };
 
 let promptSeq = 1;
@@ -30,6 +47,32 @@ const listeners = new Set<() => void>();
 
 function emit() {
   for (const l of listeners) l();
+}
+
+export function syncWorkspaceDocument(input: {
+  documentId: string;
+  initialTab?: WorkspaceTab;
+  initialNote?: string;
+}) {
+  const docChanged = state.activeDocumentId !== input.documentId;
+  const nextTab = input.initialTab ?? (docChanged ? "chat" : state.tab);
+  const nextNote = input.initialNote !== undefined ? input.initialNote : docChanged ? null : state.studyNote;
+  if (
+    !docChanged &&
+    state.tab === nextTab &&
+    (input.initialNote === undefined || state.studyNote !== null)
+  ) {
+    return;
+  }
+  state = {
+    ...state,
+    activeDocumentId: input.documentId,
+    tab: nextTab,
+    layout: nextTab === "chat" ? "split" : "auto",
+    pendingPrompt: docChanged ? null : state.pendingPrompt,
+    studyNote: docChanged ? (input.initialNote ?? null) : (state.studyNote ?? nextNote),
+  };
+  emit();
 }
 
 export function setWorkspaceTab(tab: WorkspaceTab) {
@@ -43,6 +86,7 @@ export function setWorkspaceTab(tab: WorkspaceTab) {
 
 export function askInChat(text: string) {
   state = {
+    ...state,
     tab: "chat",
     layout: "split",
     pendingPrompt: { id: promptSeq++, text },
@@ -53,6 +97,21 @@ export function askInChat(text: string) {
 export function clearPendingPrompt() {
   if (!state.pendingPrompt) return;
   state = { ...state, pendingPrompt: null };
+  emit();
+}
+
+export function notifyStudyNoteUpdated(content: string) {
+  state = { ...state, studyNote: content };
+  emit();
+}
+
+export function notifyFlashcardsUpdated() {
+  state = { ...state, flashcardsRev: state.flashcardsRev + 1 };
+  emit();
+}
+
+export function notifyConceptsUpdated() {
+  state = { ...state, conceptsRev: state.conceptsRev + 1 };
   emit();
 }
 

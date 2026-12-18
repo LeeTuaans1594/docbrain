@@ -2,46 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { BookOpen, CheckCircle2, FileText, Keyboard, Layers, List, RotateCw, Sparkles } from "lucide-react";
+import { BookOpen, CheckCircle2, FileText, Keyboard, Layers, List, RotateCw, Sparkles, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel } from "@/features/chat/citations";
 import { reviewFlashcardAction } from "../actions";
-import type { FlashcardQuality } from "../schema";
+import { FLASHCARD_QUALITY_META, type FlashcardQuality, type FlashcardScheduleMode } from "../schema";
 import type { DueFlashcardEntry } from "../service";
-
-const QUALITIES: { q: FlashcardQuality; keyHint: string; label: string; hint: string; tone: string }[] = [
-  {
-    q: 1,
-    keyHint: "1",
-    label: "Quên",
-    hint: "Ôn lại ngay",
-    tone: "border-rose-500/35 bg-rose-500/8 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300",
-  },
-  {
-    q: 3,
-    keyHint: "2",
-    label: "Khó",
-    hint: "Nhớ mang máng",
-    tone: "border-amber-500/35 bg-amber-500/8 text-amber-800 hover:bg-amber-500/15 dark:text-amber-200",
-  },
-  {
-    q: 4,
-    keyHint: "3",
-    label: "Nhớ",
-    hint: "Trả lời đúng",
-    tone: "border-emerald-500/35 bg-emerald-500/8 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300",
-  },
-  {
-    q: 5,
-    keyHint: "4",
-    label: "Rất dễ",
-    hint: "Thuộc lòng",
-    tone: "border-indigo-500/35 bg-indigo-500/8 text-indigo-700 hover:bg-indigo-500/15 dark:text-indigo-300",
-  },
-];
 
 export function ReviewDeckClient({
   initialDue,
@@ -55,6 +24,7 @@ export function ReviewDeckClient({
   const [flipped, setFlipped] = useState(false);
   const [saving, setSaving] = useState(false);
   const [viewMode, setViewMode] = useState<"focus" | "list">("focus");
+  const [scheduleMode, setScheduleMode] = useState<FlashcardScheduleMode>("standard");
 
   const current = queue[0] ?? null;
   const totalSession = completed + queue.length;
@@ -79,13 +49,14 @@ export function ReviewDeckClient({
         documentId: entry.documentId,
         cardId: entry.card.id,
         quality,
+        mode: scheduleMode,
       });
       setSaving(false);
       if (!res.ok) {
         toast.error(res.error);
       }
     },
-    [current, saving],
+    [current, saving, scheduleMode],
   );
 
   // Keyboard shortcuts: Space to flip, 1-4 to rate when flipped
@@ -146,10 +117,25 @@ export function ReviewDeckClient({
             <span className="font-mono">{totalSession}</span> thẻ · Còn{" "}
             <span className="font-mono font-semibold">{queue.length}</span> thẻ
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="hidden items-center gap-1 text-[11px] text-muted-foreground sm:inline-flex">
               <Keyboard className="size-3.5" aria-hidden /> Space: lật · 1–4: chấm điểm
             </span>
+            <button
+              type="button"
+              data-testid="review-sprint-toggle"
+              onClick={() => setScheduleMode((m) => (m === "standard" ? "sprint" : "standard"))}
+              title="Bật chế độ ôn nước rút 48h trước ngày thi (10 phút → 1 giờ → 6 giờ → 1 ngày)"
+              className={cn(
+                "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+                scheduleMode === "sprint"
+                  ? "border-amber-500/40 bg-amber-500/15 text-amber-900 dark:text-amber-200"
+                  : "border-border/80 bg-card text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Zap className="size-3.5 text-amber-600 dark:text-amber-400" aria-hidden />
+              {scheduleMode === "sprint" ? "Đang bật Nước rút 48h" : "SM-2 Dài hạn"}
+            </button>
             <button
               type="button"
               onClick={() => setViewMode((m) => (m === "focus" ? "list" : "focus"))}
@@ -254,25 +240,27 @@ export function ReviewDeckClient({
                 Mức độ ghi nhớ của bạn với thẻ này?
               </p>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                {QUALITIES.map(({ q, keyHint, label, hint, tone }) => (
+                {FLASHCARD_QUALITY_META.map((m) => (
                   <button
-                    key={q}
+                    key={m.quality}
                     type="button"
                     disabled={saving}
-                    data-testid={`review-rate-${q}`}
-                    onClick={() => void rate(q)}
+                    data-testid={`review-rate-${m.quality}`}
+                    onClick={() => void rate(m.quality)}
                     className={cn(
                       "flex flex-col items-center gap-0.5 rounded-xl border px-3 py-2.5 text-center transition-colors disabled:opacity-50",
-                      tone,
+                      m.tone,
                     )}
                   >
                     <span className="flex items-center gap-1.5 text-xs font-semibold">
                       <kbd className="rounded bg-background/70 px-1.5 py-0.5 font-mono text-[10px]">
-                        {keyHint}
+                        {m.keyHint}
                       </kbd>
-                      {label}
+                      {m.label}
                     </span>
-                    <span className="text-[11px] opacity-80">{hint}</span>
+                    <span className="font-mono text-[11px] opacity-85">
+                      {scheduleMode === "sprint" ? m.sprintHint : m.hint}
+                    </span>
                   </button>
                 ))}
               </div>

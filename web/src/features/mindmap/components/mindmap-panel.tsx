@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronDown, ChevronRight, GitBranch, Loader2, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, GitBranch, Loader2, MessageCircleQuestion, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
-import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
+import { askInChat, setWorkspaceManualSplit } from "@/features/study/workspace-state";
 import { generateMindmapAction } from "../actions";
-import type { MindmapArtifact } from "../schema";
+import type { MindmapArtifact, MindmapBranch } from "../schema";
 
 const BRANCH_ACCENTS = [
   "border-l-indigo-500 bg-indigo-500/[0.03]",
@@ -19,7 +19,7 @@ const BRANCH_ACCENTS = [
   "border-l-rose-500 bg-rose-500/[0.03]",
 ];
 
-/** F10: Interactive color-coded hierarchical mind map where clicking any node jumps to the cited page. */
+/** F10: Actionable hierarchical mind map: click any node to jump to source, expand/collapse all, or 1-tap test branch mastery in Chat. */
 export function MindmapPanel({ initialArtifact }: { initialArtifact?: MindmapArtifact }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -63,24 +63,62 @@ export function MindmapPanel({ initialArtifact }: { initialArtifact?: MindmapArt
     router.push(`/app/documents/${id}?u=${s.unitStart}&q=${encodeURIComponent(s.snippet)}`, { scroll: false });
   };
 
+  function toggleAllBranches() {
+    if (!artifact) return;
+    const allCollapsed = artifact.branches.every((b) => collapsed[b.id]);
+    if (allCollapsed) {
+      setCollapsed({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const b of artifact.branches) next[b.id] = true;
+      setCollapsed(next);
+    }
+  }
+
+  function drillBranchInChat(branch: MindmapBranch) {
+    const isEn =
+      !/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(
+        `${branch.title} ${branch.summary}`,
+      ) && /[a-z]{4,}/i.test(branch.title);
+    const prompt = isEn
+      ? `Break down the key takeaways and ask me 1 quick self-check question about "${branch.title}" (${shortCiteLabel(branch.source.label, branch.source.unitStart)}).`
+      : `Phân tích sâu các ý dễ ra thi nhất và đặt cho mình 1 câu hỏi tự kiểm tra ngắn về nhánh "${branch.title}" (${shortCiteLabel(branch.source.label, branch.source.unitStart)}).`;
+    askInChat(prompt);
+  }
+
+  const allCollapsed = Boolean(artifact && artifact.branches.length > 0 && artifact.branches.every((b) => collapsed[b.id]));
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3.5" data-testid="mindmap-panel">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <GitBranch className="size-3.5 text-primary" aria-hidden />
-          Bấm vào nhánh hoặc nút chỉ mục để mở trang gốc đối chiếu
+          Bấm chỉ mục để mở trang gốc hoặc bấm &ldquo;Hỏi &amp; Ôn nhánh&rdquo; để tự kiểm tra
         </span>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          data-testid="mindmap-regenerate"
-          disabled={loading}
-          onClick={() => void load(true)}
-          title="Yêu cầu AI vẽ lại sơ đồ tư duy"
-        >
-          <RefreshCw className={cn("size-3", loading && "animate-spin")} /> Tạo lại
-        </Button>
+        <div className="flex items-center gap-1.5">
+          {artifact && artifact.branches.length > 1 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              data-testid="mindmap-toggle-all"
+              onClick={toggleAllBranches}
+            >
+              <ChevronsDownUp className="size-3" /> {allCollapsed ? "Mở rộng tất cả" : "Thu gọn tất cả"}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            data-testid="mindmap-regenerate"
+            disabled={loading}
+            onClick={() => void load(true)}
+            title="Yêu cầu AI vẽ lại sơ đồ tư duy"
+          >
+            <RefreshCw className={cn("size-3", loading && "animate-spin")} /> Tạo lại
+          </Button>
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto pr-1" aria-live="polite">
@@ -139,15 +177,27 @@ export function MindmapPanel({ initialArtifact }: { initialArtifact?: MindmapArt
                           )}
                           <span className="min-w-0 flex-1 leading-snug">{branch.title}</span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => openSource(branch.source)}
-                          data-testid="mindmap-node"
-                          className="shrink-0 whitespace-nowrap rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-medium text-primary transition-colors hover:bg-primary/20"
-                          title={`${branch.source.label} — ${branch.source.snippet}`}
-                        >
-                          {shortCiteLabel(branch.source.label, branch.source.unitStart)}
-                        </button>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => drillBranchInChat(branch)}
+                            data-testid="mindmap-drill-btn"
+                            title="Nhờ AI phân tích sâu & đặt câu hỏi tự kiểm tra nhánh này"
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+                          >
+                            <MessageCircleQuestion className="size-3" aria-hidden />
+                            <span className="hidden sm:inline">Hỏi &amp; Ôn</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openSource(branch.source)}
+                            data-testid="mindmap-node"
+                            className="shrink-0 whitespace-nowrap rounded-md border border-primary/20 bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-medium text-primary transition-colors hover:bg-primary/20"
+                            title={`${branch.source.label} — ${branch.source.snippet}`}
+                          >
+                            {shortCiteLabel(branch.source.label, branch.source.unitStart)}
+                          </button>
+                        </div>
                       </div>
                       <p className="mt-1.5 pl-5 text-xs leading-relaxed text-muted-foreground">{branch.summary}</p>
 

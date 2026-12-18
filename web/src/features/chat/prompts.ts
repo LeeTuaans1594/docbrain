@@ -34,6 +34,11 @@ export interface PromptPassage {
   content: string;
 }
 
+export interface ChatTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
 const VI_MARKS = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
 /** Shape of a Vietnamese syllable typed without diacritics (onset + vowels + allowed final). */
 const VI_SYLLABLE = /^(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnpqrstvx])?[aeiouy]+(ch|ng|nh|[cmnpt])?$/;
@@ -51,9 +56,15 @@ export function questionLanguage(question: string): "English" | "tiếng Việt"
   return foreign / words.length >= 0.4 ? "English" : "tiếng Việt";
 }
 
-export function buildQaPrompt(question: string, passages: PromptPassage[]): string {
+export function buildQaPrompt(question: string, passages: PromptPassage[], history?: ChatTurn[]): string {
   const blocks = passages.map((p) => `[S${p.sid}] (${p.label})\n${p.content}`).join("\n\n");
-  return `ĐOẠN TRÍCH:\n${blocks}\n\nNGÔN NGỮ TRẢ LỜI: ${questionLanguage(question)}\n\nCÂU HỎI: ${question}`;
+  const recent = (history ?? [])
+    .filter((t) => t.text.trim().length > 0)
+    .slice(-4)
+    .map((t) => `${t.role === "user" ? "Sinh viên" : "Trợ giảng"}: ${t.text.replace(/\[S\d+\]/g, "").trim().slice(0, 420)}`)
+    .join("\n");
+  const historyBlock = recent ? `\n\nNGỮ CẢNH HỘI THOẠI TRƯỚC ĐÓ (chỉ dùng để hiểu mạch hỏi nối tiếp):\n${recent}` : "";
+  return `ĐOẠN TRÍCH:\n${blocks}\n\nNGÔN NGỮ TRẢ LỜI: ${questionLanguage(question)}${historyBlock}\n\nCÂU HỎI: ${question}`;
 }
 
 /** Parse a prompt built by buildQaPrompt (used by the mock LLM). */

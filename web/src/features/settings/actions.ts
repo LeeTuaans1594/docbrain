@@ -18,8 +18,8 @@ export async function changePasswordAction(
   const newPassword = String(formData.get("newPassword") ?? "");
   const confirmPassword = String(formData.get("confirmPassword") ?? "");
 
-  if (newPassword.length < 6) {
-    return { error: "Mật khẩu mới cần ít nhất 6 ký tự." };
+  if (newPassword.length < 8) {
+    return { error: "Mật khẩu mới cần ít nhất 8 ký tự." };
   }
   if (newPassword !== confirmPassword) {
     return { error: "Mật khẩu xác nhận không khớp." };

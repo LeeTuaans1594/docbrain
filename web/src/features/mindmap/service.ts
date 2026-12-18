@@ -4,6 +4,7 @@ import type { LlmPort } from "@/server/ports/llm";
 import { singleFlight } from "@/server/single-flight";
 import { buildUnitSources } from "@/features/study/sources";
 import { analyzeDocumentProfile, domainGuidance, type DocumentProfile } from "@/features/study/doc-profile";
+import { buildVerifiedExamContext } from "@/features/study/exam-context";
 import { MindmapLlmSchema, type MindmapArtifact, type MindmapBranch } from "./schema";
 
 export interface MindmapDeps {
@@ -59,10 +60,16 @@ export async function getOrGenerateMindmap(
     if (units.length === 0) throw new Error("document_not_ready");
 
     const profile = analyzeDocumentProfile(doc.title, units);
+    const verifiedExam = await buildVerifiedExamContext(deps.repo, {
+      userId: input.userId,
+      documentId: input.documentId,
+      language: profile.language,
+    });
     const { blocks, resolve } = buildUnitSources(units, 16_000);
+    const baseSystem = buildMindmapSystemPrompt(profile);
     const raw = await deps.llm.generateJson(
       {
-        system: buildMindmapSystemPrompt(profile),
+        system: verifiedExam ? `${baseSystem}\n\n${verifiedExam}` : baseSystem,
         prompt:
           profile.language === "en"
             ? `MINDMAP REQUEST: Build a hierarchical mind map for "${doc.title}".\n\nSOURCE PASSAGES:\n${blocks}`

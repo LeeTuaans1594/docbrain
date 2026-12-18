@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MemoryDocumentRepo } from "@/server/adapters/mock/memory-repo";
 import { MockLlm } from "@/server/adapters/mock/mock-llm";
-import { cardsToAnkiCsv, sm2Review, type FlashcardItem } from "./schema";
+import { cardsToAnkiCsv, reviewFlashcardSchedule, sm2Review, type FlashcardItem } from "./schema";
 import { getOrGenerateFlashcards, listDueFlashcards, reviewFlashcard } from "./service";
 
 const sampleCard: FlashcardItem = {
@@ -37,6 +37,21 @@ describe("SM-2 algorithm & Anki CSV export (F08)", () => {
     expect(r3.reps).toBe(3);
     expect(r3.intervalDays).toBe(Math.round(6 * 2.6));
     expect(r3.easeFactor).toBe(2.6);
+  });
+
+  it("schedules 10m -> 1h -> 6h -> 24h in 48-hour Exam Sprint mode", () => {
+    const t0 = new Date("2026-11-09T00:00:00.000Z");
+    const again = reviewFlashcardSchedule(sampleCard, 1, t0, "sprint");
+    expect(new Date(again.dueAt).getTime() - t0.getTime()).toBe(10 * 60_000);
+
+    const hard = reviewFlashcardSchedule(sampleCard, 3, t0, "sprint");
+    expect(new Date(hard.dueAt).getTime() - t0.getTime()).toBe(60 * 60_000);
+
+    const good = reviewFlashcardSchedule(sampleCard, 4, t0, "sprint");
+    expect(new Date(good.dueAt).getTime() - t0.getTime()).toBe(360 * 60_000);
+
+    const easy = reviewFlashcardSchedule(sampleCard, 5, t0, "sprint");
+    expect(new Date(easy.dueAt).getTime() - t0.getTime()).toBe(1440 * 60_000);
   });
 
   it("resets reps and intervalDays to 0 when quality < 3 (Quên)", () => {

@@ -95,7 +95,7 @@ export class MockLlm implements LlmPort {
         ],
       });
     }
-    if (req.prompt.includes("YÊU CẦU CHẤM FEYNMAN")) {
+    if (req.prompt.includes("YÊU CẦU CHẤM FEYNMAN") || req.prompt.includes("FEYNMAN EVALUATION REQUEST")) {
       return schema.parse({
         score: 82,
         strengths: ["Nêu đúng bản chất chính của khái niệm theo tài liệu."],

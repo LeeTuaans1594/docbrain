@@ -4,6 +4,7 @@ import type { LlmPort } from "@/server/ports/llm";
 import { singleFlight } from "@/server/single-flight";
 import { buildUnitSources, extractRepresentativeSnippet } from "@/features/study/sources";
 import { analyzeDocumentProfile, domainGuidance, type DocumentProfile } from "@/features/study/doc-profile";
+import { buildVerifiedExamContext } from "@/features/study/exam-context";
 import { getOrExtractExamBank } from "@/features/documents/service";
 import type { ExtractedEssayItem, ExtractedMcqItem, ParsedUnit } from "@/features/documents/types";
 import type { Source } from "@/features/chat/citations";
@@ -71,14 +72,28 @@ export function quizCacheKey(count: number, difficulty: QuizDifficulty): string 
 
 export async function getOrGenerateQuiz(
   deps: QuizDeps,
-  input: { userId: string; documentId: string; count: number; difficulty: QuizDifficulty; force?: boolean },
+  input: {
+    userId: string;
+    documentId: string;
+    count: number;
+    difficulty: QuizDifficulty;
+    force?: boolean;
+    focusUnitIndices?: number[];
+  },
 ): Promise<{ artifact: QuizArtifact; cached: boolean }> {
   const doc = await deps.repo.get(input.userId, input.documentId);
   if (!doc) throw new Error("not_found");
   if (doc.status !== "ready") throw new Error("document_not_ready");
 
-  const key = quizCacheKey(input.count, input.difficulty);
-  if (!input.force) {
+  const focusUnits = Array.from(new Set((input.focusUnitIndices ?? []).filter((n) => Number.isInteger(n) && n >= 1))).sort(
+    (a, b) => a - b,
+  );
+  const isWeakDrill = focusUnits.length > 0;
+  const key = isWeakDrill
+    ? `quiz:weak:${focusUnits.join(",")}:${input.count}`
+    : quizCacheKey(input.count, input.difficulty);
+
+  if (!input.force && !isWeakDrill) {
     const existing = await deps.repo.getArtifact<QuizArtifact>(input.userId, input.documentId, key);
     if (existing) {
       return { artifact: existing, cached: true };
@@ -86,14 +101,32 @@ export async function getOrGenerateQuiz(
   }
 
   return singleFlight(`${input.userId}:${input.documentId}:${key}`, async () => {
-    const units = await deps.repo.getUnits(input.userId, input.documentId);
-    if (units.length === 0) throw new Error("document_not_ready");
+    const allUnits = await deps.repo.getUnits(input.userId, input.documentId);
+    if (allUnits.length === 0) throw new Error("document_not_ready");
 
-    const profile = analyzeDocumentProfile(doc.title, units);
+    const focusSet = new Set(focusUnits);
+    const selectedUnits = isWeakDrill ? allUnits.filter((u) => focusSet.has(u.index)) : allUnits;
+    const units = selectedUnits.length > 0 ? selectedUnits : allUnits;
+
+    const profile = analyzeDocumentProfile(doc.title, allUnits);
+    const verifiedExam = await buildVerifiedExamContext(deps.repo, {
+      userId: input.userId,
+      documentId: input.documentId,
+      language: profile.language,
+    });
     const { blocks, resolve } = buildUnitSources(units, 20_000);
+    const drillNoteEn = isWeakDrill
+      ? "\nFOCUS DRILL: The student previously missed questions in these specific sections. Create fresh application/trap-checking questions targeting the core concepts in [S#] with altered phrasing or scenarios."
+      : "";
+    const drillNoteVi = isWeakDrill
+      ? "\nCHẾ ĐỘ XOÁY SÂU VÙNG YẾU: Sinh viên vừa làm sai nhiều lần ở các mục [S#] dưới đây. Hãy ra bộ câu hỏi MỚI kiểm tra sâu bản chất, bẫy khái niệm hoặc đổi tình huống vận dụng của đúng phần kiến thức này."
+      : "";
+    const baseSystem = buildQuizSystemPrompt(profile);
     const raw = await deps.llm.generateJson(
       {
-        system: buildQuizSystemPrompt(profile),
+        system: [baseSystem, verifiedExam, profile.language === "en" ? drillNoteEn : drillNoteVi]
+          .filter(Boolean)
+          .join("\n\n"),
         prompt:
           profile.language === "en"
             ? [
@@ -108,7 +141,7 @@ export async function getOrGenerateQuiz(
                 "",
                 `ĐOẠN TRÍCH:\n${blocks}`,
               ].join("\n"),
-        temperature: 0.25,
+        temperature: isWeakDrill ? 0.35 : 0.25,
         maxOutputTokens: 3072,
         tier: "fast",
       },
@@ -131,7 +164,9 @@ export async function getOrGenerateQuiz(
       generatedAt: new Date().toISOString(),
     };
 
-    await deps.repo.saveArtifact(input.userId, input.documentId, key, artifact);
+    if (!isWeakDrill) {
+      await deps.repo.saveArtifact(input.userId, input.documentId, key, artifact);
+    }
     return { artifact, cached: false };
   });
 }

@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { getDeps } from "@/server/container";
 import { AuthError, requireUser } from "@/server/dal/session";
 import { log } from "@/server/logger";
-import { createDocument, documentId, markFailed, ValidationError } from "./service";
+import {
+  createDocument,
+  documentId,
+  markFailed,
+  reprocessStoredDocument,
+  ValidationError,
+} from "./service";
 import type { DocumentRecord } from "./types";
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -48,6 +54,20 @@ export async function markDocumentFailedAction(id: unknown, code: unknown): Prom
     await markFailed((await getDeps()), user, parsed.data, typeof code === "string" ? code : "client_aborted");
     revalidatePath("/app", "layout");
     return { ok: true, data: null };
+  } catch (err) {
+    return { ok: false, error: toCode(err) };
+  }
+}
+
+/** 1-click recovery for failed documents whose parsed text units are already stored in DB. */
+export async function retryDocumentIngestAction(id: unknown): Promise<ActionResult<DocumentRecord>> {
+  try {
+    const user = await requireUser();
+    const parsed = documentId.safeParse(id);
+    if (!parsed.success) throw new ValidationError("invalid_input");
+    const doc = await reprocessStoredDocument(await getDeps(), user, parsed.data);
+    revalidatePath("/app", "layout");
+    return { ok: true, data: doc };
   } catch (err) {
     return { ok: false, error: toCode(err) };
   }

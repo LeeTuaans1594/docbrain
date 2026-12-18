@@ -2,62 +2,117 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { FileText, Loader2, RefreshCw } from "lucide-react";
+import { BookmarkPlus, Check, Copy, FileText, Loader2, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
-import { setWorkspaceManualSplit } from "@/features/study/workspace-state";
+import { appendStudyNoteAction } from "@/features/study/study-guide-actions";
+import { notifyStudyNoteUpdated, setWorkspaceManualSplit } from "@/features/study/workspace-state";
 import { useIsSplitView } from "@/features/study/workspace-shell";
 import { generateSummaryAction } from "../actions";
 import { SUMMARY_LEVEL_LABELS, type SummaryArtifact, type SummaryLevel } from "../schema";
 
 const LEVELS: SummaryLevel[] = ["brief", "section", "detailed"];
 
-/** F04: 3-level grounded summary with dedicated provenance rail and responsive 2-column grid in full-width mode. */
-export function SummaryPanel({ initialBrief }: { initialBrief?: SummaryArtifact }) {
+/** F04: 3-level grounded summary with instant multi-level cache hydration, copy/pin actions, and citation rail. */
+export function SummaryPanel({
+  initialBrief,
+  initialSummaries,
+}: {
+  initialBrief?: SummaryArtifact;
+  initialSummaries?: Partial<Record<SummaryLevel, SummaryArtifact>>;
+}) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { isSplit } = useIsSplitView();
+  const seedBrief = initialSummaries?.brief ?? initialBrief;
   const [level, setLevel] = useState<SummaryLevel>("brief");
+  const [levelCache, setLevelCache] = useState<Partial<Record<SummaryLevel, SummaryArtifact>>>(() => ({
+    ...(seedBrief ? { brief: seedBrief } : {}),
+    ...(initialSummaries?.section ? { section: initialSummaries.section } : {}),
+    ...(initialSummaries?.detailed ? { detailed: initialSummaries.detailed } : {}),
+  }));
   const [data, setData] = useState<{ artifact: SummaryArtifact; cached: boolean } | null>(
-    initialBrief ? { artifact: initialBrief, cached: true } : null,
+    seedBrief ? { artifact: seedBrief, cached: true } : null,
   );
-  const [loading, setLoading] = useState(!initialBrief);
+  const [loading, setLoading] = useState(!seedBrief);
   const [error, setError] = useState<string | null>(null);
+  const [pinned, setPinned] = useState(false);
 
   const load = useCallback(
     async (lv: SummaryLevel, force = false) => {
+      if (!force && levelCache[lv]) {
+        setData({ artifact: levelCache[lv]!, cached: true });
+        setError(null);
+        setPinned(false);
+        return;
+      }
       setLoading(true);
       setError(null);
+      setPinned(false);
       const res = await generateSummaryAction({ documentId: id, level: lv, force });
       setLoading(false);
       if (!res.ok) {
         setError(res.error);
         return;
       }
+      setLevelCache((prev) => ({ ...prev, [lv]: res.artifact }));
       setData({ artifact: res.artifact, cached: res.cached });
     },
-    [id],
+    [id, levelCache],
   );
 
   useEffect(() => {
-    if (initialBrief) return;
+    if (seedBrief) return;
     let active = true;
     void generateSummaryAction({ documentId: id, level: "brief", force: false }).then((res) => {
       if (!active) return;
       setLoading(false);
-      if (!res.ok) setError(res.error);
-      else setData({ artifact: res.artifact, cached: res.cached });
+      if (!res.ok) {
+        setError(res.error);
+      } else {
+        setLevelCache((prev) => ({ ...prev, brief: res.artifact }));
+        setData({ artifact: res.artifact, cached: res.cached });
+      }
     });
     return () => {
       active = false;
     };
-  }, [id, initialBrief]);
+  }, [id, seedBrief]);
 
   const openSource = (s: Source) => {
     setWorkspaceManualSplit(true);
     router.push(`/app/documents/${id}?u=${s.unitStart}&q=${encodeURIComponent(s.snippet)}`, { scroll: false });
   };
+
+  function formatSummaryPlainText(art: SummaryArtifact): string {
+    const lines = [
+      `[${SUMMARY_LEVEL_LABELS[art.level].title}] ${art.overview}`,
+      ...art.bullets.map(
+        (b) => `• ${b.heading}: ${b.body} [${shortCiteLabel(b.source.label, b.source.unitStart)}]`,
+      ),
+    ];
+    return lines.join("\n");
+  }
+
+  async function handleCopySummary() {
+    if (!data) return;
+    await navigator.clipboard.writeText(formatSummaryPlainText(data.artifact));
+    toast.success("Đã sao chép bản tóm tắt vào bộ nhớ tạm.");
+  }
+
+  async function handlePinSummary() {
+    if (!data || pinned) return;
+    const res = await appendStudyNoteAction(id, formatSummaryPlainText(data.artifact));
+    if (res.ok) {
+      notifyStudyNoteUpdated(res.content);
+      setPinned(true);
+      toast.success("Đã ghim bản tóm tắt vào Ghi chú tài liệu.");
+    } else {
+      toast.error(res.error);
+    }
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3.5" data-testid="summary-panel">
@@ -85,17 +140,43 @@ export function SummaryPanel({ initialBrief }: { initialBrief?: SummaryArtifact 
             </button>
           ))}
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          data-testid="summary-regenerate"
-          disabled={loading}
-          onClick={() => void load(level, true)}
-          title="Gọi AI tạo lại bản tóm tắt mới"
-        >
-          <RefreshCw className={cn("size-3", loading && "animate-spin")} /> Tạo lại
-        </Button>
+        <div className="flex items-center gap-1.5">
+          {data && !loading && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => void handleCopySummary()}
+                title="Sao chép bản tóm tắt này"
+              >
+                <Copy className="size-3" /> Sao chép
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={pinned}
+                onClick={() => void handlePinSummary()}
+                title="Ghim bản tóm tắt vào sổ Ghi chú"
+              >
+                {pinned ? <Check className="size-3 text-emerald-600" /> : <BookmarkPlus className="size-3" />}
+                {pinned ? "Đã ghim" : "Ghim"}
+              </Button>
+            </>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            data-testid="summary-regenerate"
+            disabled={loading}
+            onClick={() => void load(level, true)}
+            title="Gọi AI tạo lại bản tóm tắt mới"
+          >
+            <RefreshCw className={cn("size-3", loading && "animate-spin")} /> Tạo lại
+          </Button>
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto pr-1" aria-live="polite">

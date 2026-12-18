@@ -110,7 +110,8 @@ export function SettingsPanel({
                 name="newPassword"
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
+                placeholder="Tối thiểu 8 ký tự"
                 autoComplete="new-password"
                 suppressHydrationWarning
                 className="h-9 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -122,7 +123,8 @@ export function SettingsPanel({
                 name="confirmPassword"
                 type="password"
                 required
-                minLength={6}
+                minLength={8}
+                placeholder="Nhập lại mật khẩu mới"
                 autoComplete="new-password"
                 suppressHydrationWarning
                 className="h-9 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"

@@ -199,7 +199,7 @@ async function Overview() {
             {globalWeakSpots.slice(0, 6).map((w, idx) => (
               <Link
                 key={`${w.docId}-${w.unitStart}-${idx}`}
-                href={`/app/documents/${w.docId}?u=${w.unitStart}&q=${encodeURIComponent(w.snippet)}`}
+                href={`/app/documents/${w.docId}?u=${w.unitStart}&q=${encodeURIComponent(w.snippet)}&tab=quiz`}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-card px-3 py-1.5 text-xs transition-colors hover:border-amber-500 hover:bg-amber-500/10"
               >
                 <span className="max-w-[200px] truncate font-medium text-foreground">{w.docTitle}</span>

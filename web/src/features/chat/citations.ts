@@ -68,8 +68,8 @@ export function makeSnippet(content: string, maxChars = 120): string {
   return sp > 40 ? cut.slice(0, sp) : cut;
 }
 
-export function unitLabel(kind: "pdf" | "docx", start: number, end: number): string {
-  const word = kind === "pdf" ? "Trang" : "Mục";
+export function unitLabel(kind: "pdf" | "docx", start: number, end: number, sourceFormat?: string): string {
+  const word = kind === "pdf" ? "Trang" : sourceFormat === "pptx" ? "Slide" : "Mục";
   return start === end ? `${word} ${start}` : `${word} ${start}–${end}`;
 }
 

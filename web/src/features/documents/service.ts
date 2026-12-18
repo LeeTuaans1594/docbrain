@@ -13,6 +13,7 @@ import type { SessionUser } from "@/server/dal/session";
 
 export const EXAM_BANK_ARTIFACT_KEY = "exam_bank";
 export const CONTENT_HASH_ARTIFACT_KEY = "content_hash";
+export const SOURCE_FORMAT_ARTIFACT_KEY = "source_format";
 
 const REUSABLE_ARTIFACT_PREFIXES = ["classification", "summary", "concepts", "exam_solved", "mindmap"];
 
@@ -26,6 +27,7 @@ export const documentId = z.uuid();
 export const createDocumentInput = z.object({
   title: z.string().trim().min(1).max(200),
   kind: z.enum(["pdf", "docx"]),
+  sourceFormat: z.enum(["pdf", "docx", "pptx", "md", "txt"]).optional(),
   sizeBytes: z.number().int().positive().max(LIMITS.maxFileBytes),
   unitCount: z.number().int().positive().max(LIMITS.maxUnits),
 });
@@ -99,8 +101,18 @@ export class ValidationError extends Error {}
 export async function createDocument(deps: Deps, user: SessionUser, raw: unknown): Promise<DocumentRecord> {
   const parsed = createDocumentInput.safeParse(raw);
   if (!parsed.success) throw new ValidationError("invalid_input");
-  const doc = await deps.repo.create({ ...parsed.data, userId: user.id });
-  return (await deps.repo.update(user.id, doc.id, { status: "parsing" })) ?? doc;
+  const { sourceFormat, ...dbFields } = parsed.data;
+  const doc = await deps.repo.create({ ...dbFields, userId: user.id });
+  const fmt = sourceFormat ?? parsed.data.kind;
+  return (
+    (await deps.repo.update(user.id, doc.id, {
+      status: "parsing",
+      progress: {
+        ...doc.progress,
+        artifacts: { ...(doc.progress.artifacts ?? {}), [SOURCE_FORMAT_ARTIFACT_KEY]: fmt },
+      },
+    })) ?? doc
+  );
 }
 
 /**
@@ -241,4 +253,89 @@ export async function ingestBatch(
 
 export async function markFailed(deps: Deps, user: SessionUser, docId: string, code: string) {
   await deps.repo.update(user.id, docId, { status: "failed", error: code.slice(0, 200) });
+}
+
+/**
+ * 1-click recovery for `failed` or interrupted documents whose parsed units are already stored in `document_units`:
+ * re-chunks stored units, embeds with FTS-First 429 resilience, extracts exam bank, classifies, and marks `ready`.
+ */
+export async function reprocessStoredDocument(
+  deps: Deps,
+  user: SessionUser,
+  docId: string,
+): Promise<DocumentRecord> {
+  const doc = await deps.repo.get(user.id, docId);
+  if (!doc) throw new NotFoundError();
+  const units = await deps.repo.getUnits(user.id, docId);
+  if (units.length === 0) {
+    throw new ValidationError("no_stored_units");
+  }
+
+  // Ensure unitCount matches actual stored units if upload aborted mid-batch
+  if (units.length !== doc.unitCount) {
+    await deps.repo.update(user.id, docId, { status: "embedding", error: undefined });
+  }
+
+  const chunks = await chunkUnits(units, { documentId: docId, userId: user.id });
+  let embedRateLimited = false;
+  for (let i = 0; i < chunks.length; i += EMBED_GROUP) {
+    if (embedRateLimited) break;
+    const group = chunks.slice(i, i + EMBED_GROUP);
+    try {
+      const vectors = await deps.llm.embed(
+        group.map((c) => c.content),
+        "document",
+      );
+      group.forEach((c, j) => (c.embedding = vectors[j]));
+    } catch (embedErr) {
+      if (statusOf(embedErr) === 429) {
+        embedRateLimited = true;
+        log("warn", "reprocess.embed_429_fts_fallback", { docId, chunkCount: chunks.length });
+        break;
+      }
+      throw embedErr;
+    }
+  }
+
+  await deps.repo.deleteChunksForUnits(
+    user.id,
+    docId,
+    units.map((u) => u.index),
+  );
+  await deps.repo.upsertChunks(chunks);
+
+  const counts = await deps.repo.countChunks(user.id, docId);
+  const existingArtifacts = doc.progress.artifacts ?? {};
+  const inferredPptx =
+    !existingArtifacts[SOURCE_FORMAT_ARTIFACT_KEY] && units[0]?.label.startsWith("Slide ")
+      ? { [SOURCE_FORMAT_ARTIFACT_KEY]: "pptx" }
+      : {};
+  const bank =
+    (existingArtifacts[EXAM_BANK_ARTIFACT_KEY] as ExtractedExamBank | undefined) ??
+    extractExamBankFromPlainUnits(units);
+
+  const normalizedFingerprint = units.map((u) => `${u.label}\n${u.text}`).join("\n---\n");
+  const contentHash = await sha256Hex(normalizedFingerprint);
+
+  const mergedArtifacts: Record<string, unknown> = {
+    ...existingArtifacts,
+    ...inferredPptx,
+    [CONTENT_HASH_ARTIFACT_KEY]: contentHash,
+    ...(embedRateLimited ? { embed_degraded: true } : {}),
+    ...(bank ? { [EXAM_BANK_ARTIFACT_KEY]: bank } : {}),
+  };
+
+  const updated = await deps.repo.update(user.id, docId, {
+    status: "ready",
+    error: undefined,
+    progress: {
+      unitsReceived: units.length,
+      chunksTotal: counts.total,
+      chunksEmbedded: counts.embedded,
+      artifacts: mergedArtifacts,
+    },
+  });
+
+  await getOrClassifyDocument(deps.repo, user.id, docId, deps.llm).catch(() => null);
+  return (await deps.repo.get(user.id, docId)) ?? updated!;
 }

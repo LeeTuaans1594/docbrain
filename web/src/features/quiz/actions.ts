@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { getDeps } from "@/server/container";
+import { formatAiActionError } from "@/server/ai-error";
 import { requireUser } from "@/server/dal/session";
 import { log } from "@/server/logger";
 import {
@@ -24,6 +25,7 @@ const RequestSchema = z.object({
   count: QuizCountSchema,
   difficulty: QuizDifficultySchema,
   force: z.boolean().optional(),
+  focusUnitIndices: z.array(z.number().int().positive()).max(12).optional(),
 });
 
 export type QuizResult =
@@ -44,6 +46,7 @@ export async function generateQuizAction(input: {
   count: number;
   difficulty: QuizDifficulty;
   force?: boolean;
+  focusUnitIndices?: number[];
 }): Promise<QuizResult> {
   const parsed = RequestSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Tham số tạo đề không hợp lệ." };
@@ -55,7 +58,7 @@ export async function generateQuizAction(input: {
   } catch (err) {
     const code = err instanceof Error ? err.message : "unknown";
     log("error", "quiz.failed", { code });
-    return { ok: false, error: ERRORS[code] ?? "AI gặp lỗi khi tạo câu hỏi, hãy thử lại." };
+    return { ok: false, error: formatAiActionError(err, "AI gặp lỗi khi tạo câu hỏi, hãy thử lại.", ERRORS) };
   }
 }
 
@@ -82,7 +85,7 @@ export async function solveUploadedExamAction(input: {
   } catch (err) {
     const code = err instanceof Error ? err.message : "unknown";
     log("error", "exam_solve.failed", { code });
-    return { ok: false, error: ERRORS[code] ?? "AI gặp lỗi khi giải đề, vui lòng thử lại." };
+    return { ok: false, error: formatAiActionError(err, "AI gặp lỗi khi giải đề, vui lòng thử lại.", ERRORS) };
   }
 }
 

@@ -8,16 +8,26 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export function formatDocKind(doc: { kind: string; title: string }): {
+export function formatDocKind(doc: {
+  kind: string;
+  title: string;
+  progress?: { artifacts?: Record<string, unknown> };
+}): {
   ext: string;
   unitWord: string;
 } {
+  const storedFormat = String(doc.progress?.artifacts?.["source_format"] ?? "").toLowerCase();
+  if (storedFormat === "pdf" || doc.kind === "pdf") return { ext: "PDF", unitWord: "trang" };
+  if (storedFormat === "pptx") return { ext: "PPTX", unitWord: "slide" };
+  if (storedFormat === "md") return { ext: "MD", unitWord: "mục" };
+  if (storedFormat === "txt") return { ext: "TXT", unitWord: "mục" };
+  if (storedFormat === "docx") return { ext: "DOCX", unitWord: "mục" };
+
   const lower = doc.title.toLowerCase();
-  if (doc.kind === "pdf") return { ext: "PDF", unitWord: "trang" };
-  if (lower.endsWith(".pptx") || lower.includes("slide")) {
+  if (lower.endsWith(".pptx") || /\bslide\b/i.test(lower)) {
     return { ext: "PPTX", unitWord: "slide" };
   }
-  if (lower.endsWith(".md")) return { ext: "MD", unitWord: "mục" };
+  if (lower.endsWith(".md") || lower.endsWith(".markdown")) return { ext: "MD", unitWord: "mục" };
   if (lower.endsWith(".txt")) return { ext: "TXT", unitWord: "mục" };
   return { ext: "DOCX", unitWord: "mục" };
 }

@@ -129,14 +129,15 @@ export function detectKind(file: { name: string; type: string }): DocumentKind |
   return fmt === "pdf" ? "pdf" : "docx";
 }
 
-/** Client-side pre-checks before parsing. Returns the kind or an error code. */
+/** Client-side pre-checks before parsing. Returns the kind, original format, or an error code. */
 export function validateFile(file: { name: string; type: string; size: number }):
-  | { ok: true; kind: DocumentKind }
+  | { ok: true; kind: DocumentKind; format: FileFormat }
   | { ok: false; error: "unsupported" | "too_large" | "empty" } {
-  const kind = detectKind(file);
-  if (!kind) return { ok: false, error: "unsupported" };
+  const format = detectFormat(file);
+  if (!format) return { ok: false, error: "unsupported" };
+  const kind: DocumentKind = format === "pdf" ? "pdf" : "docx";
   if (file.size === 0) return { ok: false, error: "empty" };
   if (file.size > LIMITS.maxFileBytes) return { ok: false, error: "too_large" };
-  return { ok: true, kind };
+  return { ok: true, kind, format };
 }
 
