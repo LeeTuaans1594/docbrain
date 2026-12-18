@@ -1,0 +1,92 @@
+{
+  "model_type": "structural_archetype_logreg_v1",
+  "num_training_samples": 360,
+  "classes": [
+    "exam_questions",
+    "lecture_slides",
+    "policy_handbook",
+    "stem_technical",
+    "study_notes",
+    "textbook_monograph"
+  ],
+  "feature_names": [
+    "unit_count_norm",
+    "avg_unit_chars_norm",
+    "slide_label_ratio",
+    "question_stem_density",
+    "option_prefix_density",
+    "code_syntax_density",
+    "math_formula_density",
+    "procedural_step_density"
+  ],
+  "coef": [
+    [
+      -0.86023,
+      0.50296,
+      -0.13119,
+      4.84679,
+      3.08791,
+      -1.05767,
+      1.20735,
+      -0.93244
+    ],
+    [
+      0.98334,
+      -2.61422,
+      4.08035,
+      -1.77951,
+      0.05,
+      -1.12257,
+      -0.68309,
+      -1.22175
+    ],
+    [
+      -1.38408,
+      0.23129,
+      -0.70081,
+      -1.07649,
+      -0.21548,
+      -2.19684,
+      -1.41847,
+      5.75158
+    ],
+    [
+      -0.83635,
+      1.2743,
+      -0.39829,
+      -0.87948,
+      -0.44085,
+      4.84652,
+      4.14651,
+      -0.03215
+    ],
+    [
+      -3.11421,
+      -3.03184,
+      -1.28081,
+      -0.21961,
+      -2.30929,
+      -0.51476,
+      -1.92228,
+      -1.7021
+    ],
+    [
+      5.21153,
+      3.6375,
+      -1.56926,
+      -0.8917,
+      -0.17228,
+      0.04532,
+      -1.33002,
+      -1.86314
+    ]
+  ],
+  "intercept": [
+    -1.72518,
+    1.49,
+    0.3587,
+    -2.26126,
+    4.13142,
+    -1.99368
+  ]
+}

@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { compressUnitBySalience, predictSentenceSalience } from "./salience";
+import { predictStructuralArchetype } from "./doc-profile";
 import { predictPairRelevance } from "@/features/chat/reranker";
+import { distilledSemanticEmbed } from "@/features/chat/semantic-embed";
+import { cosine } from "@/features/chat/retrieval";
 import { predictWithTrainedMlWeights } from "@/features/classification/classifier";
+import { NOT_FOUND } from "@/features/chat/prompts";
+import { AutonomousExtractiveLlm } from "@/server/adapters/autonomous/extractive-llm";
 import { ResilientHybridLlm } from "@/server/adapters/autonomous/resilient-llm";
 import { EMBEDDING_DIM, type LlmPort } from "@/server/ports/llm";
 
@@ -103,6 +108,70 @@ describe("Autonomous Self-Trained ML Models (M1 Domain, M2 Reranker, M3 Salience
         z.object({ items: z.array(z.unknown()) }),
       ),
     ).rejects.toThrow("429");
+  });
+
+  it("M2-Embed: distilledSemanticEmbed aligns cross-lingual EN <-> VI academic concepts in 768d with 0 tokens", () => {
+    const qEn = distilledSemanticEmbed(
+      "How do economists measure opportunity cost as the value of the best foregone alternative?",
+    );
+    const pViMatch = distilledSemanticEmbed(
+      "Chi phí cơ hội phản ánh lợi ích của phương án tối ưu nhất phải đánh đổi khi lựa chọn kinh tế.",
+    );
+    const pViUnrelated = distilledSemanticEmbed(
+      "Quá trình quang hợp tại bào quan lục lạp hấp thụ ánh sáng chuyển hóa khí cacbonic thành đường.",
+    );
+    expect(qEn.length).toBe(EMBEDDING_DIM);
+    expect(cosine(qEn, pViMatch)).toBeGreaterThan(cosine(qEn, pViUnrelated) + 0.18);
+  });
+
+  it("M1-Archetype: predictStructuralArchetype distinguishes exams, slide decks, and procedural handbooks", () => {
+    const examUnits = [
+      {
+        index: 1,
+        label: "Phần 1",
+        text: "Câu 1: Độ tuổi chịu trách nhiệm?\nA. 14\nB. 16\nC. 18\nD. 20\nCâu 2: Ai có thẩm quyền?\nA. Xã\nB. Huyện\nC. Tỉnh\nD. Bộ",
+      },
+    ];
+    const pred = predictStructuralArchetype(examUnits, examUnits[0]!.text);
+    expect(pred.archetype).toBe("exam_questions");
+    expect(pred.probability).toBeGreaterThan(0.5);
+  });
+
+  it("Gate 0 & Gate 2: AutonomousExtractiveLlm uses Verified Exam Truth and honestly abstains on 1-word out-of-doc traps", async () => {
+    const auto = new AutonomousExtractiveLlm();
+    const collect = async (gen: AsyncIterable<string>) => {
+      let s = "";
+      for await (const tok of gen) s += tok;
+      return s;
+    };
+
+    const systemWithExamTruth = [
+      "Bạn là trợ giảng DocBrain.",
+      "BẢNG ĐÁP ÁN ĐỀ THI ĐÃ KIỂM CHỨNG:",
+      "- [Bài 4 · Câu 1] Người từ đủ bao nhiêu tuổi trở lên bị xử phạt vi phạm hành chính về mọi vi phạm hành chính do mình gây ra? => ĐÁP ÁN ĐÚNG ĐÃ KIỂM CHỨNG: B. 16 tuổi (Điều 5 Luật Xử lý VPHC)",
+    ].join("\n");
+
+    const passagesBlock =
+      "ĐOẠN TRÍCH:\n[S1] (Mục 3)\nDo thích phiêu lưu, H đã xâm nhập tài khoản mạng xã hội. Câu 1: Người từ đủ bao nhiêu tuổi trở lên bị xử phạt vi phạm hành chính về mọi vi phạm hành chính? A. 14 tuổi B. 16 tuổi C. 18 tuổi D. 20 tuổi\n\nCÂU HỎI: ";
+
+    // 1. In-document statutory question -> uses verified answer `B. 16 tuổi` + `[S1]`
+    const inDocAns = await collect(
+      auto.streamText({
+        system: systemWithExamTruth,
+        prompt: `${passagesBlock}do tuoi bi xu phat ve moi vi pham hanh chinh la bao nhieu tuoi?`,
+      }),
+    );
+    expect(inDocAns).toContain("B. 16 tuổi");
+    expect(inDocAns).toContain("[S1]");
+
+    // 2. Out-of-document trap sharing only generic word "tuổi" -> MUST abstain with NOT_FOUND
+    const outOfDocAns = await collect(
+      auto.streamText({
+        system: systemWithExamTruth,
+        prompt: `${passagesBlock}do tuoi goi nhap ngu trong thoi binh la bao nhieu tuoi?`,
+      }),
+    );
+    expect(outOfDocAns).toBe(NOT_FOUND);
   });
 });
 

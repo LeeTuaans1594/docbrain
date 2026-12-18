@@ -21,7 +21,7 @@ export function tokenize(s: string): string[] {
 const STOPWORDS = new Set(
   (
     "la cua gi va cac nhung co khong duoc trong cho voi mot nay do thi ma de nao sao nhu the bang " +
-    "bao nhieu hay ve den khi " +
+    "bao nhieu hay ve den khi theo " +
     "the is are a an of what to in and or how why which who for on by with be does do " +
     "explain clearly summarize please can could would should about from according"
   ).split(" "),
@@ -63,6 +63,11 @@ export function buildLexicalQueries(rawQuery: string): {
   const strict = contentTokens.slice(0, 7).join(" ");
   const relaxedOr = contentTokens.length >= 2 ? contentTokens.slice(0, 12).join(" or ") : null;
   return { strict, relaxedOr };
+}
+
+/** Number of distinct non-stopword tokens in `query` (denominator for `keywordScore` coverage). */
+export function queryContentTokenCount(query: string): number {
+  return new Set(tokenize(query).filter((t) => t.length > 1 && !STOPWORDS.has(t))).size;
 }
 
 /** Simple keyword score: number of distinct non-stopword query tokens present (0 = no match). */

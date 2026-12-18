@@ -12,7 +12,7 @@ test.describe("F11 + F14 — đăng nhập & khung ứng dụng (mock)", () => {
     await page.getByRole("button", { name: "Đăng nhập" }).click();
 
     await expect(page).toHaveURL(/\/app$/);
-    await expect(page.getByTestId("dashboard-title")).toContainText("Chào");
+    await expect(page.getByTestId("dashboard-title")).toContainText(/chào/i);
     await expect(page.getByRole("navigation", { name: "Điều hướng chính" }).first()).toBeVisible();
 
     await page.getByRole("link", { name: "Thư viện" }).first().click();

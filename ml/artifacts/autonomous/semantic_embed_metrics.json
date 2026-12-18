@@ -1,0 +1,12 @@
+{
+  "task": "Cross-Lingual (EN <-> VI) & Paraphrase Zero-Token 768d Semantic Embedding",
+  "num_concepts": 36,
+  "num_eval_crosslingual_pairs": 36,
+  "exported_vocab_terms": 950,
+  "random_hash_recall_at_1": 0.0556,
+  "random_hash_recall_at_3": 0.1111,
+  "random_hash_mrr": 0.1357,
+  "distilled_semantic_recall_at_1": 0.75,
+  "distilled_semantic_recall_at_3": 0.8889,
+  "distilled_semantic_mrr": 0.8316
+}

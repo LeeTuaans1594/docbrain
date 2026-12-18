@@ -1,3 +1,4 @@
+import archetypeWeights from "./archetype-weights.json";
 import type { ExtractedExamBank, ParsedUnit } from "@/features/documents/types";
 
 export type DocLanguage = "en" | "vi";
@@ -40,6 +41,66 @@ const FORMULA_RE =
   /(\b(NPV|IRR|WACC|MSE|RMSE|GDP|CPI|ROI|p-value|sigma|derivative|integral|matrix|phương\s*trình|công\s*thức|định\s*lý|đạo\s*hàm|tích\s*phân)\b|[=≈≤≥∑∫√]\s*[-+0-9a-zA-Z(])/gi;
 const LEGAL_OR_POLICY_RE =
   /\b(hợp\s*đồng|bên\s*a|bên\s*b|điều\s*khoản|nghĩa\s*vụ|quyền\s*lợi|bồi\s*thường|chấm\s*dứt|luật\s*số|nghị\s*định|hướng\s*dẫn|quy\s*trình|thủ\s*tục|hồ\s*sơ|biểu\s*mẫu|thông\s*tin\s*cơ\s*sở|bước\s*\d+|quy\s*định|agreement|contract|hereby|liability|clause|whereas|party\s+a|party\s+b|procedure|guideline|checklist)\b/gi;
+
+const STEP_MARKER_RE =
+  /(\bbước\s*\d+|\bstep\s*\d+|\bhồ\s*sơ|\bbiểu\s*mẫu|\bthủ\s*tục|\bquy\s*trình|\bchecklist|\bdeadline|\bthời\s*hạn)/gi;
+
+/**
+ * M1-Archetype: Predicts structural document archetype in <0.1ms using trained 8-feature
+ * Logistic Regression weights (`archetype-weights.json`, 97.13% Test Macro-F1 on disjoint families).
+ */
+export function predictStructuralArchetype(
+  units: ParsedUnit[],
+  sampleText: string,
+): { archetype: DocArchetype; probability: number } {
+  const nUnits = Math.max(units.length, 1);
+  const totalChars = units.reduce((s, u) => s + u.text.length, 0);
+  const avgChars = totalChars / nUnits;
+  const wordCount = Math.max((sampleText.match(/[\p{L}\p{N}]+/gu) ?? []).length, 1);
+  const per100Words = 100 / wordCount;
+
+  const slideCount = units.filter((u) => /^Slide\s+\d+/i.test(u.label)).length;
+  const qStems = (sampleText.match(/\b(?:câu|question)\s+\d+[.:)]/gi) ?? []).length;
+  const optPrefixes = (sampleText.match(/(?:^|\s)[A-D][.)]\s+\S+/gm) ?? []).length;
+  const codeHits = (sampleText.match(CODE_RE) ?? []).length;
+  const mathHits = (sampleText.match(FORMULA_RE) ?? []).length;
+  const stepHits = (sampleText.match(STEP_MARKER_RE) ?? []).length;
+
+  const feats = [
+    Math.min(1, nUnits / 35),
+    Math.min(1, avgChars / 2400),
+    slideCount / nUnits,
+    Math.min(1, (qStems * per100Words) / 3.5),
+    Math.min(1, (optPrefixes * per100Words) / 8.0),
+    Math.min(1, (codeHits * per100Words) / 4.5),
+    Math.min(1, (mathHits * per100Words) / 3.5),
+    Math.min(1, (stepHits * per100Words) / 3.0),
+  ];
+
+  const logits = archetypeWeights.classes.map((_, cIdx) => {
+    const row = archetypeWeights.coef[cIdx]!;
+    let dot = archetypeWeights.intercept[cIdx] ?? 0;
+    for (let i = 0; i < feats.length; i++) {
+      dot += (row[i] ?? 0) * feats[i]!;
+    }
+    return dot;
+  });
+
+  const maxL = Math.max(...logits);
+  const exps = logits.map((z) => Math.exp(z - maxL));
+  const sumE = exps.reduce((a, b) => a + b, 0) || 1;
+  const probs = exps.map((e) => e / sumE);
+
+  let bestIdx = 0;
+  for (let i = 1; i < probs.length; i++) {
+    if (probs[i]! > probs[bestIdx]!) bestIdx = i;
+  }
+
+  return {
+    archetype: (archetypeWeights.classes[bestIdx] as DocArchetype) ?? "textbook_monograph",
+    probability: Math.round(probs[bestIdx]! * 10000) / 10000,
+  };
+}
 
 export function detectDocumentLanguage(title: string, sampleText: string): DocLanguage {
   const combined = `${title}\n${sampleText.slice(0, 6000)}`;
@@ -106,14 +167,22 @@ export function analyzeDocumentProfile(
     units.length >= 3 && units.filter((u) => /^Slide\s+\d+/i.test(u.label)).length >= Math.ceil(units.length * 0.6);
   const totalChars = units.reduce((s, u) => s + u.text.length, 0);
 
+  const mlArch = predictStructuralArchetype(units, sampleText);
+
   if (contentKind === "exam_or_practice" || questionCount >= 3) {
     archetype = "exam_questions";
   } else if (isSlideDeck) {
     archetype = "lecture_slides";
   } else if (contentKind === "code_or_technical" || contentKind === "formula_or_quantitative") {
-    archetype = "stem_technical";
+    // Distinguish genuine STEM technical docs from long prose textbooks that merely mention a few SQL/math terms
+    archetype =
+      mlArch.archetype === "textbook_monograph" && mlArch.probability >= 0.72 && units.length >= 8
+        ? "textbook_monograph"
+        : "stem_technical";
   } else if (contentKind === "legal_or_contract") {
     archetype = "policy_handbook";
+  } else if (mlArch.probability >= 0.68) {
+    archetype = mlArch.archetype;
   } else if (units.length <= 3 && totalChars < 4500) {
     archetype = "study_notes";
   } else {

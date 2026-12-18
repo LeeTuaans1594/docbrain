@@ -1,60 +1,19 @@
 import "server-only";
 import type { z } from "zod";
 import { EMBEDDING_DIM, type EmbedTask, type LlmPort, type TextGenRequest } from "@/server/ports/llm";
-import { NOT_FOUND, parseQaPrompt } from "@/features/chat/prompts";
-import { foldText, keywordScore } from "@/features/chat/retrieval";
+import { NOT_FOUND, parseQaPrompt, questionLanguage } from "@/features/chat/prompts";
+import { cosine, keywordScore, queryContentTokenCount } from "@/features/chat/retrieval";
 import { predictPairRelevance } from "@/features/chat/reranker";
+import { distilledSemanticEmbed } from "@/features/chat/semantic-embed";
+import { detectDocumentLanguage } from "@/features/study/doc-profile";
 import { predictSentenceSalience } from "@/features/study/salience";
 import { splitSentences } from "@/features/documents/chunker";
 
-/** FNV-1a 32-bit hash. */
-function fnv1a(s: string): number {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
-}
-
 /**
- * Zero-Token Bilingual Subword + Word N-gram Signed Feature-Hashing Encoder (768d, L2-normalized):
- * Combines NFC word tokens, accent-folded tokens, word bigrams, and character 4-grams so
- * morphologically/orthographically related Vietnamese & English academic passages align in <0.5ms
- * with 0 external embedding API calls.
+ * Zero-Token Cross-Lingual Distilled Semantic + Subword Encoder (768d, L2-normalized).
  */
 export function subwordEmbed(text: string, dim = EMBEDDING_DIM): number[] {
-  const v = new Float64Array(dim);
-  const normText = text.normalize("NFC").toLowerCase();
-  const folded = foldText(normText);
-
-  const words = normText.match(/[\p{L}\p{N}]+/gu) ?? [];
-  const foldedWords = folded.match(/[a-z0-9]+/g) ?? [];
-
-  for (const w of words) {
-    const h = fnv1a(w);
-    v[h % dim] += h & 1 ? 1.0 : -1.0;
-  }
-  for (let i = 0; i < foldedWords.length; i++) {
-    const fw = foldedWords[i]!;
-    const h = fnv1a(`f:${fw}`);
-    v[h % dim] += h & 1 ? 0.85 : -0.85;
-    if (i + 1 < foldedWords.length) {
-      const bi = fnv1a(`b:${fw}_${foldedWords[i + 1]!}`);
-      v[bi % dim] += bi & 1 ? 1.15 : -1.15;
-    }
-    if (fw.length >= 4) {
-      for (let c = 0; c <= fw.length - 4; c += 2) {
-        const sub = fnv1a(`c:${fw.slice(c, c + 4)}`);
-        v[sub % dim] += sub & 1 ? 0.35 : -0.35;
-      }
-    }
-  }
-
-  let normSq = 0;
-  for (let i = 0; i < dim; i++) normSq += v[i]! * v[i]!;
-  const norm = normSq > 0 ? Math.sqrt(normSq) : 1;
-  return Array.from(v, (x) => x / norm);
+  return distilledSemanticEmbed(text, dim);
 }
 
 interface RankedSentence {
@@ -114,33 +73,81 @@ export class AutonomousExtractiveLlm implements LlmPort {
 
   async *streamText(req: TextGenRequest): AsyncIterable<string> {
     const { question, passages } = parseQaPrompt(req.prompt);
+    const queryTokenCount = queryContentTokenCount(question);
+    // Require >= 42% topical keyword coverage across ALL distinct content tokens in the question
+    // (or strong cross-lingual M2-Embed cosine) so out-of-document traps sharing only 1-2 generic
+    // words ("tuổi", "luật") honestly abstain with NOT_FOUND.
+    const minKwHits = queryTokenCount >= 4 ? Math.max(2, Math.ceil(queryTokenCount * 0.42)) : 1;
+    const qVec = distilledSemanticEmbed(question, EMBEDDING_DIM);
+
+    const qLang = questionLanguage(question) === "English" ? "en" : "vi";
     const ranked = passages
       .map((p) => {
+        const pLang = detectDocumentLanguage(p.label, p.content);
+        const isCrossLingual = pLang !== qLang;
         const kw = keywordScore(question, `${p.label} ${p.content}`);
+        const sem = Math.max(0, cosine(qVec, distilledSemanticEmbed(`${p.label} ${p.content}`, EMBEDDING_DIM)));
         const rerank = predictPairRelevance(question, p.label, p.content);
-        return { p, kw, total: kw + (kw > 0 ? rerank * 2.5 : 0) };
+        const grounded = kw >= minKwHits || (isCrossLingual && sem >= 0.34);
+        return { p, kw, sem, grounded, total: kw * 1.5 + sem * 3 + (grounded ? rerank * 2.5 : 0) };
       })
       .sort((a, b) => b.total - a.total);
 
-    const best = ranked[0];
+    // Check Unified Verified Exam Truth lines injected in `req.system` first (prevents echoing raw unlabeled A/B/C/D)
+    const verifiedLines = req.system
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith("- [") && l.includes("=>"));
+    const bestVerified = verifiedLines
+      .map((line) => ({ line, kw: keywordScore(question, line) }))
+      .filter((v) => v.kw >= minKwHits)
+      .sort((a, b) => b.kw - a.kw)[0];
+
+    const best = ranked.find((r) => r.grounded);
     let answer: string;
-    if (!best || best.kw === 0) {
+    if (bestVerified && best) {
+      const cleanLine = bestVerified.line.replace(/^-\s*/, "");
+      const docLang = detectDocumentLanguage(best.p.label, best.p.content);
+      const isEn = docLang === "en" && questionLanguage(question) === "English";
+      answer = isEn
+        ? `According to the verified exam key: ${cleanLine} [S${best.p.sid}]`
+        : `Theo đáp án đã kiểm chứng trong tài liệu: ${cleanLine} [S${best.p.sid}]`;
+    } else if (!best) {
       answer = NOT_FOUND;
     } else {
       const sents = splitSentences(best.p.content.replace(/\n+/g, " "))
         .map((s) => s.trim())
         .filter(Boolean);
       const scoredSents = sents
-        .map((s) => ({
-          s,
-          score:
-            keywordScore(question, s) * 2 +
-            predictPairRelevance(question, best.p.label, s) * 1.5 +
-            predictSentenceSalience(s).utilityScore,
-        }))
+        .map((s, idx) => {
+          const kwHits = keywordScore(question, s);
+          const sentSem = Math.max(0, cosine(qVec, distilledSemanticEmbed(s, EMBEDDING_DIM)));
+          const matchesQuery = kwHits > 0 || sentSem >= 0.24;
+          return {
+            s,
+            idx,
+            kwHits,
+            matchesQuery,
+            score:
+              (matchesQuery ? 5 : 0) +
+              kwHits * 2 +
+              sentSem * 2 +
+              predictPairRelevance(question, best.p.label, s) * 1.5 +
+              predictSentenceSalience(s).utilityScore,
+          };
+        })
         .sort((a, b) => b.score - a.score);
-      const topSent = scoredSents[0]?.s ?? best.p.content.slice(0, 220);
-      const isEn = /[a-zA-Z]/.test(question) && !/[\u00C0-\u1EF9]/.test(question);
+
+      const matchingOnly = scoredSents.filter((x) => x.matchesQuery);
+      const pool = matchingOnly.length > 0 ? matchingOnly : scoredSents;
+      const picked = [pool[0]].filter(Boolean) as typeof scoredSents;
+      if (pool[1] && pool[1].kwHits > 0 && (picked[0]?.s.length ?? 0) + pool[1].s.length <= 360) {
+        picked.push(pool[1]);
+      }
+      picked.sort((a, b) => a.idx - b.idx);
+      const topSent = picked.map((x) => x.s).join(" ") || best.p.content.slice(0, 220);
+      const docLang = detectDocumentLanguage(best.p.label, best.p.content);
+      const isEn = docLang === "en" && questionLanguage(question) === "English";
       answer = isEn
         ? `According to the document: ${topSent} [S${best.p.sid}]`
         : `Theo tài liệu: ${topSent} [S${best.p.sid}]`;

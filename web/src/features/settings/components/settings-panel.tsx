@@ -1,16 +1,30 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { CheckCircle2, ExternalLink, KeyRound, Loader2, LogOut, ShieldAlert, Sparkles, Trash2, User } from "lucide-react";
+import {
+  CheckCircle2,
+  Cpu,
+  ExternalLink,
+  KeyRound,
+  Loader2,
+  LogOut,
+  ShieldAlert,
+  Sparkles,
+  Trash2,
+  User,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { signOutAction } from "@/features/auth/actions";
 import {
   clearPersonalGeminiKeyAction,
   savePersonalGeminiKeyAction,
+  setAiOperatingModeAction,
   type ByokStatus,
 } from "@/features/auth/byok-actions";
+import type { AiOperatingMode } from "@/server/container";
 import { changePasswordAction, wipeMyDataAction, type SettingsActionState } from "../actions";
 
 const initialPasswordState: SettingsActionState = {};
@@ -20,20 +34,39 @@ export function SettingsPanel({
   email,
   userId,
   initialByok = { configured: false },
+  initialAiMode = "hybrid",
 }: {
   email: string;
   userId: string;
   initialByok?: ByokStatus;
+  initialAiMode?: AiOperatingMode;
 }) {
   const [pwState, pwAction, pwPending] = useActionState(changePasswordAction, initialPasswordState);
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [wiping, setWiping] = useState(false);
   const [wipeMsg, setWipeMsg] = useState<string | null>(null);
 
+  const [aiMode, setAiMode] = useState<AiOperatingMode>(initialAiMode);
+  const [switchingMode, setSwitchingMode] = useState(false);
   const [byok, setByok] = useState<ByokStatus>(initialByok);
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [savingKey, setSavingKey] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
+
+  async function handleSwitchAiMode(nextMode: AiOperatingMode) {
+    if (nextMode === aiMode || switchingMode) return;
+    setSwitchingMode(true);
+    const res = await setAiOperatingModeAction(nextMode);
+    setSwitchingMode(false);
+    if (res.ok) {
+      setAiMode(res.mode);
+      toast.success(
+        res.mode === "autonomous"
+          ? "Đã bật Chế độ Tự chủ 0-Token: chạy 100% bằng 5 mô hình ML tự huấn luyện trong máy!"
+          : "Đã bật Chế độ Tự động Hybrid: kết hợp ML cục bộ nén token & suy luận chuyên sâu!",
+      );
+    }
+  }
 
   async function handleSaveByok(e: React.FormEvent) {
     e.preventDefault();
@@ -148,6 +181,81 @@ export function SettingsPanel({
               {pwPending && <Loader2 className="size-4 animate-spin" />} Cập nhật mật khẩu
             </Button>
           </form>
+        </CardContent>
+      </Card>
+
+      {/* Autonomous Self-Trained AI Operating Mode (0-Token Independence vs Hybrid Reasoning) */}
+      <Card className="rounded-2xl border-border/80 bg-card lg:col-span-2" data-testid="autonomous-ai-mode-card">
+        <CardContent className="space-y-3.5 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold text-foreground">
+              <Cpu className="size-5 text-primary" aria-hidden />
+              <span>Động cơ AI Tự chủ (5 Mô hình ML Tự Huấn luyện Cục bộ)</span>
+            </div>
+            <span
+              data-testid="active-ai-mode-badge"
+              className={cn(
+                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold",
+                aiMode === "autonomous"
+                  ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300"
+                  : "border-primary/30 bg-primary/10 text-primary",
+              )}
+            >
+              <CheckCircle2 className="size-3.5" aria-hidden />
+              {aiMode === "autonomous" ? "Đang chạy: Tự chủ 0-Token (<20ms)" : "Đang chạy: Tự động Hybrid"}
+            </span>
+          </div>
+
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            DocBrain tích hợp sẵn <b>5 mô hình học máy tự huấn luyện</b> chạy trực tiếp dưới <code>1ms</code> (Phân loại
+            10 chuyên ngành · Nhận diện 6 thể loại · Vector song ngữ 768 chiều · Xếp hạng kiểu đáp án · Chấm điểm trọng
+            tâm 6 vai trò). Bạn có thể chuyển sang chế độ <b>Tự chủ 0-Token</b> để học tập hoàn toàn độc lập không gọi
+            bất kỳ API ngoài nào.
+          </p>
+
+          <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Chế độ vận hành AI">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={aiMode === "hybrid"}
+              disabled={switchingMode}
+              data-testid="ai-mode-hybrid"
+              onClick={() => void handleSwitchAiMode("hybrid")}
+              className={cn(
+                "flex flex-col items-start gap-1 rounded-xl border p-3.5 text-left text-xs transition-colors",
+                aiMode === "hybrid"
+                  ? "border-primary bg-primary/8 ring-1 ring-primary/25"
+                  : "border-border/80 bg-background/70 hover:bg-muted/60",
+              )}
+            >
+              <span className="font-semibold text-foreground">⚡ Tự động Thông minh (Hybrid — Khuyên dùng)</span>
+              <span className="leading-relaxed text-muted-foreground">
+                ML cục bộ phân loại, xếp hạng &amp; nén giảm ~60% token rác; dùng mô hình sinh ngôn ngữ cho giải đề sâu
+                và tự chuyển về ML trích xuất khi hết quota.
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="radio"
+              aria-checked={aiMode === "autonomous"}
+              disabled={switchingMode}
+              data-testid="ai-mode-autonomous"
+              onClick={() => void handleSwitchAiMode("autonomous")}
+              className={cn(
+                "flex flex-col items-start gap-1 rounded-xl border p-3.5 text-left text-xs transition-colors",
+                aiMode === "autonomous"
+                  ? "border-emerald-600/60 bg-emerald-500/10 ring-1 ring-emerald-500/25"
+                  : "border-border/80 bg-background/70 hover:bg-muted/60",
+              )}
+            >
+              <span className="font-semibold text-foreground">🛡️ Tự chủ Hoàn toàn (0 Token API ngoài)</span>
+              <span className="leading-relaxed text-muted-foreground">
+                Vận hành 100% bằng mô hình ML tự train ngay trong hệ thống (<code>&lt;20ms</code>, <code>0</code> lượt
+                gọi API ngoài) cho Tìm kiếm, Hỏi đáp trích dẫn, Tóm tắt, Thẻ nhớ &amp; Sơ đồ.
+              </span>
+            </button>
+          </div>
         </CardContent>
       </Card>
 

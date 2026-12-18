@@ -8,11 +8,14 @@ import { MemoryDocumentRepo } from "@/server/adapters/mock/memory-repo";
 import { MockLlm } from "@/server/adapters/mock/mock-llm";
 import { GeminiLlm } from "@/server/adapters/gemini/gemini-llm";
 import { OpenAiCompatibleLlm } from "@/server/adapters/local-slm/openai-compatible-llm";
+import { AutonomousExtractiveLlm } from "@/server/adapters/autonomous/extractive-llm";
 import { ResilientHybridLlm } from "@/server/adapters/autonomous/resilient-llm";
 import { createSupabaseServerClient, type SupabaseServerClient } from "@/server/adapters/supabase/server-client";
 import { SupabaseDocumentRepo } from "@/server/adapters/supabase/document-repo";
 
 export const BYOK_COOKIE_NAME = "docbrain_gemini_key";
+export const AI_MODE_COOKIE_NAME = "docbrain_ai_mode";
+export type AiOperatingMode = "hybrid" | "autonomous";
 
 /**
  * Composition root: the ONLY place that picks concrete adapters (ADR 0001, 0005).
@@ -25,6 +28,7 @@ export interface Container {
   mode: "mock" | "real";
   fallbackReason?: "supabase_unreachable";
   usingPersonalKey?: boolean;
+  aiOperatingMode?: AiOperatingMode;
   repo: DocumentRepo;
   llm: LlmPort;
   /** Present in real mode (auth + RPCs). */
@@ -36,14 +40,18 @@ let systemPrimaryLlm: LlmPort | null = null;
 let sharedMemoryRepo: MemoryDocumentRepo | null = null;
 let supaProbe: { ok: boolean; checkedAt: number } | null = null;
 
-async function readByokCookie(): Promise<string | undefined> {
-  if (env.DOCBRAIN_MOCK === "1") return undefined;
+async function readByokAndModeCookies(): Promise<{ byok?: string; aiMode: AiOperatingMode }> {
+  if (env.DOCBRAIN_MOCK === "1") return { aiMode: "hybrid" };
   try {
     const jar = await cookies();
     const val = jar.get(BYOK_COOKIE_NAME)?.value?.trim();
-    return val && val.length >= 20 ? val : undefined;
+    const rawMode = jar.get(AI_MODE_COOKIE_NAME)?.value?.trim();
+    return {
+      byok: val && val.length >= 20 ? val : undefined,
+      aiMode: rawMode === "autonomous" ? "autonomous" : "hybrid",
+    };
   } catch {
-    return undefined;
+    return { aiMode: "hybrid" };
   }
 }
 
@@ -85,23 +93,26 @@ function buildSystemLlm(): LlmPort {
 }
 
 export const getDeps = cache(async (): Promise<Container> => {
-  const byok = await readByokCookie();
+  const { byok, aiMode } = await readByokAndModeCookies();
 
-  if (isMockMode && !byok) {
+  if (isMockMode && !byok && aiMode !== "autonomous") {
     sharedMemoryRepo ??= new MemoryDocumentRepo();
-    mock ??= { mode: "mock", repo: sharedMemoryRepo, llm: new MockLlm() };
+    mock ??= { mode: "mock", aiOperatingMode: "autonomous", repo: sharedMemoryRepo, llm: new MockLlm() };
     return mock;
   }
 
-  const activeLlm: LlmPort = byok
-    ? new ResilientHybridLlm(
-        new GeminiLlm({
-          apiKey: byok,
-          embedModel: env.GEMINI_EMBED_MODEL,
-          genModel: env.GEMINI_GEN_MODEL,
-        }),
-      )
-    : (systemPrimaryLlm ??= buildSystemLlm());
+  const activeLlm: LlmPort =
+    aiMode === "autonomous"
+      ? new AutonomousExtractiveLlm("autonomous-local")
+      : byok
+        ? new ResilientHybridLlm(
+            new GeminiLlm({
+              apiKey: byok,
+              embedModel: env.GEMINI_EMBED_MODEL,
+              genModel: env.GEMINI_GEN_MODEL,
+            }),
+          )
+        : (systemPrimaryLlm ??= buildSystemLlm());
 
   const supaUrl = env.NEXT_PUBLIC_SUPABASE_URL;
   const reachable = supaUrl ? await checkSupabaseReachable(supaUrl) : false;
@@ -111,6 +122,7 @@ export const getDeps = cache(async (): Promise<Container> => {
       mode: "mock",
       fallbackReason: "supabase_unreachable",
       usingPersonalKey: Boolean(byok),
+      aiOperatingMode: aiMode,
       repo: sharedMemoryRepo,
       llm: activeLlm,
     };
@@ -120,6 +132,7 @@ export const getDeps = cache(async (): Promise<Container> => {
   return {
     mode: "real",
     usingPersonalKey: Boolean(byok),
+    aiOperatingMode: aiMode,
     repo: new SupabaseDocumentRepo(supabase),
     llm: activeLlm,
     supabase,

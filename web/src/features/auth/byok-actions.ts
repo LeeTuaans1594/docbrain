@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/server/dal/session";
-import { BYOK_COOKIE_NAME } from "@/server/container";
+import { AI_MODE_COOKIE_NAME, BYOK_COOKIE_NAME, type AiOperatingMode } from "@/server/container";
 
 export interface ByokStatus {
   configured: boolean;
@@ -65,5 +65,33 @@ export async function clearPersonalGeminiKeyAction(): Promise<{ ok: true }> {
     // ignore
   }
   return { ok: true };
+}
+
+export async function getAiOperatingModeStatus(): Promise<AiOperatingMode> {
+  try {
+    await requireUser();
+    const jar = await cookies();
+    return jar.get(AI_MODE_COOKIE_NAME)?.value === "autonomous" ? "autonomous" : "hybrid";
+  } catch {
+    return "hybrid";
+  }
+}
+
+export async function setAiOperatingModeAction(mode: AiOperatingMode): Promise<{ ok: true; mode: AiOperatingMode }> {
+  await requireUser();
+  const jar = await cookies();
+  if (mode === "hybrid") {
+    jar.delete(AI_MODE_COOKIE_NAME);
+  } else {
+    jar.set(AI_MODE_COOKIE_NAME, "autonomous", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 90,
+    });
+  }
+  revalidatePath("/app", "layout");
+  return { ok: true, mode };
 }
 

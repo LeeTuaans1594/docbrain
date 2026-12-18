@@ -11,6 +11,8 @@ import type { SessionUser } from "@/server/dal/session";
 import { buildQaPrompt, EXAM_TUTOR_QA_SYSTEM, NOT_FOUND, QA_SYSTEM, questionLanguage } from "./prompts";
 import { makeSnippet, unitLabel, type Source } from "./citations";
 import { predictPairRelevance } from "./reranker";
+import { cosine } from "./retrieval";
+import { distilledSemanticEmbed } from "./semantic-embed";
 
 export const askInput = z.object({
   question: z.string().trim().min(2).max(1000),
@@ -60,13 +62,20 @@ export async function prepareAnswer(
       ? `${recentTurns.map((t) => t.text.slice(0, 180)).join(" ")} ${question}`.slice(0, 600)
       : question;
 
-  const embedPromise = deps.llm.embed([retrievalQuery], "query").then(
-    ([vec]) => vec,
-    (err) => {
-      if (statusOf(err) === 429) return new Array<number>(EMBEDDING_DIM).fill(0);
-      throw err;
-    },
-  );
+  const isLocalOnlyLlm = deps.llm.name === "autonomous-local";
+  let usedLocalFallbackEmbed = isLocalOnlyLlm;
+  const embedPromise = isLocalOnlyLlm
+    ? Promise.resolve(distilledSemanticEmbed(retrievalQuery, EMBEDDING_DIM))
+    : deps.llm.embed([retrievalQuery], "query").then(
+        ([vec]) => vec,
+        (err) => {
+          if (statusOf(err) === 429) {
+            usedLocalFallbackEmbed = true;
+            return distilledSemanticEmbed(retrievalQuery, EMBEDDING_DIM);
+          }
+          throw err;
+        },
+      );
 
   const [doc, qvec, allDocs] = await Promise.all([
     deps.repo.get(user.id, documentId),
@@ -105,25 +114,37 @@ export async function prepareAnswer(
     }
   }
 
+  const localSemQueryVec = usedLocalFallbackEmbed ? qvec : null;
+  const zeroVec = usedLocalFallbackEmbed ? new Array<number>(EMBEDDING_DIM).fill(0) : null;
+
   const perDocResults = await Promise.all(
     targetDocs.map(async (d) => {
       const isPrimary = d.id === documentId;
-      const docHits = await deps.repo.searchChunks(
+      const kPerDoc = targetDocs.length > 1 ? 6 : TOP_K + 4;
+      // Avoid orthogonal vector-space mismatch when chunks were embedded with `gemini-embedding-001`
+      // while query uses local `distilledSemanticEmbed`: run Two-Pass Postgres FTS first, then fall back
+      // to `qvec` for cross-lingual / mock-repo hits and rerank in homogeneous `M2-Embed` cosine space.
+      let docHits = await deps.repo.searchChunks(
         user.id,
         d.id,
         retrievalQuery,
-        qvec,
-        targetDocs.length > 1 ? 6 : TOP_K + 4,
+        zeroVec ?? qvec,
+        kPerDoc,
       );
+      if (zeroVec && docHits.length === 0) {
+        docHits = await deps.repo.searchChunks(user.id, d.id, retrievalQuery, qvec, kPerDoc);
+      }
       return docHits.map((h) => {
-        // Apply self-trained 0-token Answer-Type Reranker (`reranker-weights.json`) to boost statutory ages,
-        // articles, formulas, deadlines, and definitions matching the user's exact question intent
+        // Apply self-trained 0-token Answer-Type Reranker (`reranker-weights.json`) + homogeneous `M2-Embed` cosine
         const rerankProb = predictPairRelevance(question, d.title, h.content);
+        const semBoost = localSemQueryVec
+          ? Math.max(0, cosine(localSemQueryVec, distilledSemanticEmbed(h.content, EMBEDDING_DIM))) * 0.025
+          : 0;
         return {
           doc: d,
           hit: {
             ...h,
-            score: h.score + rerankProb * 0.015 + (isPrimary ? 0.002 : 0),
+            score: h.score + rerankProb * 0.015 + semBoost + (isPrimary ? 0.002 : 0),
           },
         };
       });

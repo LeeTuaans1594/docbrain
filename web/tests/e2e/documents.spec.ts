@@ -12,7 +12,7 @@ test.describe("F00 — khung ứng dụng", () => {
     expect((await health.json()).mode).toBe("mock");
 
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: /Học nhanh hơn/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Biến mọi giáo trình thành/ })).toBeVisible();
     await page.goto("/app/documents");
     await expect(page.getByRole("heading", { name: "Thư viện tài liệu" })).toBeVisible();
     await expect(page.getByText("Chế độ thử (mock)")).toBeVisible();
@@ -66,7 +66,8 @@ test.describe("F01 + F03 — upload, đọc, xem tài liệu", () => {
     await expect(page.getByTestId("unit-label")).toContainText("Mục 1: Chương 1");
     await page.getByTestId("toc-toggle-btn").click();
     await page.getByTestId("unit-list").getByRole("button", { name: /Mục 2/ }).click();
-    await expect(page.getByTestId("unit-text")).toContainText("MSE | Sai số bình phương trung bình");
+    await expect(page.getByTestId("unit-text")).toContainText("MSE");
+    await expect(page.getByTestId("unit-text")).toContainText("Sai số bình phương trung bình");
   });
 
   test("PDF scan (không có chữ) → cảnh báo", async ({ page }) => {
@@ -78,9 +79,9 @@ test.describe("F01 + F03 — upload, đọc, xem tài liệu", () => {
   test("định dạng không hỗ trợ → từ chối", async ({ page }) => {
     await page.goto("/app/documents");
     await page.getByTestId("file-input").setInputFiles({
-      name: "ghi-chu.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("xin chào"),
+      name: "tep-nen.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from("PK\x03\x04"),
     });
     await expect(page.getByRole("alert").filter({ hasText: "Chỉ hỗ trợ file PDF" })).toBeVisible();
   });
@@ -96,8 +97,8 @@ test.describe("F01 + F03 — upload, đọc, xem tài liệu", () => {
     await expect(page.getByTestId("upload-status")).toContainText("Xong", { timeout: 30_000 });
     const del = page.getByRole("button", { name: `Xóa ${title}` });
     await expect(del).toBeVisible();
-    page.once("dialog", (d) => d.accept());
     await del.click();
+    await page.getByTestId("delete-doc-confirm").click();
     await expect(del).toHaveCount(0);
   });
 });

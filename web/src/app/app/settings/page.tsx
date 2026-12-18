@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { Settings } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireUser } from "@/server/dal/session";
-import { getPersonalGeminiKeyStatus } from "@/features/auth/byok-actions";
+import { getAiOperatingModeStatus, getPersonalGeminiKeyStatus } from "@/features/auth/byok-actions";
 import { SettingsPanel } from "@/features/settings/components/settings-panel";
 
 export default function SettingsPage() {
@@ -11,10 +11,10 @@ export default function SettingsPage() {
     <div className="space-y-6" data-testid="settings-page">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-bold">
-          <Settings className="size-6 text-primary" aria-hidden /> Cài đặt tài khoản
+          <Settings className="size-6 text-primary" aria-hidden /> Cài đặt tài khoản &amp; Trí tuệ AI
         </h1>
         <p className="text-sm text-muted-foreground">
-          Quản lý hồ sơ, bảo mật mật khẩu, khóa Gemini cá nhân miễn phí (BYOK) và dữ liệu học tập của bạn.
+          Quản lý chế độ tự chủ AI không phụ thuộc token, khóa Gemini cá nhân miễn phí (BYOK), mật khẩu và dữ liệu học tập.
         </p>
       </div>
       <Suspense fallback={<Skeleton className="h-64 w-full" />}>
@@ -26,7 +26,11 @@ export default function SettingsPage() {
 
 async function SettingsContent() {
   await connection();
-  const [user, byok] = await Promise.all([requireUser(), getPersonalGeminiKeyStatus()]);
-  return <SettingsPanel email={user.email} userId={user.id} initialByok={byok} />;
+  const [user, byok, aiMode] = await Promise.all([
+    requireUser(),
+    getPersonalGeminiKeyStatus(),
+    getAiOperatingModeStatus(),
+  ]);
+  return <SettingsPanel email={user.email} userId={user.id} initialByok={byok} initialAiMode={aiMode} />;
 }
 
