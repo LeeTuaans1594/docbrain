@@ -55,20 +55,28 @@ async function readByokAndModeCookies(): Promise<{ byok?: string; aiMode: AiOper
 
 async function checkSupabaseReachable(url: string): Promise<boolean> {
   const now = performance.now();
-  if (supaProbe && now - supaProbe.checkedAt < 60_000) return supaProbe.ok;
-  try {
-    const res = await fetch(`${url.replace(/\/$/, "")}/auth/v1/health`, {
-      method: "GET",
-      signal: AbortSignal.timeout(2_200),
-      cache: "no-store",
-    });
-    const ok = res.status > 0 && res.status < 502;
-    supaProbe = { ok, checkedAt: now };
-    return ok;
-  } catch {
-    supaProbe = { ok: false, checkedAt: now };
-    return false;
+  if (supaProbe?.ok && now - supaProbe.checkedAt < 60_000) return true;
+  const endpoint = `${url.replace(/\/$/, "")}/auth/v1/health`;
+  const headers = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+    ? { apikey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }
+    : undefined;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "GET",
+        headers,
+        signal: AbortSignal.timeout(4_500),
+        cache: "no-store",
+      });
+      if (res.status > 0 && res.status < 502) {
+        supaProbe = { ok: true, checkedAt: performance.now() };
+        return true;
+      }
+    } catch {
+      // Retry once on cold-start cross-region TLS handshake timeout; never cache false for 60s
+    }
   }
+  return false;
 }
 
 function buildSystemLlm(): LlmPort {

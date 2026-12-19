@@ -310,6 +310,8 @@ export function SettingsPanel({
 
           <form onSubmit={(e) => void handleSaveByok(e)} className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <input
+              id="settings-byok-key"
+              name="personalGeminiKey"
               type="password"
               value={apiKeyDraft}
               onChange={(e) => setApiKeyDraft(e.target.value)}

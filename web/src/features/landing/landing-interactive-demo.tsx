@@ -59,6 +59,7 @@ const PRESETS: DemoPreset[] = [
 
 export function LandingInteractiveDemo() {
   const [activeId, setActiveId] = useState<string>("slides");
+  const [interacted, setInteracted] = useState(false);
   const [customText, setCustomText] = useState(
     "Chương 2: Hồi quy tuyến tính & Hàm mất mát.\nLời nói đầu cảm ơn bạn đọc đã theo dõi trang in nội bộ.\nSai số bình phương trung bình MSE = 1/n * sum((y - y_hat)^2) được dùng làm hàm mất mát để đo độ lệch dự đoán.\nLưu ý: Khi hệ số điều chuẩn L2 quá lớn, mô hình có nguy cơ bị underfitting.",
   );
@@ -93,7 +94,10 @@ export function LandingInteractiveDemo() {
                 role="tab"
                 aria-selected={active}
                 data-testid={`landing-demo-tab-${p.id}`}
-                onClick={() => setActiveId(p.id)}
+                onClick={() => {
+                  setInteracted(true);
+                  setActiveId(p.id);
+                }}
                 className={cn(
                   "min-h-7 cursor-pointer whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors",
                   active
@@ -109,7 +113,7 @@ export function LandingInteractiveDemo() {
 
         <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
           <Cpu className="size-3" aria-hidden />
-          {report.inferenceMs}ms · 0 Token
+          {interacted ? `${report.inferenceMs}ms` : "<2ms"} · 0 Token
         </span>
       </div>
 
@@ -124,7 +128,10 @@ export function LandingInteractiveDemo() {
               name="landingCustomSample"
               rows={4}
               value={customText}
-              onChange={(e) => setCustomText(e.target.value)}
+              onChange={(e) => {
+                setInteracted(true);
+                setCustomText(e.target.value);
+              }}
               className="w-full rounded-xl border border-input bg-background p-2.5 text-xs leading-relaxed text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               placeholder="Dán nội dung bài học vào đây..."
             />

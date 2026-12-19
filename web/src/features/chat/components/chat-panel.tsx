@@ -492,6 +492,8 @@ export function ChatPanel({
         }}
       >
         <input
+          id="chat-question-input"
+          name="question"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           maxLength={1000}

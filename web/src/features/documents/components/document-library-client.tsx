@@ -215,7 +215,9 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
                     </Link>
                     <p className="truncate font-mono text-[11px] text-muted-foreground">
                       {`${fmt.ext} · ${d.unitCount} ${fmt.unitWord} · ${formatFileSize(d.sizeBytes)}${
-                        d.createdAt ? ` · ${new Date(d.createdAt).toLocaleDateString("vi-VN")}` : ""
+                        d.createdAt
+                          ? ` · ${new Date(d.createdAt).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
+                          : ""
                       }`}
                     </p>
                   </div>
