@@ -158,23 +158,9 @@ export function ReviewDeckClient({
 
       {viewMode === "focus" ? (
         <div className="mx-auto max-w-2xl space-y-4">
-          {/* Focused Active Recall Card */}
-          <div
-            role="button"
-            tabIndex={0}
-            data-testid="review-focus-card"
-            onClick={() => setFlipped((f) => !f)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") setFlipped((f) => !f);
-            }}
-            className={cn(
-              "group relative flex min-h-[280px] cursor-pointer flex-col justify-between rounded-2xl border bg-card p-6 shadow-sm transition-all sm:p-8",
-              flipped
-                ? "border-primary/40 ring-1 ring-primary/15"
-                : "border-border/80 hover:border-primary/35",
-            )}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          {/* Focused Active Recall Card (header citation kept outside role="button" for valid HTML/A11y) */}
+          <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-5 py-3 text-xs sm:px-7">
               <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-muted-foreground">
                 <FileText className="size-3.5 shrink-0 text-primary" aria-hidden />
                 <span className="truncate">{current.documentTitle}</span>
@@ -193,7 +179,6 @@ export function ReviewDeckClient({
                 </span>
                 <Link
                   href={`/app/documents/${current.documentId}?u=${current.card.source.unitStart}&q=${encodeURIComponent(current.card.source.snippet)}`}
-                  onClick={(e) => e.stopPropagation()}
                   className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-medium text-primary hover:bg-primary/20"
                   title="Mở tài liệu gốc tại đoạn này"
                 >
@@ -203,10 +188,23 @@ export function ReviewDeckClient({
               </div>
             </div>
 
-            <div className="my-6 space-y-4">
-              <p className="text-lg font-semibold leading-snug tracking-tight text-foreground sm:text-xl">
-                {current.card.front}
-              </p>
+            <div
+              role="button"
+              tabIndex={0}
+              data-testid="review-focus-card"
+              onClick={() => setFlipped((f) => !f)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") setFlipped((f) => !f);
+              }}
+              className={cn(
+                "group relative flex min-h-[240px] cursor-pointer flex-col justify-between p-6 transition-colors sm:p-8",
+                flipped ? "bg-primary/[0.03]" : "hover:bg-muted/20",
+              )}
+            >
+              <div className="my-4 space-y-4">
+                <p className="text-lg font-semibold leading-snug tracking-tight text-foreground sm:text-xl">
+                  {current.card.front}
+                </p>
 
               {flipped ? (
                 <div
@@ -230,6 +228,7 @@ export function ReviewDeckClient({
               <span className="inline-flex items-center gap-1 font-medium text-primary">
                 <RotateCw className="size-3" aria-hidden /> {flipped ? "Lật lại câu hỏi" : "Xem đáp án (Space)"}
               </span>
+            </div>
             </div>
           </div>
 

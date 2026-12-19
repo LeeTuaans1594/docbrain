@@ -7,6 +7,8 @@ import {
 } from "@/features/documents/components/document-viewer";
 import { WorkspaceBodyGrid } from "@/features/study/workspace-shell";
 
+export const maxDuration = 60;
+
 export default function DocumentPage({ params, searchParams }: PageProps<"/app/documents/[id]">) {
   return (
     <div className="space-y-3">

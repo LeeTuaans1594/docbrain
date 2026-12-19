@@ -3,7 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Loader2, UploadCloud } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Loader2, Sparkles, UploadCloud } from "lucide-react";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
@@ -125,6 +125,12 @@ export function UploadPanel() {
     if (f && !busy) void handleFile(f);
   };
 
+  const loadSampleFile = (name: string, mime: string, content: string) => {
+    if (busy) return;
+    const f = new File([content], name, { type: mime });
+    void handleFile(f);
+  };
+
   return (
     <div className="space-y-2.5">
       <div
@@ -179,6 +185,74 @@ export function UploadPanel() {
             e.target.value = "";
           }}
         />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 px-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1 font-medium text-foreground/80">
+          <Sparkles className="size-3.5 text-primary" aria-hidden />
+          Chưa có sẵn file trên máy? Nạp thử nhanh:
+        </span>
+        <button
+          type="button"
+          disabled={busy}
+          data-testid="sample-upload-csdl"
+          onClick={() =>
+            loadSampleFile(
+              "Bài giảng Hệ quản trị Cơ sở dữ liệu (Mẫu).md",
+              "text/markdown",
+              [
+                "# Chương 1: Mô hình Quan hệ & Phụ thuộc Hàm",
+                "Một quan hệ đạt dạng chuẩn 3NF khi đã đạt 2NF và mọi thuộc tính không khóa không phụ thuộc bắc cầu vào khóa chính.",
+                "Lưu ý dễ nhầm khi thi: Dạng chuẩn BCNF chặt hơn 3NF vì yêu cầu mọi vế trái của phụ thuộc hàm không tầm thường đều phải là siêu khóa.",
+                "",
+                "# Chương 2: Chỉ mục B+ Tree & Giao dịch ACID",
+                "Chỉ mục B+ Tree lưu khóa ở nút lá liên kết đôi giúp truy vấn theo khoảng đạt độ phức tạp O(log N).",
+                "Bốn tính chất giao dịch ACID gồm: Tính nguyên tử (Atomicity), Nhất quán (Consistency), Cô lập (Isolation) và Bền vững (Durability).",
+                "",
+                "# Chương 3: Phòng chống SQL Injection",
+                "Luôn sử dụng truy vấn tham số hóa Prepared Statements thay vì nối chuỗi trực tiếp dữ liệu người dùng vào câu lệnh SQL.",
+              ].join("\n"),
+            )
+          }
+          className="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/8 hover:text-primary disabled:opacity-50"
+        >
+          + Bài giảng Cơ sở dữ liệu
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          data-testid="sample-upload-exam"
+          onClick={() =>
+            loadSampleFile(
+              "Đề cương Trắc nghiệm Mạng máy tính (Mẫu).txt",
+              "text/plain",
+              [
+                "CHƯƠNG 1. GIAO THỨC MẠNG MÁY TÍNH & AN TOÀN THÔNG TIN",
+                "",
+                "Câu 1: Giao thức nào ở tầng Giao vận (Transport Layer) đảm bảo truyền dữ liệu tin cậy, có bắt tay 3 bước?",
+                "A. UDP",
+                "*B. TCP",
+                "C. ICMP",
+                "D. ARP",
+                "",
+                "Câu 2: Cổng mặc định (default port) của giao thức HTTPS mã hóa TLS là bao nhiêu?",
+                "A. 80",
+                "B. 21",
+                "*C. 443",
+                "D. 3306",
+                "",
+                "Câu 3: Theo Luật An ninh mạng, hành vi nào sau đây bị nghiêm cấm tuyệt đối trên không gian mạng?",
+                "*A. Phát tán mã độc xâm nhập trái phép hệ thống thông tin quan trọng quốc gia",
+                "B. Sao lưu dữ liệu định kỳ",
+                "C. Cập nhật bản vá bảo mật máy chủ",
+                "D. Xác thực đa yếu tố",
+              ].join("\n"),
+            )
+          }
+          className="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/8 hover:text-primary disabled:opacity-50"
+        >
+          + Đề cương Trắc nghiệm mẫu
+        </button>
       </div>
 
       <div aria-live="polite" data-testid="upload-status">

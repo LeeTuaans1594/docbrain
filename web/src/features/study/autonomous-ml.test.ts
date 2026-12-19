@@ -193,7 +193,7 @@ describe("Autonomous Self-Trained ML Models (M1 Domain, M2 Reranker, M3 Salience
         ].join("\n"),
       },
     ]);
-    expect(diag.modelName).toBe("DocBrain-Net");
+    expect(diag.modelName).toBe("DocBrain-ML");
     expect(diag.domainSlug).toBe("quoc-phong");
     expect(diag.archetypeSlug).toBe("exam_questions");
     expect(diag.isOodNoise).toBe(false);

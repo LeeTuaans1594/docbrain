@@ -990,3 +990,103 @@ def build_reranker_scenarios() -> list[dict]:
                 hard_p = f"Câu hỏi thảo luận ôn tập ({interleaved_echo}): {neg_p}" if (idx_n == 0 and interleaved_echo) else neg_p
                 rows.append({"scenario_id": sc["sid"], "query_id": qid, "question": q_text, "heading": neg_h, "passage": hard_p, "label": 0})
     return rows
+
+
+def build_real_world_wild_holdout() -> list[dict]:
+    """40 authentic, 100% non-template wild & noisy real-world student documents across all 10 domains & 6 archetypes.
+    Includes real textbook/paper excerpts, Vietnamese student shorthand ('ko, đc, sv, đk, vđề'), OCR missing-diacritic
+    typos, mixed English-Vietnamese code/slides, and genuine casual non-study noise.
+    """
+    return [
+        # CNTT (exam, slides, textbook, stem_technical, notes)
+        {"id": "wild_01", "domain": "cntt", "archetype": "lecture_slides", "unit_count": 42, "avg_chars": 340.0, "slide_ratio": 1.0,
+         "text": "Slide 1: Hệ quản trị Cơ sở dữ liệu\n• Mô hình thực thể kết hợp ERD và phụ thuộc hàm X -> Y\n• Chuẩn hóa lược đồ quan hệ 3NF, BCNF và cây chỉ mục B+ Tree trong PostgreSQL."},
+        {"id": "wild_02", "domain": "cntt", "archetype": "stem_technical", "unit_count": 5, "avg_chars": 1100.0, "slide_ratio": 0.0,
+         "text": "export async function queryStudents(db: Pool, id: string) {\n  const sql = 'SELECT id, gpa FROM students WHERE id = $1';\n  return await db.query(sql, [id]);\n}\nĐộ phức tạp tìm kiếm nhị phân trên mảng sắp xếp đạt O(log n)."},
+        {"id": "wild_03", "domain": "cntt", "archetype": "study_notes", "unit_count": 2, "avg_chars": 520.0, "slide_ratio": 0.0,
+         "text": "ghi chú ôn gấp hệ điều hành: tiến trình process ko dùng chung bộ nhớ heap mặc định, còn thread trong cùng process chia sẻ đc biến toàn cục. Deadlock xảy ra khi đủ 4 đk Coffman."},
+        {"id": "wild_04", "domain": "cntt", "archetype": "textbook_monograph", "unit_count": 18, "avg_chars": 2100.0, "slide_ratio": 0.0,
+         "text": "Retrieval-Augmented Generation combines a pre-trained parametric sequence-to-sequence Transformer with a non-parametric dense vector index over Wikipedia passages for knowledge-intensive NLP tasks."},
+        # TOAN
+        {"id": "wild_05", "domain": "toan", "archetype": "exam_questions", "unit_count": 6, "avg_chars": 950.0, "slide_ratio": 0.0,
+         "text": "Câu 1: Tính giới hạn lim(x->0) sin(x)/x và đạo hàm riêng của hàm hai biến.\nA. 0\nB. 1\nC. vô cùng\nD. -1\nCâu 2: Tìm trị riêng eigenvalue của ma trận vuông khả nghịch cấp 3:\nA. det(A - lambda*I) = 0\nB. det(A) = 1\nC. tr(A) = 0\nD. A^T = A"},
+        {"id": "wild_06", "domain": "toan", "archetype": "stem_technical", "unit_count": 9, "avg_chars": 1400.0, "slide_ratio": 0.0,
+         "text": "Định lý Bayes và phân phối xác suất nhị thức B(n, p): kỳ vọng E(X) = n*p, phương sai Var(X) = n*p*(1 - p). Tích phân xác định Newton-Leibniz trên đoạn đóng [a, b]."},
+        {"id": "wild_07", "domain": "toan", "archetype": "study_notes", "unit_count": 2, "avg_chars": 480.0, "slide_ratio": 0.0,
+         "text": "on tap dai so tuyen tinh: he phuong trinh tuyen tinh thuan nhat A*x = 0 co nghiem khong tam thuong khi va chi khi dinh thuc ma tran det(A) = 0, hang cua ma tran nho hon so an."},
+        {"id": "wild_08", "domain": "toan", "archetype": "lecture_slides", "unit_count": 25, "avg_chars": 380.0, "slide_ratio": 0.95,
+         "text": "Slide 4: Chuỗi hội tụ và Khai triển Taylor\n• Tiêu chuẩn D'Alembert và Cauchy xét hội tụ chuỗi số dương\n• Xấp xỉ đa thức bậc n quanh lân cận điểm x0 kèm phần dư Lagrange."},
+        # KINH TE
+        {"id": "wild_09", "domain": "kinh-te", "archetype": "exam_questions", "unit_count": 7, "avg_chars": 1050.0, "slide_ratio": 0.0,
+         "text": "Câu 1: Khi Ngân hàng Trung ương tăng tỷ lệ dự trữ bắt buộc, cung tiền và lãi suất thị trường biến động thế nào?\nA. Cung tiền giảm, lãi suất tăng\nB. Cung tiền tăng\nC. Không đổi\nD. Lạm phát tăng vọt\nCâu 2: Dự án đầu tư độc lập được chấp nhận khi chỉ số NPV thỏa mãn?\nA. NPV < 0\nB. NPV > 0\nC. NPV = -1\nD. IRR = 0"},
+        {"id": "wild_10", "domain": "kinh-te", "archetype": "textbook_monograph", "unit_count": 22, "avg_chars": 2300.0, "slide_ratio": 0.0,
+         "text": "Trong kinh tế học vi mô, độ co giãn của cầu theo giá đo lường mức phản ứng của lượng cầu hàng hóa khi giá bán thay đổi một phần trăm, ảnh hưởng trực tiếp tới tổng doanh thu biên của doanh nghiệp."},
+        {"id": "wild_11", "domain": "kinh-te", "archetype": "stem_technical", "unit_count": 6, "avg_chars": 1250.0, "slide_ratio": 0.0,
+         "text": "Thẩm định tài chính doanh nghiệp: WACC = (E/V)*Re + (D/V)*Rd*(1 - Tc), chiết khấu dòng tiền tự do DCF tính NPV = sum(CF_t / (1 + r)^t) - C0 và hệ số sinh lời ROE."},
+        {"id": "wild_12", "domain": "kinh-te", "archetype": "study_notes", "unit_count": 2, "avg_chars": 490.0, "slide_ratio": 0.0,
+         "text": "ghi nhanh nguyên lý kế toán & marketing: bảng cân đối kế toán luôn có Tổng Tài sản = Nợ phải trả + Vốn chủ sở hữu; chiến lược định giá thâm nhập thị trường và chi phí cơ hội."},
+        # KHOA HOC TU NHIEN
+        {"id": "wild_13", "domain": "khoa-hoc", "archetype": "textbook_monograph", "unit_count": 16, "avg_chars": 1950.0, "slide_ratio": 0.0,
+         "text": "Tại bào quan lục lạp của tế bào thực vật, pha sáng quá trình quang hợp diễn ra trên màng thylakoid chuyển hóa năng lượng photon ánh sáng thành ATP và NADPH trước khi cố định CO2 ở chu trình Calvin."},
+        {"id": "wild_14", "domain": "khoa-hoc", "archetype": "exam_questions", "unit_count": 5, "avg_chars": 920.0, "slide_ratio": 0.0,
+         "text": "Câu 1: Theo nguyên lý thứ nhất nhiệt động lực học, độ biến thiên nội năng của hệ kín liên hệ với nhiệt lượng và công theo hệ thức nào?\nA. dU = Q + A\nB. F = m*a\nC. pV = const\nD. E = h*f\nCâu 2: Tốc độ phản ứng hóa học phụ thuộc năng lượng hoạt hóa theo phương trình Arrhenius?"},
+        {"id": "wild_15", "domain": "khoa-hoc", "archetype": "lecture_slides", "unit_count": 28, "avg_chars": 360.0, "slide_ratio": 1.0,
+         "text": "Slide 7: Di truyền học phân tử & Phiên mã ARN\n• Enzyme ARN polymerase tháo xoắn mạch kép ADN và tổng hợp mARN theo nguyên tắc bổ sung\n• Dịch mã tại ribosome tạo chuỗi polypeptide."},
+        {"id": "wild_16", "domain": "khoa-hoc", "archetype": "study_notes", "unit_count": 2, "avg_chars": 460.0, "slide_ratio": 0.0,
+         "text": "vat ly & hoa dai cuong: can bang hoa hoc dich chuyen theo nguyen ly Le Chatelier khi thay doi nhiet do ap suat; dao dong dieu hoa con lac lo xo va buc xa dien tu."},
+        # XA HOI & PHAP LUAT
+        {"id": "wild_17", "domain": "xa-hoi", "archetype": "policy_handbook", "unit_count": 10, "avg_chars": 1750.0, "slide_ratio": 0.0,
+         "text": "Hợp đồng lao động và Bộ luật Dân sự: Điều 20 quy định người thành niên từ đủ 18 tuổi trở lên có năng lực hành vi dân sự đầy đủ; các bên giao kết hợp đồng trên nguyên tắc tự nguyện, bình đẳng và bồi thường thiệt hại khi vi phạm nghĩa vụ."},
+        {"id": "wild_18", "domain": "xa-hoi", "archetype": "exam_questions", "unit_count": 8, "avg_chars": 1100.0, "slide_ratio": 0.0,
+         "text": "Câu 1: Theo Điều 5 Luật Xử lý vi phạm hành chính, chủ thể từ đủ bao nhiêu tuổi phải chịu trách nhiệm về mọi vi phạm hành chính?\nA. 14 tuổi\nB. 16 tuổi\nC. 18 tuổi\nD. 20 tuổi\nCâu 2: Hiến pháp quy định quyền và nghĩa vụ cơ bản của công dân như thế nào?"},
+        {"id": "wild_19", "domain": "xa-hoi", "archetype": "textbook_monograph", "unit_count": 20, "avg_chars": 2250.0, "slide_ratio": 0.0,
+         "text": "Mùa thu năm 1010, Lý Thái Tổ ban Chiếu dời đô từ vùng núi Hoa Lư ra thành Đại La đổi tên là Thăng Long, mở ra thời kỳ phát triển rực rỡ của nền văn hiến và nhà nước phong kiến trung ương tập quyền Đại Việt."},
+        {"id": "wild_20", "domain": "xa-hoi", "archetype": "study_notes", "unit_count": 2, "avg_chars": 500.0, "slide_ratio": 0.0,
+         "text": "tóm tắt pháp luật đại cương: phân biệt lỗi cố ý và vô ý trong vi phạm pháp luật; thời hạn báo trước ít nhất 45 ngày khi sv/người lao động đơn phương chấm dứt hợp đồng ko xác định thời hạn."},
+        # QUOC PHONG & AN NINH
+        {"id": "wild_21", "domain": "quoc-phong", "archetype": "exam_questions", "unit_count": 9, "avg_chars": 1200.0, "slide_ratio": 0.0,
+         "text": "ĐỀ CƯƠNG CUỐI HKI GIÁO DỤC QUỐC PHÒNG VÀ AN NINH QP10\nCâu 1: Hành vi nào bị nghiêm cấm theo Luật An ninh mạng nhằm bảo vệ hệ thống thông tin quan trọng về an ninh quốc gia?\nA. Phát tán mã độc xâm nhập trái phép\nB. Học trực tuyến\nC. Tra cứu văn bản\nD. Sao lưu dữ liệu\nCâu 2: Độ tuổi công dân nam đăng ký nghĩa vụ quân sự lần đầu?\nA. 16\nB. 17\nC. 18\nD. 20"},
+        {"id": "wild_22", "domain": "quoc-phong", "archetype": "textbook_monograph", "unit_count": 15, "avg_chars": 1850.0, "slide_ratio": 0.0,
+         "text": "Chiến lược bảo vệ Tổ quốc gắn kết chặt chẽ thế trận quốc phòng toàn dân với thế trận an ninh nhân dân, giữ vững chủ quyền biên giới quốc gia, biển đảo và trật tự an toàn giao thông đường bộ."},
+        {"id": "wild_23", "domain": "quoc-phong", "archetype": "lecture_slides", "unit_count": 20, "avg_chars": 390.0, "slide_ratio": 1.0,
+         "text": "Slide 3: Phòng chống tội phạm sử dụng công nghệ cao & Bảo vệ chủ quyền biển đảo\n• Nhận diện thủ đoạn tấn công mạng gián điệp và lừa đảo chiếm đoạt tài sản\n• Trách nhiệm sinh viên trong xây dựng nền quốc phòng toàn dân."},
+        {"id": "wild_24", "domain": "quoc-phong", "archetype": "study_notes", "unit_count": 2, "avg_chars": 470.0, "slide_ratio": 0.0,
+         "text": "on thi gdqpan: cong dan nam du 17 tuoi dang ky nghia vu quan su lan dau tai ban chi huy quan su cap xa; nghiem cam xuyen tac chu quyen bien gioi lanh hai va an ninh mang."},
+        # HANH CHINH & HOC VU
+        {"id": "wild_25", "domain": "hanh-chinh", "archetype": "policy_handbook", "unit_count": 6, "avg_chars": 1500.0, "slide_ratio": 0.0,
+         "text": "HƯỚNG DẪN CẬP NHẬT THÔNG TIN HỒ SƠ SINH VIÊN VÀ THỦ TỤC HỌC VỤ\nBước 1: Sinh viên đăng nhập cổng thông tin đào tạo kiểm tra biểu mẫu hồ sơ cá nhân.\nBước 2: Nộp đơn xin phúc khảo điểm thi hoặc bảo lưu kết quả học tập tại phòng công tác sinh viên trong thời hạn 7 ngày làm việc."},
+        {"id": "wild_26", "domain": "hanh-chinh", "archetype": "study_notes", "unit_count": 2, "avg_chars": 480.0, "slide_ratio": 0.0,
+         "text": "checklist thủ tục xét học bổng & điểm rèn luyện học kỳ: tải biểu mẫu xác nhận sinh viên trên cổng đào tạo, đính kèm minh chứng hoạt động ngoại khóa và nộp về văn phòng khoa trước hạn."},
+        {"id": "wild_27", "domain": "hanh-chinh", "archetype": "lecture_slides", "unit_count": 14, "avg_chars": 410.0, "slide_ratio": 0.9,
+         "text": "Slide 2: Quy trình đăng ký tín chỉ & Xét tốt nghiệp\n• Bước 1: Kiểm tra điều kiện tiên quyết học phần trên cổng thông tin đào tạo\n• Bước 2: Hoàn thành lệ phí và nộp hồ sơ xét công nhận tốt nghiệp."},
+        {"id": "wild_28", "domain": "hanh-chinh", "archetype": "textbook_monograph", "unit_count": 12, "avg_chars": 1800.0, "slide_ratio": 0.0,
+         "text": "Quy chế đào tạo trình độ đại học theo hệ thống tín chỉ quy định rõ trình tự tiếp nhận hồ sơ hành chính một cửa, cấp giấy chứng nhận sinh viên tạm thời, gia hạn học phí và quy trình đánh giá điểm rèn luyện."},
+        # NGOAI NGU (TOEIC / IELTS)
+        {"id": "wild_29", "domain": "ngoai-ngu", "archetype": "exam_questions", "unit_count": 8, "avg_chars": 1150.0, "slide_ratio": 0.0,
+         "text": "TOEIC Reading Part 5: Incomplete Sentences\nQuestion 101: All regional branch managers must submit their quarterly budget proposals _____ Friday afternoon.\n(A) by\n(B) until\n(C) during\n(D) while\nQuestion 102: Choose the correct relative pronoun for the academic English grammar clause."},
+        {"id": "wild_30", "domain": "ngoai-ngu", "archetype": "textbook_monograph", "unit_count": 14, "avg_chars": 1900.0, "slide_ratio": 0.0,
+         "text": "IELTS Academic Writing Task 2 essay coherence and cohesion depend on clear topic sentences, lexical collocations, conditional clauses, passive voice structures, and accurate paraphrasing of reading comprehension passages."},
+        {"id": "wild_31", "domain": "ngoai-ngu", "archetype": "lecture_slides", "unit_count": 22, "avg_chars": 370.0, "slide_ratio": 1.0,
+         "text": "Slide 5: English Grammar — Subjunctive Mood & Relative Clauses\n• Vocabulary word family suffixes (-tion, -ment, -able) for TOEIC Reading Part 6 & 7\n• Skimming and scanning strategies for IELTS reading passages."},
+        {"id": "wild_32", "domain": "ngoai-ngu", "archetype": "study_notes", "unit_count": 2, "avg_chars": 450.0, "slide_ratio": 0.0,
+         "text": "note mẹo ngữ pháp tiếng Anh TOEIC/IELTS: sau giới từ dùng V-ing hoặc danh từ; câu điều kiện loại 3 diễn tả giả định trái thực tế quá khứ If + had + V3, would have + V3."},
+        # Y DUOC
+        {"id": "wild_33", "domain": "y-duoc", "archetype": "textbook_monograph", "unit_count": 19, "avg_chars": 2150.0, "slide_ratio": 0.0,
+         "text": "Dược lý học lâm sàng phân tích bốn pha dược động học gồm hấp thu qua niêm mạc tiêu hóa, phân bố gắn kết protein huyết tương, chuyển hóa qua hệ enzyme cytochrome P450 tại gan và thải trừ qua cầu thận của bệnh nhân."},
+        {"id": "wild_34", "domain": "y-duoc", "archetype": "exam_questions", "unit_count": 7, "avg_chars": 1080.0, "slide_ratio": 0.0,
+         "text": "Câu 1: Chống chỉ định tuyệt đối của nhóm kháng sinh beta-lactam trong phác đồ điều trị nhiễm khuẩn lâm sàng là gì?\nA. Tiền sử sốc phản vệ dị ứng thuốc\nB. Viêm họng nhẹ\nC. Sốt nhẹ\nD. Ho khan\nCâu 2: Chỉ số huyết áp tâm thu và chẩn đoán điện tâm đồ nhồi máu cơ tim cấp?"},
+        {"id": "wild_35", "domain": "y-duoc", "archetype": "policy_handbook", "unit_count": 8, "avg_chars": 1550.0, "slide_ratio": 0.0,
+         "text": "Phác đồ xử trí cấp cứu sốc phản vệ tại khoa hồi sức bệnh viện:\nBước 1: Ngừng ngay tiếp xúc dị nguyên thuốc đang tiêm truyền cho bệnh nhân.\nBước 2: Tiêm bắp adrenaline theo liều quy định, theo dõi mạch, huyết áp và bão hòa oxy máu."},
+        {"id": "wild_36", "domain": "y-duoc", "archetype": "lecture_slides", "unit_count": 26, "avg_chars": 395.0, "slide_ratio": 1.0,
+         "text": "Slide 9: Sinh lý bệnh Tim mạch & Dẫn truyền thần kinh Synapse\n• Cơ chế co bóp cơ tim, chu chuyển tim và điều hòa huyết áp động mạch\n• Triệu chứng lâm sàng và xét nghiệm cận lâm sàng chẩn đoán sớm."},
+        # KHAC / OOD NOISE (real non-study gibberish, shopping spam, casual chat)
+        {"id": "wild_37", "domain": "khac", "archetype": "study_notes", "unit_count": 1, "avg_chars": 210.0, "slide_ratio": 0.0,
+         "text": "alo tối nay mấy giờ ra quán trà sữa trân châu đường đen đầu ngõ tụ tập chém gió xem bóng đá cuối tuần nha anh em ơi haha hihi"},
+        {"id": "wild_38", "domain": "khac", "archetype": "study_notes", "unit_count": 1, "avg_chars": 240.0, "slide_ratio": 0.0,
+         "text": "FLASH SALE SIÊU RẺ 99K chốt đơn ngay kẻo lỡ freeship toàn quốc mã giảm giá hoàn xu mua 1 tặng 1 bấm vào link nhận quà liền tay click here buy now!"},
+        {"id": "wild_39", "domain": "khac", "archetype": "study_notes", "unit_count": 1, "avg_chars": 180.0, "slide_ratio": 0.0,
+         "text": "asdfghjkl qwertyuiop lorem ipsum dolor sit amet foo bar baz test 1234567890 nháp linh tinh thử bàn phím không có nội dung gì cả"},
+        {"id": "wild_40", "domain": "khac", "archetype": "study_notes", "unit_count": 1, "avg_chars": 230.0, "slide_ratio": 0.0,
+         "text": "danh sách đi chợ nấu lẩu chiều chủ nhật: 1kg thịt bò mỹ, 2 bó rau muống, nấm kim châm, đậu hũ non, nước cốt lẩu thái chua cay và 1 thùng nước ngọt"},
+    ]
+

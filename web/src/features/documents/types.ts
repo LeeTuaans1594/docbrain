@@ -15,7 +15,7 @@ export interface ParsedUnit {
 
 export type ParseWarning = "no_text" | "some_pages_empty";
 
-export type AnswerProvenance = "source_marked" | "ai_verified" | "needs_review";
+export type AnswerProvenance = "source_marked" | "ai_verified" | "needs_review" | "user_verified";
 
 export interface ExtractedMcqItem {
   /** 1-based global sequential ID across the whole document. */

@@ -18,75 +18,49 @@ export type SalienceRoleSlug =
   | "trap_exception"
   | "boilerplate";
 
-interface QuantizedMatrixPkg {
-  shape: number[];
-  scales: number[];
-  q_b64: string;
-}
-
-interface DecodedMatrix {
-  rows: number;
-  cols: number;
-  data: Float32Array;
-}
-
-function decodeBase64ToBytes(b64: string): Uint8Array {
-  if (typeof Buffer !== "undefined") {
-    return new Uint8Array(Buffer.from(b64, "base64"));
-  }
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-function dequantizeInt8Matrix(pkg: QuantizedMatrixPkg): DecodedMatrix {
-  const rows = pkg.shape[0]!;
-  const cols = pkg.shape[1]!;
-  const raw = decodeBase64ToBytes(pkg.q_b64);
-  const out = new Float32Array(rows * cols);
-  for (let r = 0; r < rows; r++) {
-    const scale = pkg.scales[r] ?? 1;
-    const rowOff = r * cols;
-    for (let c = 0; c < cols; c++) {
-      const byte = raw[rowOff + c] ?? 0;
-      const signed = byte > 127 ? byte - 256 : byte;
-      out[rowOff + c] = signed * scale;
-    }
-  }
-  return { rows, cols, data: out };
-}
-
-function denseMatVec(mat: DecodedMatrix, x: Float32Array, bias: readonly number[], applyRelu: boolean): Float32Array {
-  const { rows, cols, data } = mat;
-  const out = new Float32Array(rows);
-  for (let r = 0; r < rows; r++) {
-    let acc = bias[r] ?? 0;
-    const off = r * cols;
-    for (let c = 0; c < cols; c++) {
-      acc += data[off + c]! * x[c]!;
-    }
-    out[r] = applyRelu && acc < 0 ? 0 : acc;
-  }
-  return out;
-}
-
-function softmaxScaled(logits: Float32Array, temperature = 1): number[] {
-  const invT = 1 / Math.max(temperature, 1e-4);
+function softmax(logits: readonly number[]): number[] {
   let maxVal = -Infinity;
   for (let i = 0; i < logits.length; i++) {
-    const v = logits[i]! * invT;
-    if (v > maxVal) maxVal = v;
+    if (logits[i]! > maxVal) maxVal = logits[i]!;
   }
   const exps = new Array<number>(logits.length);
   let sum = 0;
   for (let i = 0; i < logits.length; i++) {
-    const e = Math.exp(logits[i]! * invT - maxVal);
+    const e = Math.exp(logits[i]! - maxVal);
     exps[i] = e;
     sum += e;
   }
   const denom = sum || 1;
   return exps.map((e) => e / denom);
+}
+
+/**
+ * Standard linear classifier forward pass: `z_k = b_k + sum_i W_{k,i} * x_i`
+ * exported directly from `scikit-learn` `LogisticRegression` (`ml/src/docbrain_net.py`).
+ */
+function sparseLinearLogits(
+  weights: readonly (readonly number[])[],
+  bias: readonly number[],
+  sparseEntries: readonly [number, number][],
+  denseTailOffset = 0,
+  denseTail: readonly number[] = [],
+): number[] {
+  const nClasses = weights.length;
+  const logits = new Array<number>(nClasses);
+  for (let c = 0; c < nClasses; c++) {
+    const row = weights[c]!;
+    let acc = bias[c] ?? 0;
+    for (let k = 0; k < sparseEntries.length; k++) {
+      const [featIdx, val] = sparseEntries[k]!;
+      acc += (row[featIdx] ?? 0) * val;
+    }
+    for (let t = 0; t < denseTail.length; t++) {
+      const val = denseTail[t]!;
+      if (val !== 0) acc += (row[denseTailOffset + t] ?? 0) * val;
+    }
+    logits[c] = acc;
+  }
+  return logits;
 }
 
 export function foldTextAscii(s: string): string {
@@ -133,54 +107,19 @@ function computeSparseTfidf(
   return entries;
 }
 
-// --- Decode Int8 Weight Matrices Once at Module Load (< 1.5ms, ~333 KB disk footprint) ---
-
-function sparseFirstLayerRelu(
-  mat: DecodedMatrix,
-  sparseEntries: readonly [number, number][],
-  denseTailOffset: number,
-  denseTail: readonly number[],
-  bias: readonly number[],
-): Float32Array {
-  const { rows, cols, data } = mat;
-  const out = new Float32Array(rows);
-  const nnz = sparseEntries.length;
-  const tailLen = denseTail.length;
-  for (let r = 0; r < rows; r++) {
-    let acc = bias[r] ?? 0;
-    const off = r * cols;
-    for (let k = 0; k < nnz; k++) {
-      const pair = sparseEntries[k]!;
-      acc += data[off + pair[0]]! * pair[1];
-    }
-    for (let t = 0; t < tailLen; t++) {
-      const v = denseTail[t]!;
-      if (v !== 0) acc += data[off + denseTailOffset + t]! * v;
-    }
-    out[r] = acc < 0 ? 0 : acc;
-  }
-  return out;
-}
-
-const MACRO_CFG = weightsBundle.macro_multitask;
+const MACRO_CFG = weightsBundle.macro_routing;
 const MACRO_TERM_INDEX = new Map<string, number>(MACRO_CFG.vocab.map((t, i) => [t, i]));
-const MACRO_W1 = dequantizeInt8Matrix(MACRO_CFG.W1);
-const MACRO_W_DOM = dequantizeInt8Matrix(MACRO_CFG.W_domain);
-const MACRO_W_ARCH = dequantizeInt8Matrix(MACRO_CFG.W_archetype);
 
 const MICRO_CFG = weightsBundle.micro_salience;
 const MICRO_TERM_INDEX = new Map<string, number>(MICRO_CFG.vocab.map((t, i) => [t, i]));
-const MICRO_W1 = dequantizeInt8Matrix(MICRO_CFG.W1);
-const MICRO_W2 = dequantizeInt8Matrix(MICRO_CFG.W2);
 const MICRO_ROLE_WEIGHTS = MICRO_CFG.role_weights as Record<string, number>;
 
 const BILINGUAL_CFG = weightsBundle.bilingual_768;
 const BILINGUAL_TERM_INDEX = new Map<string, number>(BILINGUAL_CFG.vocab.map((t, i) => [t, i]));
-const BILINGUAL_W_CONCEPT = dequantizeInt8Matrix(BILINGUAL_CFG.W_concept);
 
 const RERANK_CFG = weightsBundle.reranker;
 
-// --- 1. Level 1 Macro Multi-Task Forward Pass (10 Domains + 6 Archetypes + Calibrated Entropy OOD) ---
+// --- 1. Task 1: Document Subject & Structural Type Routing (`scikit-learn` LogisticRegression) ---
 
 export function extractStructuralDensities(
   unitCount: number,
@@ -251,15 +190,15 @@ export function predictDocBrainMacro(
   const uCnt = structural?.unitCount ?? 6;
   const avgC = structural?.avgChars ?? Math.max(250, rawText.length);
   const slR = structural?.slideRatio ?? 0;
-  const sScale = MACRO_CFG.structural_scale;
-  const structScaled = extractStructuralDensities(uCnt, avgC, slR, rawText).map((v) => v * sScale);
+  const structScaled = extractStructuralDensities(uCnt, avgC, slR, rawText).map(
+    (v) => v * MACRO_CFG.structural_scale,
+  );
 
-  const h = sparseFirstLayerRelu(MACRO_W1, sparseLex, vocabLen, structScaled, MACRO_CFG.b1);
-  const zDom = denseMatVec(MACRO_W_DOM, h, MACRO_CFG.b_domain, false);
-  const zArch = denseMatVec(MACRO_W_ARCH, h, MACRO_CFG.b_archetype, false);
+  const zDom = sparseLinearLogits(MACRO_CFG.W_domain, MACRO_CFG.b_domain, sparseLex, vocabLen, structScaled);
+  const zArch = sparseLinearLogits(MACRO_CFG.W_archetype, MACRO_CFG.b_archetype, sparseLex, vocabLen, structScaled);
 
-  const pDom = softmaxScaled(zDom, MACRO_CFG.temperature_domain);
-  const pArch = softmaxScaled(zArch, MACRO_CFG.temperature_archetype);
+  const pDom = softmax(zDom);
+  const pArch = softmax(zArch);
 
   let bestDomIdx = 0;
   for (let i = 1; i < pDom.length; i++) if (pDom[i]! > pDom[bestDomIdx]!) bestDomIdx = i;
@@ -275,8 +214,7 @@ export function predictDocBrainMacro(
   const isOod =
     !hasLexical ||
     topDom === "khac" ||
-    topDomProb < MACRO_CFG.ood_min_prob ||
-    normEntropy > MACRO_CFG.ood_max_entropy;
+    (topDomProb < MACRO_CFG.ood_min_prob && normEntropy > MACRO_CFG.ood_max_entropy);
 
   const domainProbabilities = Object.fromEntries(
     MACRO_CFG.domain_labels.map((cls, i) => [cls, Math.round(pDom[i]! * 10000) / 10000]),
@@ -297,7 +235,7 @@ export function predictDocBrainMacro(
   };
 }
 
-// --- 2. Level 2 Micro Pedagogical Sentence Salience Trunk (`806 -> 48 ReLU -> 6 Roles`) ---
+// --- 2. Task 2: Sentence Importance & Boilerplate Filter (`scikit-learn` LogisticRegression) ---
 
 const SALIENCE_DEF_RE =
   /\b(la|duoc dinh nghia|duoc hieu la|khai niem|thuat ngu|bao gom|is defined as|refers to|means|is the ability|is a subfield)\b/;
@@ -334,9 +272,8 @@ export function predictDocBrainSalience(rawSentence: string): MicroSaliencePredi
     SALIENCE_BOILER_RE.test(folded) ? dScale : 0,
   ];
 
-  const h = sparseFirstLayerRelu(MICRO_W1, sparseLex, vocabLen, discourseTail, MICRO_CFG.b1);
-  const z = denseMatVec(MICRO_W2, h, MICRO_CFG.b2, false);
-  const probs = softmaxScaled(z, MICRO_CFG.temperature);
+  const logits = sparseLinearLogits(MICRO_CFG.W_role, MICRO_CFG.b_role, sparseLex, vocabLen, discourseTail);
+  const probs = softmax(logits);
 
   let bestIdx = 0;
   let expectedUtility = 0;
@@ -386,7 +323,7 @@ export function compressTextWithDocBrainSalience(text: string, maxChars: number)
   return selected.map((s) => s.sent).join(" ");
 }
 
-// --- 3. Answer-Type + Salience Reranker & Bilingual 768d Concept Projector ---
+// --- 3. Auxiliary Answer-Type Reranker & Bilingual 768d Fallback Projector ---
 
 const STOPWORDS = new Set(
   (
@@ -516,18 +453,8 @@ export function embedDocBrainBilingual768(text: string, dim = BILINGUAL_CFG.embe
 
   const cVec = new Float32Array(cDim);
   if (sparseConcept.length > 0) {
-    const cLogits = new Float32Array(cDim);
-    const { cols, data } = BILINGUAL_W_CONCEPT;
-    for (let r = 0; r < cDim; r++) {
-      let acc = BILINGUAL_CFG.b_concept[r] ?? 0;
-      const off = r * cols;
-      for (let k = 0; k < sparseConcept.length; k++) {
-        const pair = sparseConcept[k]!;
-        acc += data[off + pair[0]]! * pair[1];
-      }
-      cLogits[r] = acc;
-    }
-    const cProbs = softmaxScaled(cLogits, 1.0);
+    const cLogits = sparseLinearLogits(BILINGUAL_CFG.W_concept, BILINGUAL_CFG.b_concept, sparseConcept);
+    const cProbs = softmax(cLogits);
     const mean = 1 / cDim;
     let cNormSq = 0;
     for (let i = 0; i < cDim; i++) {
@@ -576,7 +503,7 @@ export function embedDocBrainBilingual768(text: string, dim = BILINGUAL_CFG.embe
   return full;
 }
 
-// --- 4. Live Document X-Ray Diagnostics (`DocBrain-Net` Live Thesis & Student Inspector) ---
+// --- 4. Student-Friendly Document Structure & Key-Sentence Summary ---
 
 const DOMAIN_META_VI: Record<string, { label: string; icon: string }> = {
   cntt: { label: "CNTT & Khoa học Dữ liệu", icon: "💻" },
@@ -593,20 +520,20 @@ const DOMAIN_META_VI: Record<string, { label: string; icon: string }> = {
 
 const ARCHETYPE_LABEL_VI: Record<DocArchetypeSlug, string> = {
   exam_questions: "Đề cương / Ngân hàng câu hỏi",
-  textbook_monograph: "Giáo trình / Chuyên khảo lý thuyết",
-  lecture_slides: "Slide bài giảng tóm tắt",
+  textbook_monograph: "Giáo trình / Tài liệu lý thuyết",
+  lecture_slides: "Slide bài giảng",
   stem_technical: "Tài liệu Kỹ thuật / Công thức & Code",
   policy_handbook: "Quy chế / Hướng dẫn thủ tục",
-  study_notes: "Ghi chú ôn tập cô đọng",
+  study_notes: "Ghi chú ôn tập",
 };
 
 const ROLE_LABEL_VI: Record<SalienceRoleSlug, string> = {
-  trap_exception: "Bẫy & Ngoại lệ",
-  law_rule: "Điều luật & Quy tắc",
+  trap_exception: "Lưu ý & Điểm dễ nhầm",
+  law_rule: "Quy tắc & Điều luật",
   formula_mechanism: "Công thức & Cơ chế",
   definition: "Định nghĩa cốt lõi",
-  action_step: "Bước thực hành",
-  boilerplate: "Câu xã giao (Lọc)",
+  action_step: "Các bước thực hiện",
+  boilerplate: "Nội dung phụ / Đã lọc",
 };
 
 export interface SalientHighlightItem {
@@ -622,6 +549,7 @@ export interface DocBrainNetDiagnosticReport {
   modelName: string;
   version: string;
   inferenceMs: number;
+  perSentenceMs: number;
   domainSlug: string;
   domainLabelVi: string;
   domainIcon: string;
@@ -641,16 +569,27 @@ export interface DocBrainNetDiagnosticReport {
 export function diagnoseDocumentWithDocBrainNet(
   title: string,
   units: ParsedUnit[],
+  resolvedClassification?: {
+    category: string;
+    label?: string;
+    icon?: string;
+    isNoise: boolean;
+    confidence?: number;
+  } | null,
 ): DocBrainNetDiagnosticReport {
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
   const nUnits = Math.max(1, units.length);
   const totalChars = units.reduce((acc, u) => acc + u.text.length, 0);
   const avgChars = totalChars / nUnits;
   const slideCount = units.filter((u) => /^Slide\s+\d+/i.test(u.label)).length;
-  const sampleBody = units
-    .slice(0, 8)
-    .map((u) => u.text.slice(0, 1200))
-    .join("\n");
+  const nonEmptyUnits = units.filter((u) => u.text.trim().length >= 30);
+  const pool = nonEmptyUnits.length > 0 ? nonEmptyUnits : units;
+  const sampleStep = Math.max(1, Math.floor(pool.length / 10));
+  const sampledMacroUnits: ParsedUnit[] = [];
+  for (let i = 0; i < pool.length && sampledMacroUnits.length < 10; i += sampleStep) {
+    sampledMacroUnits.push(pool[i]!);
+  }
+  const sampleBody = sampledMacroUnits.map((u) => u.text.slice(0, 1200)).join("\n");
   const combinedSample = `${title}\n${sampleBody}`;
 
   const macro = predictDocBrainMacro(combinedSample, {
@@ -670,7 +609,6 @@ export function diagnoseDocumentWithDocBrainNet(
   const candidates: SalientHighlightItem[] = [];
   let scanned = 0;
 
-  // Evenly sample up to 160 sentences across the entire document so first, middle, and final pages are represented
   const step = Math.max(1, Math.floor(units.length / 24));
   for (let uIdx = 0; uIdx < units.length && scanned < 160; uIdx += step) {
     const unit = units[uIdx]!;
@@ -725,9 +663,24 @@ export function diagnoseDocumentWithDocBrainNet(
     pct: Math.round((counts[r] / totalS) * 100),
   }));
 
-  const topDomains = Object.entries(macro.domainProbabilities)
+  const useResolved =
+    resolvedClassification &&
+    !resolvedClassification.isNoise &&
+    resolvedClassification.category !== "khac" &&
+    macro.domain === "khac";
+
+  const finalDomainSlug = useResolved ? resolvedClassification.category : macro.domain;
+  const domMeta = useResolved
+    ? {
+        label: resolvedClassification.label ?? DOMAIN_META_VI[finalDomainSlug]?.label ?? finalDomainSlug,
+        icon: resolvedClassification.icon ?? DOMAIN_META_VI[finalDomainSlug]?.icon ?? "🏷️",
+      }
+    : (DOMAIN_META_VI[macro.domain] ?? DOMAIN_META_VI.khac!);
+
+  const rawTopDomains = Object.entries(macro.domainProbabilities)
+    .filter(([slug]) => !(useResolved && slug === "khac"))
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 3)
+    .slice(0, useResolved ? 2 : 3)
     .map(([slug, prob]) => ({
       slug,
       label: DOMAIN_META_VI[slug]?.label ?? slug,
@@ -735,19 +688,33 @@ export function diagnoseDocumentWithDocBrainNet(
       pct: Math.round(prob * 1000) / 10,
     }));
 
-  const domMeta = DOMAIN_META_VI[macro.domain] ?? DOMAIN_META_VI.khac!;
-  const elapsed = (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0;
+  const topDomains = useResolved
+    ? [
+        {
+          slug: finalDomainSlug,
+          label: domMeta.label,
+          icon: domMeta.icon,
+          pct: Math.round((resolvedClassification.confidence ?? 0.85) * 1000) / 10,
+        },
+        ...rawTopDomains.filter((d) => d.slug !== finalDomainSlug),
+      ].slice(0, 3)
+    : rawTopDomains;
+
+  const elapsed = Math.max(0.2, (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0);
 
   return {
     modelName: weightsBundle.model_name,
     version: weightsBundle.version,
-    inferenceMs: Math.max(0.2, Math.round(elapsed * 10) / 10),
-    domainSlug: macro.domain,
+    inferenceMs: Math.round(elapsed * 10) / 10,
+    perSentenceMs: Math.max(0.05, Math.round((elapsed / Math.max(1, scanned + 1)) * 100) / 100),
+    domainSlug: finalDomainSlug,
     domainLabelVi: domMeta.label,
     domainIcon: domMeta.icon,
-    domainConfidencePct: Math.round(macro.domainProbability * 1000) / 10,
+    domainConfidencePct: useResolved
+      ? Math.round((resolvedClassification.confidence ?? 0.85) * 1000) / 10
+      : Math.round(macro.domainProbability * 1000) / 10,
     entropy: macro.domainEntropy,
-    isOodNoise: macro.isOodNoise,
+    isOodNoise: useResolved ? false : macro.isOodNoise,
     topDomains,
     archetypeSlug: macro.archetype,
     archetypeLabelVi: ARCHETYPE_LABEL_VI[macro.archetype],

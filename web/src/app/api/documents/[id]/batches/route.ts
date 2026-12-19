@@ -5,6 +5,8 @@ import { AuthError, requireUser } from "@/server/dal/session";
 import { batchInput, documentId, ingestBatch, NotFoundError, ValidationError } from "@/features/documents/service";
 import { log } from "@/server/logger";
 
+export const maxDuration = 60;
+
 const MAX_BODY_BYTES = 4 * 1024 * 1024; // stay under Vercel's 4.5 MB request limit
 
 /** POST /api/documents/:id/batches — ingest one batch of parsed units (ADR 0002). */

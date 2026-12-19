@@ -7,6 +7,7 @@ import { DocBrainNetInspector } from "@/features/analyzer/components/docbrain-ne
 import { StudyGuideToolbar } from "@/features/study/study-guide-toolbar";
 import { StudyPanel } from "@/features/study/study-panel";
 import type { WorkspaceTab } from "@/features/study/workspace-state";
+import { getDeps } from "@/server/container";
 import { getMyDocument } from "../queries";
 import { StatusBadge } from "./status-badge";
 import { DocumentReaderClient } from "./document-reader-client";
@@ -32,12 +33,13 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 /** Slim Top Context Bar for `/app/documents/[id]`. */
 export async function DocumentHeaderBar({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const data = await getMyDocument(id);
+  const [data, deps] = await Promise.all([getMyDocument(id), getDeps()]);
   if (!data) notFound();
   const { doc, units, classification } = data;
+  const isZeroTokenMode = deps.aiOperatingMode === "autonomous";
   const diagnosticReport =
     doc.status === "ready" && units.length > 0
-      ? diagnoseDocumentWithDocBrainNet(doc.title, units)
+      ? diagnoseDocumentWithDocBrainNet(doc.title, units, classification)
       : null;
 
   return (
@@ -58,6 +60,16 @@ export async function DocumentHeaderBar({ params }: { params: Promise<{ id: stri
       </h1>
 
       <div className="order-2 flex w-full flex-wrap items-center justify-end gap-1 sm:order-3 sm:w-auto sm:shrink-0 sm:gap-2">
+        {isZeroTokenMode && (
+          <Link
+            href="/app/settings"
+            data-testid="workspace-zero-token-badge"
+            title="Đang chạy chế độ Cục bộ 0-Token (bấm để đổi chế độ trong Cài đặt)"
+            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
+          >
+            <span>0-Token</span>
+          </Link>
+        )}
         {classification && <CategoryBadge classification={classification} compact />}
         {diagnosticReport && <DocBrainNetInspector documentId={doc.id} report={diagnosticReport} />}
         {doc.status === "ready" ? (

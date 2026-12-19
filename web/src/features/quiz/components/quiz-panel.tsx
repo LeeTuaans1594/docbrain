@@ -38,6 +38,7 @@ import {
 import {
   generateQuizAction,
   getQuizHistoryAction,
+  overrideSolvedExamAnswerAction,
   pushMissedQuestionsToFlashcardsAction,
   saveQuizAttemptAction,
   solveUploadedExamAction,
@@ -114,6 +115,13 @@ function provenanceMeta(provenance: SolvedExamMcq["provenance"]) {
           "border-emerald-500/35 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300",
         Icon: FileCheck2,
       };
+    case "user_verified":
+      return {
+        label: "Đã xác nhận thủ công",
+        className:
+          "border-emerald-500/40 bg-emerald-500/15 text-emerald-900 dark:text-emerald-200",
+        Icon: CheckCircle2,
+      };
     case "needs_review":
       return {
         label: "Lưu ý đối chiếu",
@@ -160,6 +168,25 @@ export function QuizPanel({
   const [examOnlyWrong, setExamOnlyWrong] = useState(false);
   const [examOnlyUnanswered, setExamOnlyUnanswered] = useState(false);
   const [pushingCards, setPushingCards] = useState(false);
+  const [editingAnswerId, setEditingAnswerId] = useState<number | null>(null);
+  const [savingAnswerId, setSavingAnswerId] = useState<number | null>(null);
+
+  async function handleOverrideExamAnswer(questionId: number, optionIndex: number) {
+    setSavingAnswerId(questionId);
+    const res = await overrideSolvedExamAnswerAction({
+      documentId: id,
+      questionId,
+      correctIndices: [optionIndex],
+    });
+    setSavingAnswerId(null);
+    if (res.ok) {
+      setSolvedExam(res.artifact);
+      setEditingAnswerId(null);
+      toast.success("Đã cập nhật đáp án chuẩn và đồng bộ sang các công cụ ôn tập!");
+    } else {
+      toast.error(res.error);
+    }
+  }
 
   // --- AI Generated Quiz State ---
   const [count, setCount] = useState<number>(hasUploadedExam ? 5 : 3);
@@ -896,6 +923,23 @@ export function QuizPanel({
                     {revealAnswers && (
                       <button
                         type="button"
+                        data-testid={`exam-override-btn-${q.id}`}
+                        onClick={() => setEditingAnswerId((cur) => (cur === q.id ? null : q.id))}
+                        title="Chỉnh lại đáp án chuẩn cho câu này (tự động đồng bộ sang Tóm tắt & Hỏi đáp)"
+                        className={cn(
+                          "inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
+                          editingAnswerId === q.id
+                            ? "border-primary bg-primary/12 text-primary"
+                            : "border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-primary",
+                        )}
+                      >
+                        <PenTool className="size-3" aria-hidden />
+                        <span className="hidden sm:inline">Chỉnh đáp án</span>
+                      </button>
+                    )}
+                    {revealAnswers && (
+                      <button
+                        type="button"
                         onClick={() =>
                           askInChat(
                             `Giải thích sâu hơn câu ${q.displayLabel} ("${q.question}") và phân tích vì sao các phương án còn lại sai.`,
@@ -920,6 +964,34 @@ export function QuizPanel({
                     </button>
                   </div>
                 </div>
+
+                {editingAnswerId === q.id && (
+                  <div
+                    data-testid={`exam-override-picker-${q.id}`}
+                    className="flex flex-wrap items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/[0.05] px-3 py-2 text-xs"
+                  >
+                    <span className="font-medium text-foreground">Chọn đáp án chuẩn:</span>
+                    {q.options.map((_, optIdx) => {
+                      const active = q.correctIndices.includes(optIdx);
+                      return (
+                        <button
+                          key={optIdx}
+                          type="button"
+                          disabled={savingAnswerId === q.id}
+                          onClick={() => void handleOverrideExamAnswer(q.id, optIdx)}
+                          className={cn(
+                            "min-w-8 cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-xs font-semibold transition-colors",
+                            active
+                              ? "border-emerald-600 bg-emerald-600 text-white"
+                              : "border-border bg-card text-foreground hover:border-primary hover:text-primary",
+                          )}
+                        >
+                          {String.fromCharCode(65 + optIdx)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <div className="space-y-1.5">
                   {buildOptionOrder(

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { FileText, FileType2, Search, X } from "lucide-react";
+import { FileCode2, FileText, FileType2, Presentation, Search, X } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn, formatDocKind, formatFileSize } from "@/lib/utils";
 import {
@@ -83,6 +83,8 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
             aria-hidden
           />
           <input
+            id="library-search-input"
+            name="libraryQuery"
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -184,13 +186,25 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
                   <div
                     className={cn(
                       "flex size-10 shrink-0 items-center justify-center rounded-xl border",
-                      d.kind === "pdf"
+                      fmt.ext === "PDF"
                         ? "border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-400"
-                        : "border-primary/25 bg-primary/10 text-primary",
+                        : fmt.ext === "PPTX"
+                          ? "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-400"
+                          : fmt.ext === "MD" || fmt.ext === "TXT"
+                            ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                            : "border-primary/25 bg-primary/10 text-primary",
                     )}
                     aria-hidden
                   >
-                    {d.kind === "pdf" ? <FileText className="size-5" /> : <FileType2 className="size-5" />}
+                    {fmt.ext === "PDF" ? (
+                      <FileText className="size-5" />
+                    ) : fmt.ext === "PPTX" ? (
+                      <Presentation className="size-5" />
+                    ) : fmt.ext === "MD" || fmt.ext === "TXT" ? (
+                      <FileCode2 className="size-5" />
+                    ) : (
+                      <FileType2 className="size-5" />
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <Link
@@ -200,7 +214,9 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
                       <span className="truncate">{d.title}</span>
                     </Link>
                     <p className="truncate font-mono text-[11px] text-muted-foreground">
-                      {`${fmt.ext} · ${d.unitCount} ${fmt.unitWord} · ${formatFileSize(d.sizeBytes)}`}
+                      {`${fmt.ext} · ${d.unitCount} ${fmt.unitWord} · ${formatFileSize(d.sizeBytes)}${
+                        d.createdAt ? ` · ${new Date(d.createdAt).toLocaleDateString("vi-VN")}` : ""
+                      }`}
                     </p>
                   </div>
                 </div>

@@ -1,0 +1,52 @@
+[
+  {
+    "model": "Logistic Regression (L2)",
+    "cv5_domain_f1_mean": 0.8651,
+    "cv5_domain_f1_std": 0.0078,
+    "cv5_archetype_f1_mean": 1.0,
+    "test_domain_macro_f1": 0.9306,
+    "test_archetype_macro_f1": 1.0,
+    "test_joint_exact_match": 0.9306,
+    "latency_ms_per_doc": 0.0057
+  },
+  {
+    "model": "Linear SVM (LinearSVC)",
+    "cv5_domain_f1_mean": 0.871,
+    "cv5_domain_f1_std": 0.0157,
+    "cv5_archetype_f1_mean": 1.0,
+    "test_domain_macro_f1": 0.9251,
+    "test_archetype_macro_f1": 1.0,
+    "test_joint_exact_match": 0.925,
+    "latency_ms_per_doc": 0.0236
+  },
+  {
+    "model": "MLP Neural Net (sklearn)",
+    "cv5_domain_f1_mean": 0.8587,
+    "cv5_domain_f1_std": 0.0124,
+    "cv5_archetype_f1_mean": 0.9872,
+    "test_domain_macro_f1": 0.9391,
+    "test_archetype_macro_f1": 0.9485,
+    "test_joint_exact_match": 0.9111,
+    "latency_ms_per_doc": 0.0067
+  },
+  {
+    "model": "Random Forest (80 trees)",
+    "cv5_domain_f1_mean": 0.8932,
+    "cv5_domain_f1_std": 0.0311,
+    "cv5_archetype_f1_mean": 0.9951,
+    "test_domain_macro_f1": 0.9222,
+    "test_archetype_macro_f1": 1.0,
+    "test_joint_exact_match": 0.9222,
+    "latency_ms_per_doc": 0.0871
+  },
+  {
+    "model": "Multinomial Naive Bayes",
+    "cv5_domain_f1_mean": 0.8403,
+    "cv5_domain_f1_std": 0.0075,
+    "cv5_archetype_f1_mean": 0.9506,
+    "test_domain_macro_f1": 0.9001,
+    "test_archetype_macro_f1": 0.8976,
+    "test_joint_exact_match": 0.8444,
+    "latency_ms_per_doc": 0.0234
+  }
+]

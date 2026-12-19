@@ -6,6 +6,7 @@ import { formatAiActionError } from "@/server/ai-error";
 import { requireUser } from "@/server/dal/session";
 import { log } from "@/server/logger";
 import {
+  EXAM_SOLVED_KEY,
   QUIZ_HISTORY_KEY,
   QuizCountSchema,
   QuizDifficultySchema,
@@ -211,5 +212,43 @@ export async function saveQuizAttemptAction(input: {
     const code = err instanceof Error ? err.message : "unknown";
     log("error", "quiz.history_failed", { code });
     return { ok: false, error: "Không thể lưu lịch sử làm bài." };
+  }
+}
+
+export async function overrideSolvedExamAnswerAction(input: {
+  documentId: string;
+  questionId: number;
+  correctIndices: number[];
+}): Promise<{ ok: true; artifact: SolvedExamArtifact } | { ok: false; error: string }> {
+  try {
+    if (!input.correctIndices.length) {
+      return { ok: false, error: "Vui lòng chọn ít nhất một đáp án đúng." };
+    }
+    const { id: userId } = await requireUser();
+    const deps = await getDeps();
+    const existing = await deps.repo.getArtifact<SolvedExamArtifact>(userId, input.documentId, EXAM_SOLVED_KEY);
+    if (!existing) {
+      return { ok: false, error: "Chưa tìm thấy dữ liệu đề đã giải để cập nhật." };
+    }
+    const cleanIdx = [...new Set(input.correctIndices)].filter((i) => Number.isInteger(i) && i >= 0).sort((a, b) => a - b);
+    const updated: SolvedExamArtifact = {
+      ...existing,
+      mcqs: existing.mcqs.map((m) =>
+        m.id === input.questionId
+          ? {
+              ...m,
+              correctIndices: cleanIdx,
+              provenance: "user_verified",
+              reviewNote: undefined,
+            }
+          : m,
+      ),
+    };
+    await deps.repo.saveArtifact(userId, input.documentId, EXAM_SOLVED_KEY, updated);
+    return { ok: true, artifact: updated };
+  } catch (err) {
+    const code = err instanceof Error ? err.message : "unknown";
+    log("error", "quiz.override_answer_failed", { code });
+    return { ok: false, error: "Không thể lưu đáp án vừa chỉnh sửa." };
   }
 }

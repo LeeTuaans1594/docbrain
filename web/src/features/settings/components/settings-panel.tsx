@@ -62,8 +62,8 @@ export function SettingsPanel({
       setAiMode(res.mode);
       toast.success(
         res.mode === "autonomous"
-          ? "Đã bật Chế độ Tự chủ 0-Token: chạy 100% bằng 5 mô hình ML tự huấn luyện trong máy!"
-          : "Đã bật Chế độ Tự động Hybrid: kết hợp ML cục bộ nén token & suy luận chuyên sâu!",
+          ? "Đã bật Chế độ Tiết kiệm 0-Token: chạy hoàn toàn bằng mô hình Học máy cục bộ!"
+          : "Đã bật Chế độ Tự động Thông minh: lọc nội dung thừa cục bộ kết hợp giải đề chuyên sâu!",
       );
     }
   }
@@ -137,9 +137,20 @@ export function SettingsPanel({
             <KeyRound className="size-5 text-primary" aria-hidden /> Đổi mật khẩu
           </div>
           <form action={pwAction} className="space-y-3" data-testid="password-form">
-            <label className="block space-y-1 text-sm">
+            <input
+              type="text"
+              name="username"
+              defaultValue={email}
+              autoComplete="username"
+              readOnly
+              tabIndex={-1}
+              aria-hidden="true"
+              className="sr-only"
+            />
+            <label htmlFor="settings-new-password" className="block space-y-1 text-sm">
               <span className="font-medium text-foreground">Mật khẩu mới</span>
               <input
+                id="settings-new-password"
                 name="newPassword"
                 type="password"
                 required
@@ -150,9 +161,10 @@ export function SettingsPanel({
                 className="h-9 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </label>
-            <label className="block space-y-1 text-sm">
+            <label htmlFor="settings-confirm-password" className="block space-y-1 text-sm">
               <span className="font-medium text-foreground">Xác nhận mật khẩu mới</span>
               <input
+                id="settings-confirm-password"
                 name="confirmPassword"
                 type="password"
                 required
@@ -190,7 +202,7 @@ export function SettingsPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 font-semibold text-foreground">
               <Cpu className="size-5 text-primary" aria-hidden />
-              <span>Động cơ AI Tự chủ — Mô hình Mạng Nơ-ron Đa nhiệm DocBrain-Net (Int8)</span>
+              <span>Chế độ Xử lý AI &amp; Mô hình Học máy Cục bộ</span>
             </div>
             <span
               data-testid="active-ai-mode-badge"
@@ -202,15 +214,15 @@ export function SettingsPanel({
               )}
             >
               <CheckCircle2 className="size-3.5" aria-hidden />
-              {aiMode === "autonomous" ? "Đang chạy: DocBrain-Net 0-Token (<2ms)" : "Đang chạy: Tự động Hybrid"}
+              {aiMode === "autonomous" ? "Đang chạy: Cục bộ 0-Token (<2ms)" : "Đang chạy: Tự động Thông minh"}
             </span>
           </div>
 
           <p className="text-xs leading-relaxed text-muted-foreground">
-            DocBrain tích hợp trực tiếp mạng nơ-ron đa nhiệm tự huấn luyện <b>DocBrain-Net (v1.0-int8 · ~333 KB)</b>{" "}
-            chạy dưới <code>1ms</code> để phân tích đồng thời 10 chuyên ngành, 6 thể loại cấu trúc, lọc nhiễu Shannon
-            Entropy, chấm điểm 6 vai trò câu sư phạm và ánh xạ vector song ngữ 768 chiều. Bạn có thể bật chế độ{" "}
-            <b>Tự chủ 0-Token</b> để trải nghiệm hệ thống vận hành độc lập không gọi bất kỳ API ngoài nào.
+            DocBrain tích hợp sẵn mô hình phân loại văn bản tự huấn luyện bằng <code>scikit-learn</code> chạy ngay trong
+            hệ thống dưới <code>1ms</code> để nhận diện dạng tài liệu (Đề cương, Slide, Giáo trình) và lọc bỏ ~50% tiêu
+            đề lặp/nội dung thừa trước khi gọi AI. Khi hết hạn mức API mùa thi, bạn vẫn có thể bật{" "}
+            <b>Chế độ Cục bộ 0-Token</b> để trích xuất tóm tắt, thẻ nhớ và tra cứu trích dẫn ngay lập tức.
           </p>
 
           <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Chế độ vận hành AI">

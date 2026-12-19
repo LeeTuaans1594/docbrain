@@ -258,6 +258,8 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <input
+                      id="reader-toc-search"
+                      name="tocSearch"
                       type="text"
                       value={tocQuery}
                       onChange={(e) => setTocQuery(e.target.value)}
@@ -357,6 +359,8 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                 className="flex items-center gap-1 px-1 font-mono text-xs"
               >
                 <input
+                  id="reader-page-number"
+                  name="readerPageNumber"
                   type="text"
                   inputMode="numeric"
                   aria-label="Số trang hiện tại"

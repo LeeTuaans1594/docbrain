@@ -7,7 +7,6 @@ import type { LlmPort } from "@/server/ports/llm";
 import { MemoryDocumentRepo } from "@/server/adapters/mock/memory-repo";
 import { MockLlm } from "@/server/adapters/mock/mock-llm";
 import { GeminiLlm } from "@/server/adapters/gemini/gemini-llm";
-import { OpenAiCompatibleLlm } from "@/server/adapters/local-slm/openai-compatible-llm";
 import { AutonomousExtractiveLlm } from "@/server/adapters/autonomous/extractive-llm";
 import { ResilientHybridLlm } from "@/server/adapters/autonomous/resilient-llm";
 import { createSupabaseServerClient, type SupabaseServerClient } from "@/server/adapters/supabase/server-client";
@@ -21,8 +20,7 @@ export type AiOperatingMode = "hybrid" | "autonomous";
  * Composition root: the ONLY place that picks concrete adapters (ADR 0001, 0005).
  * Supports:
  * 1. User-supplied BYOK Gemini key (`HttpOnly` cookie),
- * 2. Self-trained QLoRA Local SLM (`LOCAL_LLM_BASE_URL` via Ollama / `llama.cpp`),
- * 3. Tiered Gemini Pool wrapped in `ResilientHybridLlm` (0-token `AutonomousExtractiveLlm` survival on quota exhaustion).
+ * 2. Tiered Gemini Pool wrapped in `ResilientHybridLlm` (0-token `AutonomousExtractiveLlm` survival on quota exhaustion).
  */
 export interface Container {
   mode: "mock" | "real";
@@ -74,15 +72,6 @@ async function checkSupabaseReachable(url: string): Promise<boolean> {
 }
 
 function buildSystemLlm(): LlmPort {
-  if (env.LOCAL_LLM_BASE_URL) {
-    return new ResilientHybridLlm(
-      new OpenAiCompatibleLlm({
-        baseUrl: env.LOCAL_LLM_BASE_URL,
-        model: env.LOCAL_LLM_MODEL,
-        apiKey: env.LOCAL_LLM_API_KEY,
-      }),
-    );
-  }
   return new ResilientHybridLlm(
     new GeminiLlm({
       apiKey: env.GEMINI_API_KEY!,

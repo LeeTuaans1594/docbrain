@@ -9,6 +9,93 @@ function stripExt(name: string) {
   return name.replace(/\.(pdf|docx|pptx|md|markdown|txt)$/i, "");
 }
 
+interface PdfPositionedItem {
+  str: string;
+  hasEOL?: boolean;
+  transform?: number[];
+  width?: number;
+}
+
+/**
+ * Reconstructs clean reading order from PDF.js text items, automatically detecting 2-column academic
+ * layouts (such as IEEE / arXiv papers) so Left Column and Right Column are never interleaved across a row.
+ */
+function extractPdfPageText(rawItems: unknown[]): string {
+  const items = rawItems.filter((it): it is PdfPositionedItem => Boolean(it && typeof it === "object" && "str" in it));
+  const withCoords = items.filter(
+    (it) => it.str.trim().length > 0 && Array.isArray(it.transform) && it.transform.length >= 6,
+  );
+
+  if (withCoords.length >= 24) {
+    const xs = withCoords.map((it) => Number(it.transform![4]));
+    const ends = withCoords.map((it) => Number(it.transform![4]) + Math.max(0, Number(it.width ?? 0)));
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...ends);
+    const pageSpan = maxX - minX;
+
+    if (pageSpan >= 280) {
+      const midX = minX + pageSpan * 0.5;
+      const gutterHalf = pageSpan * 0.025;
+      let leftOnly = 0;
+      let rightOnly = 0;
+      let crossing = 0;
+
+      for (let i = 0; i < withCoords.length; i++) {
+        const x0 = xs[i]!;
+        const x1 = ends[i]!;
+        if (x1 <= midX + gutterHalf && x0 < midX - gutterHalf) leftOnly++;
+        else if (x0 >= midX - gutterHalf && x1 > midX + gutterHalf) rightOnly++;
+        else crossing++;
+      }
+
+      const total = withCoords.length;
+      if (leftOnly >= total * 0.28 && rightOnly >= total * 0.28 && crossing <= total * 0.22) {
+        const toLines = (group: PdfPositionedItem[]) => {
+          const sorted = [...group].sort((a, b) => {
+            const dy = Number(b.transform![5]) - Number(a.transform![5]);
+            if (Math.abs(dy) > 3.5) return dy;
+            return Number(a.transform![4]) - Number(b.transform![4]);
+          });
+          const lines: string[] = [];
+          let curY = Infinity;
+          let buf: string[] = [];
+          for (const it of sorted) {
+            const y = Number(it.transform![5]);
+            if (buf.length > 0 && Math.abs(curY - y) > 3.8) {
+              lines.push(buf.join(" ").replace(/\s+/g, " ").trim());
+              buf = [];
+            }
+            curY = y;
+            buf.push(it.str);
+          }
+          if (buf.length > 0) lines.push(buf.join(" ").replace(/\s+/g, " ").trim());
+          return lines.filter(Boolean).join("\n");
+        };
+
+        const headerItems: PdfPositionedItem[] = [];
+        const leftCol: PdfPositionedItem[] = [];
+        const rightCol: PdfPositionedItem[] = [];
+        for (let i = 0; i < withCoords.length; i++) {
+          const it = withCoords[i]!;
+          const x0 = xs[i]!;
+          const x1 = ends[i]!;
+          if (x1 <= midX + gutterHalf && x0 < midX - gutterHalf) leftCol.push(it);
+          else if (x0 >= midX - gutterHalf && x1 > midX + gutterHalf) rightCol.push(it);
+          else headerItems.push(it);
+        }
+        return [toLines(headerItems), toLines(leftCol), toLines(rightCol)].filter(Boolean).join("\n\n");
+      }
+    }
+  }
+
+  let raw = "";
+  for (const item of items) {
+    raw += item.str;
+    if (item.hasEOL) raw += "\n";
+  }
+  return raw;
+}
+
 /** Extract per-page text from a PDF (unpdf = serverless PDF.js build). */
 export async function parsePdf(
   data: Uint8Array,
@@ -23,14 +110,7 @@ export async function parsePdf(
   for (let i = 1; i <= total; i++) {
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
-    // Rebuild lines: PDF.js marks line ends with hasEOL.
-    let raw = "";
-    for (const item of content.items) {
-      if ("str" in item) {
-        raw += item.str;
-        if (item.hasEOL) raw += "\n";
-      }
-    }
+    const raw = extractPdfPageText(content.items as unknown[]);
     units.push({ index: i, label: `Trang ${i}`, text: reflowLines(raw) });
     onProgress?.(i, total);
   }
@@ -165,8 +245,86 @@ function extractDrawingMlParagraphs(xml: string): string[] {
 }
 
 /**
- * Extract per-slide text + speaker notes from a PowerPoint (.pptx) OpenXML archive using JSZip.
- * Each slide becomes a citable unit (`Slide 1: <Title>`, `Slide 2: <Title>`, ...).
+ * Extracts slide paragraphs ordered visually from top-to-bottom (explicit `<p:ph type="title"/>` first,
+ * then ascending `<a:off y="..."/>`), including `<a:tbl>` tables and linked SmartArt diagrams.
+ */
+function extractOrderedSlideParagraphs(slideXml: string, diagramXmls: string[]): {
+  titleCandidate?: string;
+  paragraphs: string[];
+} {
+  interface ShapeBlock {
+    isTitle: boolean;
+    y: number;
+    x: number;
+    order: number;
+    lines: string[];
+  }
+
+  const shapeRe = /<p:sp\b[^>]*>[\s\S]*?<\/p:sp>|<p:graphicFrame\b[^>]*>[\s\S]*?<\/p:graphicFrame>/gi;
+  const blocks: ShapeBlock[] = [];
+  let m: RegExpExecArray | null;
+  let seq = 0;
+
+  while ((m = shapeRe.exec(slideXml)) !== null) {
+    const blk = m[0];
+    const isTitle = /<p:ph\b[^>]*\btype\s*=\s*["'](?:title|ctrTitle)["']/i.test(blk);
+    const offMatch = blk.match(/<a:off\b[^>]*\bx\s*=\s*["'](-?\d+)["'][^>]*\by\s*=\s*["'](-?\d+)["']/i) ??
+      blk.match(/<a:off\b[^>]*\by\s*=\s*["'](-?\d+)["'][^>]*\bx\s*=\s*["'](-?\d+)["']/i);
+    let x = 0;
+    let y = isTitle ? -1 : 5_000_000 + seq * 1000;
+    if (offMatch) {
+      const xAttr = blk.match(/<a:off\b[^>]*\bx\s*=\s*["'](-?\d+)["']/i);
+      const yAttr = blk.match(/<a:off\b[^>]*\by\s*=\s*["'](-?\d+)["']/i);
+      if (xAttr) x = Number(xAttr[1]);
+      if (yAttr) y = Number(yAttr[1]);
+    }
+
+    let lines: string[] = [];
+    if (/<a:tbl\b/i.test(blk)) {
+      const rows = blk.match(/<a:tr\b[^>]*>[\s\S]*?<\/a:tr>/gi) ?? [];
+      for (const tr of rows) {
+        const cells = (tr.match(/<a:tc\b[^>]*>[\s\S]*?<\/a:tc>/gi) ?? [])
+          .map((tc) => extractDrawingMlParagraphs(tc).join(" ").trim())
+          .filter(Boolean);
+        if (cells.length > 0) lines.push(cells.join(" | "));
+      }
+    } else {
+      lines = extractDrawingMlParagraphs(blk);
+    }
+
+    if (lines.length > 0) {
+      blocks.push({ isTitle, y, x, order: seq++, lines });
+    }
+  }
+
+  for (const dXml of diagramXmls) {
+    const dLines = extractDrawingMlParagraphs(dXml);
+    if (dLines.length > 0) {
+      blocks.push({ isTitle: false, y: 3_500_000 + seq * 1000, x: 0, order: seq++, lines: dLines });
+    }
+  }
+
+  if (blocks.length === 0) {
+    return { paragraphs: extractDrawingMlParagraphs(slideXml) };
+  }
+
+  blocks.sort((a, b) => {
+    if (a.isTitle !== b.isTitle) return a.isTitle ? -1 : 1;
+    if (Math.abs(a.y - b.y) > 40_000) return a.y - b.y;
+    if (Math.abs(a.x - b.x) > 40_000) return a.x - b.x;
+    return a.order - b.order;
+  });
+
+  const explicitTitle = blocks.find((b) => b.isTitle)?.lines[0];
+  const allLines = blocks.flatMap((b) => b.lines);
+  return { titleCandidate: explicitTitle, paragraphs: allLines };
+}
+
+const SLIDE_PAGE_COUNTER_RE = /^\s*(?:slide\s*)?\d{1,3}(?:\s*\/\s*\d{1,3})?\s*$/i;
+
+/**
+ * Extract per-slide text + SmartArt + speaker notes from a PowerPoint (.pptx) OpenXML archive using JSZip.
+ * Automatically orders shapes top-to-bottom and strips repeated slide footers/page counters across >= 4-slide decks.
  */
 export async function parsePptx(
   data: ArrayBuffer,
@@ -185,25 +343,66 @@ export async function parsePptx(
 
   if (slideEntries.length > LIMITS.maxUnits) throw new Error("too_many_units");
 
-  const units: ParsedUnit[] = [];
+  interface RawSlideDraft {
+    slideNum: number;
+    titleCandidate?: string;
+    paragraphs: string[];
+    noteParagraphs: string[];
+  }
+
+  const drafts: RawSlideDraft[] = [];
+  const lineDeckFreq = new Map<string, number>();
   const total = Math.max(slideEntries.length, 1);
+
   for (let i = 0; i < slideEntries.length; i++) {
     const { name, slideNum } = slideEntries[i];
     const slideXml = (await zip.file(name)?.async("string")) ?? "";
-    const paragraphs = extractDrawingMlParagraphs(slideXml);
 
-    // Also check optional speaker notes for this slide
+    // Resolve any SmartArt diagramData linked to this slide
+    const relsXml = (await zip.file(`ppt/slides/_rels/slide${slideNum}.xml.rels`)?.async("string")) ?? "";
+    const diagTargets = [...relsXml.matchAll(/Target\s*=\s*["'](?:\.\.\/)?(diagrams\/data\d+\.xml)["']/gi)].map(
+      (rm) => `ppt/${rm[1]}`,
+    );
+    const diagramXmls = await Promise.all(diagTargets.map((p) => zip.file(p)?.async("string") ?? Promise.resolve("")));
+
+    const { titleCandidate, paragraphs: rawParas } = extractOrderedSlideParagraphs(slideXml, diagramXmls);
+    const paragraphs = rawParas.filter((ln) => !SLIDE_PAGE_COUNTER_RE.test(ln));
+
+    const seenInSlide = new Set<string>();
+    for (const ln of paragraphs) {
+      const key = ln.toLowerCase().replace(/\s+/g, " ").trim();
+      if (key.length >= 6 && !seenInSlide.has(key)) {
+        seenInSlide.add(key);
+        lineDeckFreq.set(key, (lineDeckFreq.get(key) ?? 0) + 1);
+      }
+    }
+
     const notesXml = (await zip.file(`ppt/notesSlides/notesSlide${slideNum}.xml`)?.async("string")) ?? "";
     const noteParagraphs = extractDrawingMlParagraphs(notesXml).filter(
-      (line) => !/^\d+$/.test(line.trim()), // ignore standalone slide number placeholder
+      (line) => !SLIDE_PAGE_COUNTER_RE.test(line.trim()),
     );
 
-    const firstLine = paragraphs[0] ?? "";
-    const hasDistinctTitle = firstLine.length >= 2 && firstLine.length <= 120 && paragraphs.length > 1;
+    drafts.push({ slideNum, titleCandidate, paragraphs, noteParagraphs });
+    onProgress?.(i + 1, total);
+  }
+
+  const repeatThreshold = drafts.length >= 4 ? Math.ceil(drafts.length * 0.45) : Infinity;
+  const units: ParsedUnit[] = [];
+
+  for (const d of drafts) {
+    const filtered = d.paragraphs.filter((ln) => {
+      const key = ln.toLowerCase().replace(/\s+/g, " ").trim();
+      if (d.titleCandidate && ln === d.titleCandidate) return true;
+      return (lineDeckFreq.get(key) ?? 0) < repeatThreshold;
+    });
+    const effective = filtered.length > 0 ? filtered : d.paragraphs;
+
+    const firstLine = d.titleCandidate ?? effective[0] ?? "";
+    const hasDistinctTitle = firstLine.length >= 2 && firstLine.length <= 120 && effective.length > 1;
     const slideTitle = hasDistinctTitle ? firstLine.replace(/^slide\s*\d+\s*[:.-]\s*/i, "").trim() : "";
-    const bodyLines = hasDistinctTitle ? paragraphs.slice(1) : paragraphs;
-    if (noteParagraphs.length > 0) {
-      bodyLines.push(`Ghi chú slide: ${noteParagraphs.join(" ")}`);
+    const bodyLines = hasDistinctTitle ? effective.filter((ln, idx) => !(idx === 0 && ln === firstLine)) : [...effective];
+    if (d.noteParagraphs.length > 0) {
+      bodyLines.push(`Ghi chú slide: ${d.noteParagraphs.join(" ")}`);
     }
 
     const bodyText = bodyLines.join("\n\n").trim() || firstLine;
@@ -211,11 +410,10 @@ export async function parsePptx(
       const idx = units.length + 1;
       units.push({
         index: idx,
-        label: slideTitle ? `Slide ${slideNum}: ${slideTitle}` : `Slide ${slideNum}`,
+        label: slideTitle ? `Slide ${d.slideNum}: ${slideTitle}` : `Slide ${d.slideNum}`,
         text: bodyText,
       });
     }
-    onProgress?.(i + 1, total);
   }
 
   const warnings: ParseWarning[] = units.length === 0 ? ["no_text"] : [];

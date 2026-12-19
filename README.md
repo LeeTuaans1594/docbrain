@@ -3,26 +3,26 @@
 **DocBrain** là nền tảng học tập chủ động (Active-Learning AI Studio) giúp học sinh, sinh viên biến tài liệu gốc (**PDF, Word `.docx`, Slide `.pptx`, Markdown, TXT** — tiếng Việt & tiếng Anh) thành hệ sinh thái ôn luyện khép kín, có trích dẫn trang đối chiếu 1 chạm và đồng nhất 100% chân lý kiến thức giữa mọi công cụ.
 
 ## ✨ Tính năng cốt lõi
-- **Đọc & Bóc tách Đa định dạng trên Web Worker:** Phân tích trực tiếp PDF, PPTX, MD/TXT và cấu trúc XML của Word (`.docx`) ngay trên trình duyệt, giữ chuẩn tiếng Việt NFC, bảng biểu, tab và dấu hiệu đáp án gốc (in đậm, gạch chân, tô màu) mà không tốn CPU server.
-- **Giải đề 3 Tầng & Luyện xoáy Vùng yếu (`Quiz`):** Tự động tách ngân hàng câu hỏi trắc nghiệm / Đúng–Sai / Tự luận trong đề cương, giải và đối chiếu pháp lý/học thuật độc lập, chấm bài thi thử, sinh câu hỏi vận dụng AI và xoáy riêng các trang/mục người học hay làm sai.
-- **Kiến thức Trọng tâm Phủ 100% Đề (`Concepts`):** Tổng hợp cẩm nang kiến thức theo chuyên đề kèm kiểm toán tự động phủ đủ mọi câu hỏi trong đề, hoặc chuyển thành Checklist hành động / Bộ quy tắc tiếng Anh tùy thể loại tài liệu.
-- **Hỏi đáp Hybrid RAG 2 Pha & Gia sư Socratic (`Chat`):** Kết hợp tìm kiếm ngữ nghĩa `pgvector` (768 chiều) với tìm kiếm từ khóa tiếng Việt 2 pha (`ts_rank_cd` + RRF), hỗ trợ hội thoại đa lượt, phạm vi *Chỉ bài này / Cả môn* và dẫn dắt từng bước kiểu Socratic.
-- **Thẻ nhớ Chủ động SM-2 & Nước rút 48h (`Flashcards`):** Tự động sinh bộ thẻ thích ứng, tạo thẻ 1 chạm khi bôi đen văn bản, bắt buộc nhớ chủ động trước khi tự chấm, hỗ trợ cả lịch ôn dài hạn **SM-2** lẫn lịch **Nước rút 48h** (`10 phút · 1 giờ · 6 giờ · 1 ngày`) trước kỳ thi và xuất CSV/Anki.
-- **Tóm tắt Đa cấp, Sơ đồ Tư duy, So sánh Đa bài & Xuất Đề cương:** Tóm tắt 3 cấp độ tức thì, sơ đồ cây tương tác, đối chiếu song song 2 tài liệu cùng môn và xuất trọn bộ đề cương (`.md` / In PDF).
-- **Mạng Nơ-ron Đa nhiệm Tự Huấn luyện `DocBrain-Net` (`Int8` · `< 1ms` · `0` Token) & Chi phí `$0`:** Nhúng trực tiếp mô hình mạng nơ-ron đa nhiệm lượng tử hóa `Int8` **`DocBrain-Net` (`332.7 KB`)** phân tích đồng thời 10 chuyên ngành, 6 thể loại cấu trúc, lọc nhiễu Shannon Entropy, chấm điểm 6 vai trò câu sư phạm và ánh xạ vector song ngữ 768 chiều (có cửa sổ chẩn đoán trực tiếp **`DocBrain-Net`** ngay trên từng tài liệu + chế độ **Tự chủ Hoàn toàn `0`-Token** trong Cài đặt), kết hợp phân tầng Gemini, Circuit Breaker, cache `SHA-256` và khóa cá nhân `HttpOnly` BYOK.
+- **Đọc & Bóc tách Học liệu Đa định dạng trên Web Worker:** Phân tích trực tiếp PDF (kể cả bố cục 2 cột), Slide PowerPoint (`.pptx` sắp xếp khung chữ từ trên xuống, đọc SmartArt và tự khử dòng chân trang lặp), Markdown/TXT (tự phục hồi phông chữ TCVN3 `.VnTime` cũ) và Word (`.docx` giữ nguyên bảng biểu, công thức `<m:oMath>` và đáp án tô màu/in đậm/gạch chân) ngay trên trình duyệt.
+- **Giải đề 3 Tầng, Chỉnh Đáp án 1 Chạm & Luyện xoáy Vùng yếu (`Quiz`):** Tự động tách câu hỏi trắc nghiệm / Đúng–Sai / Tự luận trong đề cương, giải & kiểm chứng câu chưa có đáp án, cho phép người học chỉnh lại đáp án chuẩn 1 chạm (đồng bộ sang mọi công cụ) và tạo đề xoáy riêng phần hay sai.
+- **Kiến thức Trọng tâm Phủ 100% Đề (`Concepts`):** Hệ thống hóa đầy đủ quy tắc, mốc số liệu và bẫy dễ nhầm bao phủ toàn bộ câu hỏi trong đề; hỗ trợ tự diễn đạt lại để kiểm tra độ hiểu.
+- **Hỏi đáp Kèm Trích dẫn Trang & Gia sư Socratic (`Chat`):** Kết hợp tìm kiếm ngữ nghĩa `pgvector` với tìm kiếm từ khóa tiếng Việt 2 pha, hỗ trợ hội thoại đa lượt, phạm vi *Chỉ bài này / Cả môn* và cuộn mượt tới đúng `[Trang N / Slide N]`.
+- **Thẻ nhớ Chủ động SM-2 & Nước rút 48h (`Flashcards`):** Tự động tạo thẻ ôn tập, tạo thẻ 1 chạm khi bôi đen văn bản, ẩn nút chấm trước khi lật thẻ và hỗ trợ cả lịch **SM-2** dài hạn lẫn lịch **Nước rút 48h** sát ngày thi.
+- **Tóm tắt 3 Cấp độ, Sơ đồ Tư duy, Đối chiếu Tài liệu & Xuất Đề cương:** Đồng nhất 100% kiến thức chuẩn giữa mọi màn hình và xuất trọn bộ Đề cương ôn tập (`.md` / In PDF).
+- **Mô hình Học máy Cục bộ (`scikit-learn` · `< 1ms` · `0` Token) & Bền vững Mùa thi:** Huấn luyện mô hình phân loại văn bản `TfidfVectorizer + LogisticRegression` bằng `scikit-learn` (đối sánh 5 thuật toán qua `5-Fold CV` và tập kiểm thử thực tế ngoài tự nhiên) để tự nhận diện loại học liệu, lọc bỏ ~50% tiêu đề lặp/câu thừa trước khi gửi AI và duy trì chế độ trích xuất `0`-Token khi hết hạn mức API.
 
 ## 🛠️ Công nghệ
 | Lớp | Công nghệ |
 |---|---|
 | **Frontend & Server** | Next.js 16 (App Router, React 19, Server Actions & Streaming Route Handlers), TypeScript, Tailwind CSS v4 |
 | **Cơ sở dữ liệu & Auth** | Supabase (PostgreSQL + `pgvector` HNSW + Full-Text Search + Row-Level Security) |
-| **Mô hình ML Tự chủ & AI** | Mạng nơ-ron đa nhiệm lượng tử hóa `Int8` **`DocBrain-Net`** (`1208 -> 96 ReLU` Macro Multi-Task + `806 -> 48 ReLU` Micro Salience + 768d Bilingual Projection) + Google Gemini / Local SLM (`LlmPort`) |
+| **Học máy & AI** | Python `scikit-learn` (`TfidfVectorizer` + đặc trưng cấu trúc + `LogisticRegression` xuất trọng số tuyến tính `< 1ms`) + Google Gemini (`LlmPort` + Circuit Breaker + `SHA-256` Cache + `HttpOnly` BYOK) |
 | **Kiểm thử** | Vitest, PGlite (kiểm thử SQL/RLS thực), Playwright, Pytest |
 
 ## 📁 Cấu trúc mã nguồn
 ```text
 web/   Ứng dụng Next.js 16 (src/app, src/features, src/server, supabase/migrations, tests)
-ml/    Pipeline huấn luyện, hiệu chuẩn Temperature Scaling & lượng tử hóa Int8 cho mô hình DocBrain-Net
+ml/    Pipeline huấn luyện & đánh giá mô hình phân loại học liệu bằng scikit-learn
 ```
 
 ## 🚀 Chạy môi trường phát triển (Local)

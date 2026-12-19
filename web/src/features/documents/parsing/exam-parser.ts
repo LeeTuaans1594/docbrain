@@ -16,6 +16,8 @@ interface RawOptionSlice {
   letterIdx: number;
   text: string;
   flags: Uint8Array;
+  /** Formatting flags on the option prefix itself (`A.`, `B.`, `(C)`) for prefix-only marked exams. */
+  markerFlags?: Uint8Array;
   inlineMarked: boolean;
 }
 
@@ -211,6 +213,38 @@ function detectMarkedOptionIndices(options: RawOptionSlice[]): {
     }
   }
 
+  // Second pass: prefix-only formatting (e.g. teacher bolded/reddened/underlined ONLY `B.` while body text is normal)
+  const prefixStats = options.map((opt) => {
+    const mf = opt.markerFlags;
+    if (!mf || mf.length === 0) return { highlight: 0, color: 0, underline: 0, bold: 0 };
+    let hl = 0;
+    let col = 0;
+    let ul = 0;
+    let bd = 0;
+    for (let i = 0; i < mf.length; i++) {
+      const f = mf[i]!;
+      if (f & STYLE_HIGHLIGHT) hl++;
+      if (f & STYLE_COLOR) col++;
+      if (f & STYLE_UNDERLINE) ul++;
+      if (f & STYLE_BOLD) bd++;
+    }
+    const denom = Math.max(mf.length, 1);
+    return { highlight: hl / denom, color: col / denom, underline: ul / denom, bold: bd / denom };
+  });
+
+  for (const ch of channels) {
+    const winners: number[] = [];
+    let losers = 0;
+    for (let i = 0; i < prefixStats.length; i++) {
+      const val = prefixStats[i]![ch.key];
+      if (val >= 0.4) winners.push(i);
+      if (val <= 0.1) losers++;
+    }
+    if (winners.length >= 1 && winners.length < options.length && losers >= 1) {
+      return { indices: winners, signal: ch.signal };
+    }
+  }
+
   return {};
 }
 
@@ -378,6 +412,7 @@ export function extractExamBankFromParagraphs(paragraphs: StyledParagraph[]): Ex
           letterIdx: hit.letterIdx,
           text: rawSlice,
           flags: b.stemFirstFlags.subarray(flagStart, flagStart + rawSlice.length),
+          markerFlags: b.stemFirstFlags.subarray(hit.markerStart, hit.bodyStart),
           inlineMarked: hit.inlineMarked,
         });
       }
@@ -421,6 +456,7 @@ export function extractExamBankFromParagraphs(paragraphs: StyledParagraph[]): Ex
             letterIdx: hit.letterIdx,
             text: rawSlice,
             flags: ep.flags.subarray(flagStart, flagStart + rawSlice.length),
+            markerFlags: ep.flags.subarray(hit.markerStart, hit.bodyStart),
             inlineMarked: hit.inlineMarked,
           });
         }

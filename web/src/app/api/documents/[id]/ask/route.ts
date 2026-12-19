@@ -6,6 +6,8 @@ import { prepareAnswer } from "@/features/chat/service";
 import { log } from "@/server/logger";
 import { statusOf } from "@/server/retry";
 
+export const maxDuration = 60;
+
 /**
  * POST /api/documents/:id/ask — streams NDJSON events:
  *   {"type":"sources","sources":[...]}  then  {"type":"delta","text":"..."}*  then  {"type":"done"} | {"type":"error"}

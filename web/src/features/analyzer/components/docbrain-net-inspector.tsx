@@ -8,17 +8,17 @@ import { cn } from "@/lib/utils";
 
 const ARCHETYPE_STRATEGY_VI: Record<DocArchetypeSlug, string> = {
   exam_questions:
-    "Tự động bật Giải đề 3 tầng, Bảng chân lý đáp án đồng nhất 6 công cụ & Cẩm nang phủ 100% câu hỏi.",
+    "Tự động bật Giải đề 3 tầng, đồng bộ đáp án chuẩn sang mọi công cụ và tạo Trọng tâm phủ 100% câu hỏi.",
   textbook_monograph:
-    "Ưu tiên trích xuất hệ thống khái niệm cốt lõi, định lý nền tảng và thẻ nhớ ôn tập dài hạn SM-2.",
+    "Ưu tiên rút trích khái niệm nền tảng, định lý chính và bộ thẻ nhớ ôn tập dài hạn.",
   lecture_slides:
-    "Liên kết các gạch đầu dòng rời rạc giữa các Slide thành mạch kiến thức hoàn chỉnh kèm ví dụ.",
+    "Tự động khử dòng tiêu đề lặp ở chân slide và kết nối các gạch đầu dòng rời rạc thành mạch bài giảng hoàn chỉnh.",
   stem_technical:
-    "Bảo toàn nghiêm ngặt ký hiệu công thức toán, độ phức tạp thuật toán, đoạn mã nguồn và điều kiện biên.",
+    "Giữ nguyên ký hiệu công thức toán, độ phức tạp thuật toán, đoạn mã nguồn và điều kiện áp dụng.",
   policy_handbook:
-    "Chuyển hóa quy chế/văn bản thành Checklist các bước thực hiện tuần tự, mốc thời hạn và hồ sơ cần nộp.",
+    "Chuyển quy chế/hướng dẫn thành danh sách bước thực hiện tuần tự, mốc thời hạn và hồ sơ cần chuẩn bị.",
   study_notes:
-    "Hệ thống hóa nhanh ghi chú cá nhân thành sơ đồ tư duy và bộ câu hỏi tự kiểm tra lỗ hổng kiến thức.",
+    "Hệ thống hóa nhanh ghi chú cá nhân thành sơ đồ tư duy và câu hỏi tự kiểm tra lỗ hổng.",
 };
 
 interface Props {
@@ -44,11 +44,11 @@ export function DocBrainNetInspector({ documentId, report }: Props) {
         type="button"
         onClick={() => setOpen(true)}
         data-testid="docbrain-net-trigger"
-        title="Xem chẩn đoán tài liệu trực tiếp bởi mạng nơ-ron đa nhiệm DocBrain-Net (0 token)"
+        title="Xem kết quả phân tích cấu trúc & lọc câu trọng tâm bằng mô hình Học máy cục bộ"
         className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/30 bg-primary/10 px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/18"
       >
         <Cpu className="size-3.5 shrink-0" aria-hidden />
-        <span>DocBrain-Net</span>
+        <span>Phân tích AI</span>
       </button>
 
       {open && (
@@ -64,7 +64,6 @@ export function DocBrainNetInspector({ documentId, report }: Props) {
             className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-card p-4 text-card-foreground shadow-xl sm:p-5"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Header */}
             <div className="flex items-start justify-between gap-3 border-b border-border/70 pb-3.5">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -73,24 +72,24 @@ export function DocBrainNetInspector({ documentId, report }: Props) {
                     className="flex items-center gap-1.5 text-base font-bold tracking-tight text-foreground"
                   >
                     <Cpu className="size-4.5 shrink-0 text-primary" aria-hidden />
-                    <span>Chẩn đoán AI: {report.modelName}</span>
+                    <span>Phân tích Cấu trúc &amp; Lọc Trọng tâm Học liệu</span>
                   </h2>
                   <span
                     data-testid="docbrain-net-latency-badge"
                     className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
                   >
-                    Int8 Neural · {report.inferenceMs}ms · 0 Token
+                    ~{report.perSentenceMs}ms/câu · {report.inferenceMs}ms toàn bài · 0 Token
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Mạng nơ-ron đa nhiệm tự huấn luyện phân tích đồng thời chuyên ngành, cấu trúc học liệu và vai trò sư phạm từng câu.
+                  Mô hình Học máy tự huấn luyện giúp nhận diện đúng dạng tài liệu và lọc bỏ nội dung rườm rà trước khi ôn tập.
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label="Đóng bảng chẩn đoán AI"
+                aria-label="Đóng bảng phân tích tài liệu"
                 title="Đóng (Esc)"
                 data-testid="docbrain-net-close"
                 className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border/80 bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -99,16 +98,13 @@ export function DocBrainNetInspector({ documentId, report }: Props) {
               </button>
             </div>
 
-            {/* Level 1: Macro Multi-Task Heads (Domain + OOD & Structural Archetype) */}
             <div className="mt-3.5 grid gap-3 sm:grid-cols-2">
               <div className="min-w-0 space-y-2.5 rounded-xl border border-border/80 bg-background/70 p-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-muted-foreground">
-                    Nhánh 1A · Chuyên ngành &amp; Lọc nhiễu OOD
-                  </span>
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                  <span className="text-xs font-semibold text-muted-foreground">Nhóm môn học nhận diện</span>
+                  <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                     <ShieldCheck className="size-3.5" aria-hidden />
-                    H={report.entropy.toFixed(2)}
+                    {report.isOodNoise ? "Ngoài luồng học tập" : "Học liệu hợp lệ"}
                   </span>
                 </div>
 
@@ -137,9 +133,7 @@ export function DocBrainNetInspector({ documentId, report }: Props) {
               <div className="flex min-w-0 flex-col justify-between space-y-2.5 rounded-xl border border-border/80 bg-background/70 p-3.5">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-muted-foreground">
-                      Nhánh 1B · Thể loại Cấu trúc Học liệu
-                    </span>
+                    <span className="text-xs font-semibold text-muted-foreground">Dạng học liệu &amp; Chiến lược ôn</span>
                     <span className="shrink-0 font-mono text-[11px] font-semibold text-primary">
                       {report.archetypeConfidencePct.toFixed(1)}%
                     </span>
@@ -153,20 +147,19 @@ export function DocBrainNetInspector({ documentId, report }: Props) {
                 </div>
 
                 <div className="flex items-center justify-between rounded-lg bg-muted/60 px-2.5 py-1.5 text-[11px] text-muted-foreground">
-                  <span>Tỷ lệ lọc câu xã giao / trình bày:</span>
+                  <span>Đã lọc nội dung phụ / tiêu đề lặp:</span>
                   <span className="font-mono font-semibold text-foreground">{report.boilerplateRatioPct}%</span>
                 </div>
               </div>
             </div>
 
-            {/* Level 2: Micro Pedagogical Sentence Salience Breakdown */}
             <div className="mt-3.5 space-y-2.5 rounded-xl border border-border/80 bg-background/70 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-foreground">
-                  Tầng 2 · Phân bố 6 Vai trò Câu Sư phạm ({report.totalSentencesScanned} câu đại diện)
+                  Phân loại câu trọng tâm ({report.totalSentencesScanned} câu đại diện)
                 </span>
-                <span className="font-mono text-[11px] text-muted-foreground">
-                  Nén giữ điều luật &amp; công thức cuối trang
+                <span className="text-[11px] text-muted-foreground">
+                  Giữ nguyên quy tắc &amp; công thức ở cuối chương dài
                 </span>
               </div>
 
@@ -187,29 +180,26 @@ export function DocBrainNetInspector({ documentId, report }: Props) {
               </div>
             </div>
 
-            {/* Top Extracted High-Salience Rules/Traps with 1-Click Jump to Reader */}
             {report.topHighlights.length > 0 && (
               <div className="mt-3.5 space-y-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                   <Sparkles className="size-3.5 text-primary" aria-hidden />
-                  <span>Top câu trọng tâm điểm cao nhất (bấm để mở đối chiếu trên khung đọc)</span>
+                  <span>Câu trọng tâm nổi bật (bấm để mở đúng trang trên khung đọc)</span>
                 </div>
                 <div className="space-y-2">
                   {report.topHighlights.map((item, idx) => (
                     <Link
                       key={`${item.unitIndex}-${idx}`}
-                      href={`/app/documents/${documentId}?u=${item.unitIndex}&q=${encodeURIComponent(item.text.slice(0, 88))}`}
+                      href={`/app/documents/${documentId}?u=${item.unitIndex}&q=${encodeURIComponent(item.text.slice(0, 80))}`}
                       onClick={() => setOpen(false)}
-                      data-testid={`docbrain-net-highlight-${idx}`}
-                      className="group block rounded-xl border border-border/80 bg-background/70 p-3 transition-colors hover:border-primary/45 hover:bg-primary/[0.04]"
+                      className="group block rounded-xl border border-border/80 bg-background/80 p-3 transition-colors hover:border-primary/40 hover:bg-primary/5"
                     >
-                      <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
-                        <span className="inline-flex items-center rounded-md bg-primary/12 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                      <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+                        <span className="rounded-md bg-primary/10 px-2 py-0.5 font-semibold text-primary">
                           {item.roleLabelVi}
                         </span>
-                        <span className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-muted-foreground group-hover:text-primary">
-                          [{item.unitLabel}] · Điểm {item.utilityScore.toFixed(2)}
-                          <ArrowUpRight className="size-3" aria-hidden />
+                        <span className="inline-flex items-center gap-1 font-mono text-muted-foreground group-hover:text-primary">
+                          {item.unitLabel} <ArrowUpRight className="size-3" aria-hidden />
                         </span>
                       </div>
                       <p className="line-clamp-2 text-xs leading-relaxed text-foreground">{item.text}</p>
@@ -218,6 +208,17 @@ export function DocBrainNetInspector({ documentId, report }: Props) {
                 </div>
               </div>
             )}
+
+            <details className="mt-3.5 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-[11px] text-muted-foreground">
+              <summary className="cursor-pointer font-medium text-foreground/85">
+                Thông tin mô hình Học máy cục bộ (dành cho kiểm định kỹ thuật)
+              </summary>
+              <p className="mt-1.5 leading-relaxed">
+                Mô hình: <b>{report.modelName} ({report.version})</b> — huấn luyện bằng{" "}
+                <code>scikit-learn</code> (<code>TfidfVectorizer</code> unigram/bigram + đặc trưng cấu trúc trang +{" "}
+                <code>LogisticRegression L2</code>), suy luận trực tiếp trên trình duyệt/server với 0 Token API.
+              </p>
+            </details>
           </div>
         </div>
       )}

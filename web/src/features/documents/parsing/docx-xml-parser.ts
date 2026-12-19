@@ -1,4 +1,4 @@
-import { basicClean } from "@/lib/text-normalize";
+import { basicClean, convertLegacyTcvn3IfDetected } from "@/lib/text-normalize";
 import type { ParsedUnit } from "../types";
 
 export const STYLE_BOLD = 1;
@@ -70,6 +70,22 @@ function extractHeadingStyleIds(stylesXml: string): Set<string> {
   return ids;
 }
 
+function extractMathText(xml: string): string {
+  // Collapse XML indentation whitespace between OMML tags first so inline equations stay on one line
+  let cur = xml.replace(/>\s+</g, "><");
+  for (let pass = 0; pass < 4; pass++) {
+    const prev = cur;
+    cur = cur
+      .replace(/<m:f\b[^>]*>[\s\S]*?<m:num\b[^>]*>([\s\S]*?)<\/m:num>[\s\S]*?<m:den\b[^>]*>([\s\S]*?)<\/m:den>[\s\S]*?<\/m:f>/gi, "($1)/($2)")
+      .replace(/<m:sSup\b[^>]*>[\s\S]*?<m:e\b[^>]*>([\s\S]*?)<\/m:e>[\s\S]*?<m:sup\b[^>]*>([\s\S]*?)<\/m:sup>[\s\S]*?<\/m:sSup>/gi, "$1^$2")
+      .replace(/<m:sSub\b[^>]*>[\s\S]*?<m:e\b[^>]*>([\s\S]*?)<\/m:e>[\s\S]*?<m:sub\b[^>]*>([\s\S]*?)<\/m:sub>[\s\S]*?<\/m:sSub>/gi, "$1_$2")
+      .replace(/<m:rad\b[^>]*>[\s\S]*?<m:e\b[^>]*>([\s\S]*?)<\/m:e>[\s\S]*?<\/m:rad>/gi, "sqrt($1)");
+    if (cur === prev) break;
+  }
+  const stripped = cur.replace(/<[^>]+>/g, "");
+  return decodeXmlEntities(stripped).normalize("NFC").replace(/\s+/g, " ").trim();
+}
+
 function parseParagraphRuns(pXml: string, headingStyleIds: Set<string>): {
   text: string;
   flags: Uint8Array;
@@ -88,7 +104,7 @@ function parseParagraphRuns(pXml: string, headingStyleIds: Set<string>): {
     }
   }
 
-  // Strip paragraph properties and deleted track-change blocks before scanning runs
+  // Strip paragraph properties and deleted track-change blocks before scanning runs & inline OMML equations
   const bodyXml = pXml
     .replace(/<w:pPr\b[^>]*>[\s\S]*?<\/w:pPr>/gi, "")
     .replace(/<w:del\b[^>]*>[\s\S]*?<\/w:del>/gi, "");
@@ -96,8 +112,19 @@ function parseParagraphRuns(pXml: string, headingStyleIds: Set<string>): {
   const chunks: string[] = [];
   const masks: number[] = [];
 
-  const runMatches = bodyXml.match(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/gi) ?? [];
-  for (const rXml of runMatches) {
+  const segmentRe = /<m:oMath\b[^>]*>[\s\S]*?<\/m:oMath>|<w:r\b[^>]*>[\s\S]*?<\/w:r>/gi;
+  let segMatch: RegExpExecArray | null;
+  while ((segMatch = segmentRe.exec(bodyXml)) !== null) {
+    const rXml = segMatch[0];
+    if (/^<m:oMath\b/i.test(rXml)) {
+      const mathExpr = extractMathText(rXml);
+      if (mathExpr) {
+        chunks.push(mathExpr);
+        masks.push(0);
+      }
+      continue;
+    }
+
     let mask = 0;
     const rPrMatch = rXml.match(/<w:rPr\b[^>]*>([\s\S]*?)<\/w:rPr>/i);
     if (rPrMatch) {
@@ -120,8 +147,13 @@ function parseParagraphRuns(pXml: string, headingStyleIds: Set<string>): {
       if (shdMatch && isNonWhiteShading(shdMatch[1]!)) {
         mask |= STYLE_HIGHLIGHT;
       }
-      const colorMatch = rPr.match(/<w:color\b[^>]*w:val\s*=\s*["']([^"']+)["']/i);
-      if (colorMatch && isAccentAnswerColor(colorMatch[1]!)) {
+      const colorTag = rPr.match(/<w:color\b[^>]*\/?>/i)?.[0] ?? "";
+      const colorVal = colorTag.match(/w:val\s*=\s*["']([^"']+)["']/i)?.[1];
+      const themeCol = colorTag.match(/w:themeColor\s*=\s*["']([^"']+)["']/i)?.[1];
+      if (
+        (colorVal && isAccentAnswerColor(colorVal)) ||
+        (themeCol && /^(?:accent[1-6]|hyperlink)$/i.test(themeCol) && colorVal !== "000000")
+      ) {
         mask |= STYLE_COLOR;
       }
     }
@@ -129,6 +161,7 @@ function parseParagraphRuns(pXml: string, headingStyleIds: Set<string>): {
     const rInner = rXml.replace(/<w:rPr\b[^>]*>[\s\S]*?<\/w:rPr>/gi, "");
     const tokenRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>|<w:tab\b[^>]*\/?>|<w:br\b[^>]*\/?>|<w:cr\b[^>]*\/?>/gi;
     let tok: RegExpExecArray | null;
+    let emittedRunText = false;
     while ((tok = tokenRe.exec(rInner)) !== null) {
       let piece = "";
       if (tok[1] !== undefined) {
@@ -139,21 +172,29 @@ function parseParagraphRuns(pXml: string, headingStyleIds: Set<string>): {
         piece = "\n";
       }
       if (piece) {
+        emittedRunText = true;
         chunks.push(piece);
         masks.push(mask);
       }
     }
+    if (!emittedRunText && /<(?:w:drawing|v:imagedata|w:object)\b/i.test(rInner)) {
+      chunks.push(" [Hình/Công thức] ");
+      masks.push(0);
+    }
   }
 
-  const text = chunks.join("").replace(/\u00A0/g, " ");
+  const rawJoined = chunks.join("").replace(/\u00A0/g, " ");
+  const text = convertLegacyTcvn3IfDetected(rawJoined);
   const flags = new Uint8Array(text.length);
-  let offset = 0;
-  for (let i = 0; i < chunks.length; i++) {
-    const len = chunks[i]!.length;
-    if (masks[i]! !== 0) {
-      flags.fill(masks[i]!, offset, offset + len);
+  if (text.length === rawJoined.length) {
+    let offset = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      const len = chunks[i]!.length;
+      if (masks[i]! !== 0) {
+        flags.fill(masks[i]!, offset, offset + len);
+      }
+      offset += len;
     }
-    offset += len;
   }
 
   return { text, flags, isHeading };
