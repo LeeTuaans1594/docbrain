@@ -141,7 +141,7 @@ function DesktopSidebar({ pathname }: { pathname: string }) {
                   "flex min-h-9 items-center gap-2.5 rounded-xl py-2 text-[13.5px] whitespace-nowrap transition-all",
                   collapsed ? "justify-center px-2" : "px-3",
                   active
-                    ? "bg-card font-semibold text-primary shadow-2xs ring-1 ring-sidebar-border"
+                    ? "bg-card font-semibold text-primary shadow-2xs ring-1 ring-sidebar-border dark:bg-[#1D2340] dark:text-[#C7CEFF] dark:shadow-none dark:ring-[#8B95FF]/25"
                     : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground",
                 )}
               >
@@ -177,7 +177,7 @@ function DesktopSidebar({ pathname }: { pathname: string }) {
                         "flex min-h-9 w-full items-center gap-2.5 rounded-xl py-2 text-left text-[13.5px] whitespace-nowrap transition-all",
                         collapsed ? "justify-center px-2" : "px-3",
                         active
-                          ? "bg-primary font-medium text-primary-foreground shadow-xs"
+                          ? "bg-primary font-medium text-primary-foreground shadow-xs dark:bg-[#23294A] dark:text-[#D5DBFF] dark:shadow-none dark:ring-1 dark:ring-[#8B95FF]/35"
                           : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground",
                       )}
                     >

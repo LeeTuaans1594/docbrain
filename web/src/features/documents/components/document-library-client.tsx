@@ -76,7 +76,7 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
   return (
     <div className="space-y-3.5" data-testid="library-filter-container">
       {/* Search + Dynamic Domain Filter Bar (built purely from existing documents) */}
-      <div className="space-y-2.5 rounded-xl border bg-card p-3 shadow-2xs">
+      <div className="space-y-2.5 rounded-2xl border border-border/75 bg-card p-3 studio-card">
         <div className="relative">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
@@ -171,7 +171,7 @@ export function DocumentLibraryClient({ items }: { items: LibraryItem[] }) {
         </Card>
       ) : (
         <ul
-          className="divide-y divide-border/75 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-2xs"
+          className="divide-y divide-border/75 overflow-hidden rounded-2xl border border-border/75 bg-card studio-card"
           data-testid="library-list"
         >
           {filtered.map(({ doc: d, classification }) => {

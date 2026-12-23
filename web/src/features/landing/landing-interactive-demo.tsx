@@ -17,7 +17,7 @@ interface DemoPreset {
 const PRESETS: DemoPreset[] = [
   {
     id: "slides",
-    tabLabel: "Slide Bài giảng",
+    tabLabel: "Slide",
     title: "Bài giảng Hệ quản trị Cơ sở dữ liệu.pptx",
     units: [
       {
@@ -39,7 +39,7 @@ const PRESETS: DemoPreset[] = [
   },
   {
     id: "exam",
-    tabLabel: "Đề cương Trắc nghiệm",
+    tabLabel: "Đề cương",
     title: "Đề cương Ôn tập Pháp luật & An ninh mạng.docx",
     units: [
       {
@@ -51,7 +51,7 @@ const PRESETS: DemoPreset[] = [
   },
   {
     id: "custom",
-    tabLabel: "Dán thử bài của bạn",
+    tabLabel: "Dán thử",
     title: "Văn bản học tập tự chọn",
     units: [],
   },
@@ -80,11 +80,11 @@ export function LandingInteractiveDemo() {
   return (
     <div
       data-testid="landing-interactive-demo"
-      className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-lg shadow-black/[0.03] dark:shadow-black/30 lg:col-span-6"
+      className="overflow-hidden rounded-2xl border border-border/80 bg-card studio-card lg:col-span-6"
       aria-label="Khung dùng thử phân tích tài liệu trực tiếp không cần đăng nhập"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/45 px-3.5 py-2.5 text-xs">
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Chọn mẫu tài liệu dùng thử">
+      <div className="flex items-center justify-between gap-2 overflow-x-auto border-b border-border/70 bg-muted/45 px-3.5 py-2.5 text-xs">
+        <div className="flex shrink-0 items-center gap-1" role="tablist" aria-label="Chọn mẫu tài liệu dùng thử">
           {PRESETS.map((p) => {
             const active = p.id === activeId;
             return (
@@ -111,7 +111,7 @@ export function LandingInteractiveDemo() {
           })}
         </div>
 
-        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
           <Cpu className="size-3" aria-hidden />
           {interacted ? `${report.inferenceMs}ms` : "<2ms"} · 0 Token
         </span>
@@ -146,24 +146,24 @@ export function LandingInteractiveDemo() {
           </div>
         )}
 
-        <div className="grid gap-2.5 sm:grid-cols-3">
-          <div className="rounded-xl border border-border/70 bg-muted/30 p-2.5 text-xs">
-            <span className="block text-[11px] text-muted-foreground">Môn học nhận diện</span>
+        <div className="grid items-stretch gap-2.5 sm:grid-cols-3">
+          <div className="min-w-0 rounded-xl border border-border/70 bg-muted/30 p-2.5 text-xs">
+            <span className="block truncate text-[11px] text-muted-foreground">Môn học nhận diện</span>
             <span className="mt-0.5 block truncate font-semibold text-foreground" data-testid="landing-demo-domain">
               {report.domainIcon} {report.domainLabelVi}
             </span>
           </div>
-          <div className="rounded-xl border border-border/70 bg-muted/30 p-2.5 text-xs">
-            <span className="block text-[11px] text-muted-foreground">Chiến lược tự chọn</span>
+          <div className="min-w-0 rounded-xl border border-border/70 bg-muted/30 p-2.5 text-xs">
+            <span className="block truncate text-[11px] text-muted-foreground">Chiến lược tự chọn</span>
             <span className="mt-0.5 block truncate font-semibold text-primary" data-testid="landing-demo-archetype">
               {report.archetypeLabelVi}
             </span>
           </div>
-          <div className="rounded-xl border border-border/70 bg-muted/30 p-2.5 text-xs">
-            <span className="block text-[11px] text-muted-foreground">Lọc nội dung rườm rà</span>
-            <span className="mt-0.5 inline-flex items-center gap-1 font-mono font-semibold text-emerald-700 dark:text-emerald-300">
-              <CheckCircle2 className="size-3.5" aria-hidden />
-              Đã lọc {report.boilerplateRatioPct}% câu phụ
+          <div className="min-w-0 rounded-xl border border-border/70 bg-muted/30 p-2.5 text-xs">
+            <span className="block truncate text-[11px] text-muted-foreground">Lọc nội dung rườm rà</span>
+            <span className="mt-0.5 inline-flex max-w-full items-center gap-1 font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">Lọc {report.boilerplateRatioPct}% nhiễu</span>
             </span>
           </div>
         </div>

@@ -46,31 +46,37 @@ const STEPS = [
 const FEATURES = [
   {
     icon: BookOpenCheck,
+    tintClass: "bg-primary/10 text-primary",
     title: "Giải đề 3 tầng & Chỉnh đáp án 1 chạm",
     text: "Bắt chuẩn đáp án tô màu/in đậm/gạch chân trong đề Word, tự giải & kiểm chứng câu chưa có đáp án, hỗ trợ tự chỉnh đáp án chuẩn và luyện xoáy câu sai.",
   },
   {
     icon: Lightbulb,
+    tintClass: "bg-amber-500/12 text-amber-700 dark:text-amber-400",
     title: "Kiến thức trọng tâm phủ đủ đề thi",
     text: "Hệ thống hóa đầy đủ quy tắc, công thức, mốc số liệu và bẫy dễ nhầm bao phủ toàn bộ câu hỏi trong đề; hỗ trợ tự diễn đạt lại để kiểm tra độ hiểu.",
   },
   {
     icon: MessageSquareQuote,
+    tintClass: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-400",
     title: "Hỏi đáp kèm dẫn chứng từng trang/slide",
     text: "Mỗi câu trả lời đều gắn nút [Trang N] / [Slide N] cuộn mượt và tô vàng đoạn gốc; bôi đen đoạn bất kỳ trên khung đọc để hỏi nhanh hoặc tạo thẻ nhớ.",
   },
   {
     icon: Layers,
+    tintClass: "bg-sky-500/12 text-sky-700 dark:text-sky-400",
     title: "Thẻ nhớ Chủ động & Nước rút 48h",
     text: "Ẩn nút chấm điểm trước khi lật thẻ để rèn trí nhớ chủ động; chuyển linh hoạt giữa lịch ôn dài hạn cả học kỳ và lịch Nước rút 48h sát ngày thi.",
   },
   {
     icon: GitBranch,
+    tintClass: "bg-violet-500/12 text-violet-700 dark:text-violet-400",
     title: "Tóm tắt 3 cấp độ & Sơ đồ tư duy",
     text: "Thống nhất 100% kiến thức chuẩn với đề đã giải; xem nhanh bản đọc lướt 30 giây, tóm tắt theo từng chương/slide hoặc sơ đồ cây trực quan.",
   },
   {
     icon: Columns3,
+    tintClass: "bg-rose-500/12 text-rose-700 dark:text-rose-400",
     title: "Đối chiếu học liệu & Xuất Đề cương in ấn",
     text: "So sánh nhanh nhiều tài liệu cùng môn và xuất trọn bộ Đề cương ôn tập (Ghi chú + Trọng tâm + Đề đã giải + Thẻ nhớ) ra tệp Markdown hoặc bản in PDF.",
   },
@@ -113,9 +119,9 @@ export default function LandingPage() {
               <span className="truncate">Không gian ôn tập thông minh cho sinh viên đại học</span>
             </div>
 
-            <h1 className="text-balance text-3xl font-bold leading-[1.14] tracking-tight text-foreground sm:text-5xl">
+            <h1 className="font-serif text-balance text-3xl font-semibold leading-[1.16] tracking-tight text-foreground sm:text-[46px]">
               <span>Biến Slide, Đề cương &amp; Giáo trình thành </span>
-              <span className="text-primary underline decoration-primary/30 decoration-2 underline-offset-6">
+              <span className="italic text-primary">
                 bộ học liệu ôn thi chuẩn xác.
               </span>
             </h1>
@@ -155,7 +161,7 @@ export default function LandingPage() {
         <section className="border-y border-border/70 bg-muted/30 py-14" aria-labelledby="how-it-works-heading">
           <div className="mx-auto max-w-6xl space-y-8 px-4 sm:px-6">
             <div className="max-w-2xl space-y-2">
-              <h2 id="how-it-works-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">
+              <h2 id="how-it-works-heading" className="font-serif text-2xl font-semibold tracking-tight sm:text-[30px]">
                 Quy trình xử lý học liệu 4 bước tinh gọn
               </h2>
               <p className="text-sm text-muted-foreground">
@@ -163,31 +169,37 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {STEPS.map((s) => (
-                <li
-                  key={s.step}
-                  className="flex flex-col justify-between gap-3 rounded-2xl border border-border/70 bg-card p-5 transition-colors hover:border-primary/35"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex h-6 items-center rounded-md bg-primary/10 px-2 font-mono text-[11px] font-semibold text-primary">
-                        {s.step}
-                      </span>
-                      <s.icon className="size-4 text-muted-foreground" aria-hidden />
+            <div className="relative">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute left-10 right-10 top-8 hidden h-px bg-border lg:block"
+              />
+              <ol className="relative grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {STEPS.map((s) => (
+                  <li
+                    key={s.step}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-border/75 bg-card p-5 studio-card transition-colors hover:border-primary/35"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex h-7 items-center rounded-full border border-primary/20 bg-primary/8 px-2.5 font-serif text-xs font-semibold text-primary">
+                          {s.step}
+                        </span>
+                        <s.icon className="size-4 text-muted-foreground" aria-hidden />
+                      </div>
+                      <h3 className="text-balance text-sm font-semibold tracking-tight text-foreground">{s.title}</h3>
+                      <p className="text-xs leading-relaxed text-muted-foreground">{s.text}</p>
                     </div>
-                    <h3 className="text-balance text-sm font-semibold tracking-tight text-foreground">{s.title}</h3>
-                    <p className="text-xs leading-relaxed text-muted-foreground">{s.text}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
+                  </li>
+                ))}
+              </ol>
+            </div>
           </div>
         </section>
 
         <section className="mx-auto max-w-6xl space-y-8 px-4 py-14 sm:px-6" aria-labelledby="features-heading">
           <div className="max-w-2xl space-y-2">
-            <h2 id="features-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">
+            <h2 id="features-heading" className="font-serif text-2xl font-semibold tracking-tight sm:text-[30px]">
               6 công cụ ôn thi trên một màn hình duy nhất
             </h2>
             <p className="text-sm text-muted-foreground">
@@ -199,9 +211,9 @@ export default function LandingPage() {
             {FEATURES.map((f) => (
               <div
                 key={f.title}
-                className="group space-y-2.5 rounded-2xl border border-border/70 bg-card p-5 transition-colors hover:border-primary/35"
+                className="group space-y-2.5 rounded-2xl border border-border/75 bg-card p-5 studio-card studio-card-hover hover:border-primary/35"
               >
-                <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <div className={`flex size-9 items-center justify-center rounded-lg ${f.tintClass}`}>
                   <f.icon className="size-4" aria-hidden />
                 </div>
                 <h3 className="text-balance text-sm font-semibold tracking-tight text-foreground">{f.title}</h3>

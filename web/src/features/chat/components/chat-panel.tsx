@@ -295,7 +295,7 @@ export function ChatPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="chat-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 px-3 py-1.5 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/55 px-0.5 pb-2.5 pt-0 text-xs text-muted-foreground">
         <div className="flex min-w-0 items-center gap-1.5">
           <span
             className="min-w-0 truncate"
@@ -342,7 +342,9 @@ export function ChatPanel({
               onClick={() => setMode("direct")}
               className={cn(
                 "inline-flex min-h-7 items-center whitespace-nowrap rounded-md px-2.5 font-medium transition-colors",
-                mode === "direct" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                mode === "direct"
+                  ? "bg-primary text-primary-foreground dark:bg-[#23294A] dark:text-[#D5DBFF] dark:ring-1 dark:ring-[#8B95FF]/30"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               Trả lời thẳng
@@ -354,7 +356,9 @@ export function ChatPanel({
               title="Gia sư gợi mở đa lượt giúp bạn tự tư duy ra đáp án"
               className={cn(
                 "inline-flex min-h-7 items-center whitespace-nowrap rounded-md px-2.5 font-medium transition-colors",
-                mode === "socratic" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                mode === "socratic"
+                  ? "bg-primary text-primary-foreground dark:bg-[#23294A] dark:text-[#D5DBFF] dark:ring-1 dark:ring-[#8B95FF]/30"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               Gia sư Socratic
@@ -441,10 +445,10 @@ export function ChatPanel({
             key={m.id}
             data-testid={m.role === "assistant" ? "answer" : "question"}
             className={cn(
-              "rounded-lg px-3.5 py-2.5 text-sm leading-relaxed",
+              "px-3.5 py-2.5 text-sm leading-relaxed",
               m.role === "user"
-                ? "ml-8 bg-primary text-primary-foreground shadow-2xs"
-                : "mr-2 border bg-background/80 text-foreground",
+                ? "ml-8 rounded-2xl rounded-br-md bg-primary text-primary-foreground shadow-xs dark:border dark:border-[#37416B] dark:bg-[#222844] dark:text-[#EEF2F7] dark:shadow-none"
+                : "mr-2 rounded-2xl rounded-bl-md border border-border/55 bg-muted/35 text-foreground dark:bg-muted/25",
             )}
           >
             {m.role === "user" ? (
@@ -496,7 +500,7 @@ export function ChatPanel({
       </div>
 
       <form
-        className="flex gap-2 border-t pt-2.5"
+        className="mt-1 flex items-center gap-1.5 rounded-2xl border border-border/85 bg-background/95 p-1.5 shadow-sm transition-all focus-within:border-primary/55 focus-within:ring-2 focus-within:ring-primary/15 dark:bg-background/75"
         onSubmit={(e) => {
           e.preventDefault();
           const q = input.trim();
@@ -517,10 +521,16 @@ export function ChatPanel({
               : "Nhập câu hỏi về nội dung tài liệu…"
           }
           aria-label="Câu hỏi"
-          className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground outline-none"
         />
-        <Button type="submit" size="icon" disabled={busy || input.trim().length < 2} aria-label="Gửi câu hỏi">
-          {busy ? <Loader2 className="animate-spin" /> : <Send />}
+        <Button
+          type="submit"
+          size="icon"
+          className="size-8 shrink-0 rounded-xl"
+          disabled={busy || input.trim().length < 2}
+          aria-label="Gửi câu hỏi"
+        >
+          {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
         </Button>
       </form>
     </div>

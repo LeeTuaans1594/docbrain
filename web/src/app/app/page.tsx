@@ -4,13 +4,17 @@ import { connection } from "next/server";
 import {
   ArrowUpRight,
   BookOpenCheck,
+  FileCode2,
   FileText,
+  FileType2,
   FolderKanban,
   Layers,
   Library,
+  Presentation,
   Target,
   Upload,
 } from "lucide-react";
+import { cn, formatDocKind } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listMyDocumentsWithClassification } from "@/features/documents/queries";
@@ -23,7 +27,6 @@ import { resolveCategoryMeta, type ResolvedCategoryMeta } from "@/features/class
 import { QUIZ_HISTORY_KEY, type QuizHistoryArtifact } from "@/features/quiz/schema";
 import { CONCEPTS_CACHE_KEY, computeConceptMastery, type ConceptsArtifact } from "@/features/concepts/schema";
 import { shortCiteLabel } from "@/features/chat/citations";
-import { formatDocKind } from "@/lib/utils";
 
 export default function DashboardPage() {
   return (
@@ -57,14 +60,14 @@ async function Greeting() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl" data-testid="dashboard-title">
+        <h1 className="font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-3xl" data-testid="dashboard-title">
           Xin chào, {name}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Chọn một tài liệu bên dưới để tiếp tục đọc hiểu, luyện Quiz hoặc ôn tập thẻ SM-2.
         </p>
       </div>
-      <Button asChild className="gap-2 shadow-2xs">
+      <Button asChild variant="outline" className="gap-2 border-border/85 bg-card text-foreground shadow-2xs hover:border-primary/40 hover:bg-card">
         <Link href="/app/documents">
           <Upload className="size-4" aria-hidden /> Tải tài liệu mới
         </Link>
@@ -175,6 +178,7 @@ async function Overview() {
       value: `${ready}/${items.length}`,
       hint: "Có thể hỏi đáp AI ngay",
       icon: Library,
+      accentClass: "bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground",
       href: "/app/documents",
     },
     {
@@ -182,6 +186,8 @@ async function Overview() {
       value: avgMastery,
       hint: masteryCount > 0 ? `Trung bình ${masteryCount} tài liệu (chỉ tính Quiz)` : "Chưa có bài kiểm tra",
       icon: BookOpenCheck,
+      accentClass:
+        "bg-emerald-500/12 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white dark:text-emerald-400",
       href: "/app/documents",
     },
     {
@@ -189,6 +195,8 @@ async function Overview() {
       value: String(due.length),
       hint: totalCards > 0 ? `Trên tổng ${totalCards} thẻ` : "Tạo thẻ từ tài liệu",
       icon: Layers,
+      accentClass:
+        "bg-amber-500/12 text-amber-700 group-hover:bg-amber-600 group-hover:text-white dark:text-amber-400",
       href: "/app/review",
     },
     {
@@ -196,6 +204,7 @@ async function Overview() {
       value: String(existingCategories.filter((c) => c.meta.id !== "khac").length),
       hint: "Tự động phân loại AI",
       icon: FolderKanban,
+      accentClass: "bg-sky-500/12 text-sky-700 group-hover:bg-sky-600 group-hover:text-white dark:text-sky-400",
       href: "/app/documents",
     },
   ];
@@ -206,7 +215,7 @@ async function Overview() {
       {nextAction && (
         <section
           data-testid="dashboard-next-action"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/[0.06] px-4 py-3.5 sm:px-5"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 border-l-[3px] border-l-primary bg-gradient-to-r from-primary/[0.07] via-card to-card px-4 py-3.5 studio-card dark:from-[#23294A]/70 dark:via-card dark:to-card sm:px-5"
         >
           <div className="min-w-0 flex-1 space-y-0.5">
             <p className="text-[11px] font-semibold tracking-wide text-primary">{nextAction.badge}</p>
@@ -227,16 +236,16 @@ async function Overview() {
           <Link
             key={s.label}
             href={s.href}
-            className="group flex flex-col justify-between gap-3 rounded-2xl border border-border/70 bg-card p-4 transition-colors hover:border-primary/40 sm:p-5"
+            className="group flex flex-col justify-between gap-3 rounded-2xl border border-border/70 bg-card p-4 studio-card studio-card-hover hover:border-primary/40 sm:p-5"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-muted-foreground">{s.label}</span>
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+              <div className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors", s.accentClass)}>
                 <s.icon className="size-4" aria-hidden />
               </div>
             </div>
             <div>
-              <p className="font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground">{s.value}</p>
+              <p className="font-mono text-[26px] font-semibold leading-tight tracking-tight tabular-nums text-foreground">{s.value}</p>
               <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{s.hint}</p>
             </div>
           </Link>
@@ -246,7 +255,7 @@ async function Overview() {
       {/* Weak-Spot Diagnosis Banner (shown at top when student has missed quiz topics) */}
       {globalWeakSpots.length > 0 && (
         <section
-          className="space-y-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/8 p-4 sm:p-5"
+          className="space-y-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/8 p-4 studio-card sm:p-5"
           data-testid="dashboard-weak-spots"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -265,7 +274,7 @@ async function Overview() {
               >
                 <span className="max-w-[200px] truncate font-medium text-foreground">{w.docTitle}</span>
                 <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-900 dark:text-amber-200">
-                  {shortCiteLabel(w.label, w.unitStart)} · sai {w.missCount}
+                  {shortCiteLabel(w.label, w.unitStart)} · sai {w.missCount} →
                 </span>
               </Link>
             ))}
@@ -276,7 +285,7 @@ async function Overview() {
       {/* Recent Documents Section */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold tracking-tight text-foreground">Tài liệu gần đây</h2>
+          <h2 className="font-serif text-lg font-semibold tracking-tight text-foreground">Tài liệu gần đây</h2>
           <div className="flex flex-wrap items-center gap-1.5" data-testid="dashboard-domain-shortcuts">
             {existingCategories.map(({ meta, count }) => (
               <Link
@@ -308,7 +317,7 @@ async function Overview() {
             </Link>
           </div>
         ) : (
-          <ul className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card">
+          <ul className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/75 bg-card studio-card">
             {items.slice(0, 6).map(({ doc: d, classification }) => {
               const qh = d.progress.artifacts?.[QUIZ_HISTORY_KEY] as QuizHistoryArtifact | undefined;
               const ca = d.progress.artifacts?.[CONCEPTS_CACHE_KEY] as ConceptsArtifact | undefined;
@@ -320,8 +329,28 @@ async function Overview() {
                     href={`/app/documents/${d.id}`}
                     className="group flex items-center gap-3.5 px-4 py-3.5 transition-colors hover:bg-muted/40"
                   >
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/8 text-primary">
-                      <FileText className="size-4" aria-hidden />
+                    <div
+                      className={cn(
+                        "flex size-9 shrink-0 items-center justify-center rounded-xl border",
+                        fmt.ext === "PDF"
+                          ? "border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                          : fmt.ext === "PPTX"
+                            ? "border-amber-500/30 bg-amber-500/12 text-amber-700 dark:text-amber-400"
+                            : fmt.ext === "MD" || fmt.ext === "TXT"
+                              ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                              : "border-primary/25 bg-primary/10 text-primary",
+                      )}
+                      aria-hidden
+                    >
+                      {fmt.ext === "PDF" ? (
+                        <FileText className="size-4" />
+                      ) : fmt.ext === "PPTX" ? (
+                        <Presentation className="size-4" />
+                      ) : fmt.ext === "MD" || fmt.ext === "TXT" ? (
+                        <FileCode2 className="size-4" />
+                      ) : (
+                        <FileType2 className="size-4" />
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">

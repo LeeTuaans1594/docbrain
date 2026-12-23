@@ -128,10 +128,10 @@ export function StudyPanel({
   return (
     <div
       className={cn(
-        "flex flex-col overflow-hidden rounded-xl border bg-card shadow-2xs transition-all",
+        "flex flex-col overflow-hidden rounded-2xl border border-border/75 bg-card studio-card transition-all",
         isSplit
-          ? "h-[calc(100vh-8.5rem)] min-h-[560px] lg:sticky lg:top-18"
-          : "min-h-[calc(100vh-8.5rem)]",
+          ? "h-[calc(100vh-8rem)] min-h-[560px] lg:sticky lg:top-16"
+          : "min-h-[calc(100vh-8rem)]",
       )}
       data-testid="study-panel"
       data-layout-mode={isSplit ? "split" : "full"}
@@ -172,7 +172,7 @@ export function StudyPanel({
       </div>
 
       {/* Clean Pane Toolbar with Zoom/Split toggle */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/75 bg-muted/35 px-4 py-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border/65 bg-muted/25 px-4 py-2">
         <span className="inline-flex items-center gap-2 text-xs font-semibold text-foreground">
           <Icon className="size-3.5 text-primary" aria-hidden />
           <span>{meta.title}</span>
@@ -180,7 +180,7 @@ export function StudyPanel({
         <ZoomStudyButton />
       </div>
 
-      <div className={cn("flex min-h-0 flex-1 flex-col", isSplit ? "p-4" : "p-5 sm:p-6")}>
+      <div className={cn("flex min-h-0 flex-1 flex-col", isSplit ? "px-4 pt-3 pb-3.5" : "p-5 sm:p-6")}>
         {visited.concepts && (
           <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "concepts" && "hidden")}>
             <ConceptsPanel initialArtifact={initialConcepts} />

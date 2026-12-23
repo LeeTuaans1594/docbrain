@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { JetBrains_Mono, Lora, Plus_Jakarta_Sans } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -16,6 +16,13 @@ const fontMono = JetBrains_Mono({
   weight: ["400", "500", "600"],
 });
 
+const fontSerif = Lora({
+  variable: "--font-serif-editorial",
+  subsets: ["latin", "vietnamese"],
+  weight: ["500", "600", "700"],
+  style: ["normal", "italic"],
+});
+
 export const metadata: Metadata = {
   title: { default: "DocBrain · Không gian học tập thông minh với AI", template: "%s · DocBrain" },
   description:
@@ -29,7 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="vi"
       suppressHydrationWarning
-      className={`${fontSans.variable} ${fontMono.variable} h-full bg-background font-sans text-foreground antialiased`}
+      className={`${fontSans.variable} ${fontMono.variable} ${fontSerif.variable} h-full bg-background font-sans text-foreground antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

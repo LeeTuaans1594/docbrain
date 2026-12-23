@@ -238,9 +238,9 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
 
   return (
     <ViewerReadingContainer>
-      <div className="flex h-[calc(100vh-8.5rem)] min-h-[560px] flex-col overflow-hidden rounded-xl border bg-card shadow-2xs">
+      <div className="flex h-[calc(100vh-8rem)] min-h-[560px] flex-col overflow-hidden rounded-2xl border border-border/75 bg-card studio-card">
         {/* Compact Sticky Reader Toolbar: Full-Text Searchable TOC + Page Stepper + Zoom Button */}
-        <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b bg-muted/25 px-3 py-2 sm:flex-nowrap sm:gap-2 sm:px-3.5">
+        <div className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-border/65 bg-muted/20 px-3.5 py-2 sm:flex-nowrap sm:gap-2">
           <div className="relative flex items-center gap-2" ref={tocRef}>
             <button
               type="button"
@@ -402,7 +402,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
           ref={scrollContainerRef}
           onMouseUp={captureTextSelection}
           onTouchEnd={() => setTimeout(captureTextSelection, 60)}
-          className="relative min-h-0 flex-1 space-y-8 overflow-y-auto px-5 py-6 sm:px-8"
+          className="relative min-h-0 flex-1 space-y-8 overflow-y-auto px-5 py-7 sm:px-9"
           data-testid="reader-stream"
         >
           {selectionBar && (
@@ -552,8 +552,8 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                 id={`unit-${u.index}`}
                 data-unit-index={u.index}
                 className={cn(
-                  "mx-auto max-w-[70ch] scroll-mt-4 border-b border-border/60 pb-7 last:border-b-0 [content-visibility:auto]",
-                  isActive && "rounded-lg",
+                  "mx-auto max-w-[68ch] scroll-mt-4 border-b border-l-2 border-b-border/55 pb-7 pl-3.5 transition-colors last:border-b-0 [content-visibility:auto]",
+                  isActive ? "border-l-primary/55" : "border-l-transparent",
                 )}
               >
                 <header className="mb-3 flex items-center gap-2">
@@ -561,7 +561,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                     #{u.index}
                   </span>
                   <h2
-                    className="text-base font-semibold leading-snug tracking-tight text-foreground sm:text-lg"
+                    className="font-serif text-[17px] font-semibold leading-snug tracking-tight text-foreground sm:text-lg"
                     data-testid={isActive ? "unit-label" : undefined}
                   >
                     {u.label}
@@ -569,7 +569,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
                 </header>
 
                 <div
-                  className="text-[15px] leading-[1.8] text-foreground/90"
+                  className="text-[15.5px] leading-[1.82] text-foreground/92"
                   data-testid={isActive ? "unit-text" : undefined}
                 >
                   {activeHighlightTerm ? (
