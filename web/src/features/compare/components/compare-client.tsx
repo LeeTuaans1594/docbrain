@@ -181,7 +181,7 @@ export function CompareClient({
   return (
     <div className="space-y-6" data-testid="compare-client">
       {/* Selector Card */}
-      <div className="space-y-4 rounded-2xl border border-border/75 bg-card p-5 studio-card">
+      <div className="min-w-0 space-y-4 overflow-hidden rounded-2xl border border-border/75 bg-card p-4 studio-card sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-semibold text-foreground">
             1. Chọn 2–4 tài liệu muốn đối chiếu ({selectedIds.length} đã chọn)
@@ -235,7 +235,7 @@ export function CompareClient({
           </div>
         )}
 
-        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {visibleDocs.map(({ doc, classification }) => {
             const active = selectedIds.includes(doc.id);
             const fmt = formatDocKind(doc);
@@ -246,7 +246,7 @@ export function CompareClient({
                 data-testid={`compare-pick-${doc.id}`}
                 onClick={() => toggleDoc(doc.id)}
                 className={cn(
-                  "flex items-start gap-3 rounded-xl border p-3 text-left transition-colors",
+                  "flex w-full min-w-0 max-w-full items-start gap-3 overflow-hidden rounded-xl border p-3 text-left transition-colors",
                   active
                     ? "border-primary bg-primary/[0.06] ring-1 ring-primary/20"
                     : "border-border/70 bg-background hover:border-primary/35",
