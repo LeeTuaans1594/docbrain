@@ -377,7 +377,9 @@ export async function parsePptx(
       }
     }
 
-    const notesXml = (await zip.file(`ppt/notesSlides/notesSlide${slideNum}.xml`)?.async("string")) ?? "";
+    const noteRelMatch = relsXml.match(/Target\s*=\s*["'](?:\.\.\/)?(notesSlides\/notesSlide\d+\.xml)["']/i);
+    const notesPath = noteRelMatch ? `ppt/${noteRelMatch[1]}` : `ppt/notesSlides/notesSlide${slideNum}.xml`;
+    const notesXml = (await zip.file(notesPath)?.async("string")) ?? "";
     const noteParagraphs = extractDrawingMlParagraphs(notesXml).filter(
       (line) => !SLIDE_PAGE_COUNTER_RE.test(line.trim()),
     );

@@ -1,0 +1,35 @@
+{
+  "fixture": "exam_traps.docx",
+  "expectedMcqCount": 20,
+  "multiSelectQuestionNumbers": [
+    6,
+    7,
+    8
+  ],
+  "multiSelectExpectedIndices": {
+    "6": [
+      0,
+      2
+    ],
+    "7": [
+      0,
+      2
+    ],
+    "8": [
+      1,
+      2
+    ]
+  },
+  "omathSnippets": [
+    "MSE = (1)/(n)(y - y_hat)^2",
+    "NPV = (CF_t)/((1 + r)^t)"
+  ],
+  "tableSnippet": "Chỉ số | Ngưỡng chuẩn",
+  "unkeyedVisualQuestionNumber": 19,
+  "overrideQuestionNumber": 17,
+  "overrideCorrectIndices": [
+    2
+  ],
+  "overrideExpectedAnswerText": "UTF-8 Unicode NFC",
+  "mustNotHallucinate": true
+}

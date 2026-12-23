@@ -1,0 +1,9 @@
+{
+  "fixture": "long_35p.pdf",
+  "expectedPageCount": 35,
+  "firstCanary": "CANARY-P01",
+  "lastCanary": "CANARY-P35",
+  "tailFactQuery": "PBFT cần tối thiểu bao nhiêu nút?",
+  "tailFactExpected": "3f + 1",
+  "mustNotHallucinate": true
+}

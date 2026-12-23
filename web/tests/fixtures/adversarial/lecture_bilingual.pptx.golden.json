@@ -1,0 +1,11 @@
+{
+  "fixture": "lecture_bilingual.pptx",
+  "expectedSlideCount": 6,
+  "slide1Title": "Slide 1: Distributed Systems & Finance Metrics",
+  "readingOrderBefore": "STEP-A:",
+  "readingOrderAfter": "STEP-B:",
+  "smartArtCanary": "CAP Theorem: Consistency, Availability, Partition Tolerance",
+  "tableSnippet": "Metric | Formula | Target",
+  "speakerNoteCanary": "CANARY-NOTE-S2",
+  "strippedFooter": "Trường ĐH CNTT · Tài liệu lưu hành nội bộ 2026"
+}
