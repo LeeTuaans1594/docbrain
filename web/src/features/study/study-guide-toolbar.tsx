@@ -7,15 +7,16 @@ import { Button } from "@/components/ui/button";
 import { compileStudyGuideAction, getStudyNoteAction, saveStudyNoteAction } from "./study-guide-actions";
 import { notifyStudyNoteUpdated, useWorkspaceState } from "./workspace-state";
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
-function markdownToPrintableHtml(markdown: string, title: string): string {
+export function markdownToPrintableHtml(markdown: string, title: string): string {
   const htmlLines = markdown.split("\n").map((line) => {
     const t = line.trim();
     if (!t) return "";
@@ -138,7 +139,11 @@ export function StudyGuideToolbar({
     a.remove();
     URL.revokeObjectURL(url);
     setExportOpen(false);
-    toast.success("Đã tải xuống Đề cương Ôn tập (.md)!");
+    if (res.hasStaleArtifacts) {
+      toast.warning("Đã tải xuống Đề cương — lưu ý: Tóm tắt/Thẻ nhớ cũ hơn đáp án bạn vừa chỉnh sửa.");
+    } else {
+      toast.success("Đã tải xuống Đề cương Ôn tập (.md)!");
+    }
   }
 
   async function handleCopyMd() {
@@ -151,7 +156,11 @@ export function StudyGuideToolbar({
     }
     await navigator.clipboard.writeText(res.markdown);
     setExportOpen(false);
-    toast.success("Đã sao chép toàn bộ Đề cương Ôn tập vào bộ nhớ tạm!");
+    if (res.hasStaleArtifacts) {
+      toast.warning("Đã sao chép — lưu ý: Tóm tắt/Thẻ nhớ cũ hơn đáp án bạn vừa chỉnh sửa.");
+    } else {
+      toast.success("Đã sao chép toàn bộ Đề cương Ôn tập vào bộ nhớ tạm!");
+    }
   }
 
   async function handlePrintPdf() {
@@ -173,6 +182,9 @@ export function StudyGuideToolbar({
     win.focus();
     setTimeout(() => win.print(), 250);
     setExportOpen(false);
+    if (res.hasStaleArtifacts) {
+      toast.warning("Bản in có cảnh báo đồng bộ vì Tóm tắt/Thẻ nhớ cũ hơn đáp án bạn vừa chỉnh sửa.");
+    }
   }
 
   const hasNote = noteText.trim().length > 0;

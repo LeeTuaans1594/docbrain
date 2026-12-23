@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { parseDocx, parsePdf, parsePptx } from "@/features/documents/parsing/parsers";
 import { computeOcrPageRange } from "@/features/documents/parsing/vision-ocr-client";
 import { OCR_SYSTEM_PROMPT } from "@/app/api/ocr-fallback/route";
-import { diagnoseDocumentWithDocBrainNet } from "@/features/analyzer/docbrain-net";
+import { diagnoseDocumentWithDocBrainNet, selectStratifiedUnitIndices } from "@/features/analyzer/docbrain-net";
 import { buildQaPrompt, NOT_FOUND, QA_SYSTEM } from "@/features/chat/prompts";
 import { buildUnitSources } from "@/features/study/sources";
 import { buildVerifiedExamContext } from "@/features/study/exam-context";
@@ -151,6 +151,9 @@ describe("Wave 7 Adversarial Output Quality Contracts (0 live LLM calls)", () =>
     expect(unitSources.sources.length).toBeGreaterThan(0);
     expect(unitSources.sources[unitSources.sources.length - 1]?.unitEnd).toBe(35);
 
+    const sampled = selectStratifiedUnitIndices(parsed.units.length, 24);
+    expect(sampled[0]).toBe(0);
+    expect(sampled[sampled.length - 1]).toBe(34);
     const report = diagnoseDocumentWithDocBrainNet("long_35p.pdf", parsed.units);
     expect(report.totalSentencesScanned).toBeGreaterThan(20);
 

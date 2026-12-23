@@ -10,7 +10,7 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6" data-testid="settings-page">
       <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold">
+        <h1 className="flex items-center gap-2 font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           <Settings className="size-6 text-primary" aria-hidden /> Cài đặt tài khoản &amp; Trí tuệ AI
         </h1>
         <p className="text-sm text-muted-foreground">

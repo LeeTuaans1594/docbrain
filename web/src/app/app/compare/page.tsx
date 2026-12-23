@@ -15,7 +15,7 @@ export default function ComparePage() {
         <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-0.5 text-xs font-medium text-primary">
           <Columns3 className="size-3.5" aria-hidden /> Đối chiếu chuyên sâu liên tài liệu
         </div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+        <h1 className="font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           So sánh đa tài liệu
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">

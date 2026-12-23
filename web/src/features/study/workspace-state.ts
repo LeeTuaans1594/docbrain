@@ -134,6 +134,23 @@ export function isArtifactStaleAfterOverride(
   return Number.isFinite(artMs) && Number.isFinite(truthMs) && truthMs > artMs;
 }
 
+/** Strict IME- and focus-safe guard for global study keyboard shortcuts (Space / Arrows / 1–4). */
+export function shouldIgnoreStudyShortcut(e: {
+  isComposing?: boolean;
+  repeat?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+  targetTag?: string;
+  isContentEditable?: boolean;
+  isNonCardInteractive?: boolean;
+}): boolean {
+  if (e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isContentEditable) return true;
+  const tag = (e.targetTag ?? "").toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  return Boolean(e.isNonCardInteractive);
+}
+
 export function setWorkspaceLayout(layout: WorkspaceLayoutMode) {
   state = { ...state, layout };
   emit();

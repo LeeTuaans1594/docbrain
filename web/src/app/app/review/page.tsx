@@ -16,7 +16,7 @@ export default function ReviewPage() {
         <div className="mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/8 px-3 py-1 text-xs font-medium text-primary">
           <Repeat className="size-3.5" aria-hidden /> Ôn tập chủ động SuperMemo-2
         </div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+        <h1 className="font-serif text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
           Phiên ôn tập hôm nay
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -37,7 +37,7 @@ async function DueReviewDeck() {
 
   if (totalCards === 0) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground">
+      <div className="mx-auto max-w-xl rounded-2xl border border-dashed border-border bg-card p-10 text-center text-sm text-muted-foreground studio-card">
         <Layers className="mx-auto mb-3 size-9 text-primary/70" aria-hidden />
         <p className="font-medium text-foreground">Bạn chưa tạo bộ Flashcard nào.</p>
         <p className="mt-1 text-xs">Mở một tài liệu bất kỳ và bấm tab Thẻ ghi nhớ để AI tạo bộ thẻ ôn tập.</p>

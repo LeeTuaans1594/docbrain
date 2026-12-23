@@ -181,7 +181,7 @@ export function CompareClient({
   return (
     <div className="space-y-6" data-testid="compare-client">
       {/* Selector Card */}
-      <div className="space-y-4 rounded-2xl border border-border/75 bg-card p-5">
+      <div className="space-y-4 rounded-2xl border border-border/75 bg-card p-5 studio-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-semibold text-foreground">
             1. Chọn 2–4 tài liệu muốn đối chiếu ({selectedIds.length} đã chọn)
@@ -287,7 +287,7 @@ export function CompareClient({
               persistSession(selectedIds, e.target.value, matrix);
             }}
             placeholder="Trọng tâm so sánh (tuỳ chọn, vd: Kiến trúc, công thức, điều khoản, phạm vi ứng dụng…)"
-            className="min-w-[240px] flex-1 rounded-xl border border-border/80 bg-background px-3.5 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
+            className="min-w-0 w-full flex-1 rounded-xl border border-border/80 bg-background px-3.5 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-[240px] sm:text-sm"
           />
           <Button
             type="button"
@@ -304,18 +304,18 @@ export function CompareClient({
 
       {/* Loading Skeleton */}
       {loading && (
-        <div className="space-y-3 rounded-2xl border border-border/70 bg-card p-5">
+        <div className="space-y-3 rounded-2xl border border-border/70 bg-card p-5 studio-card" aria-live="polite">
           <div className="h-5 w-2/3 animate-pulse rounded bg-muted" />
           <div className="h-44 w-full animate-pulse rounded-xl bg-muted/60" />
         </div>
       )}
 
-      {/* Comparison Matrix Table */}
+      {/* Comparison Matrix (Stacked Cards on Mobile 360px, Table on >= md) */}
       {!loading && matrix && (
-        <div className="space-y-4 rounded-2xl border border-border/75 bg-card p-5" data-testid="compare-matrix">
+        <div className="space-y-4 rounded-2xl border border-border/75 bg-card p-5 studio-card" data-testid="compare-matrix" aria-live="polite">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 flex-1 space-y-1">
-              <h2 className="text-base font-semibold tracking-tight text-foreground">Tổng quan đối chiếu</h2>
+              <h2 className="font-serif text-lg font-semibold tracking-tight text-foreground">Tổng quan đối chiếu</h2>
               <p className="text-sm leading-relaxed text-muted-foreground">{matrix.summary}</p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -340,7 +340,40 @@ export function CompareClient({
             </div>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-border/70">
+          {/* Mobile 360px Stacked View */}
+          <div className="space-y-3 md:hidden" data-testid="compare-matrix-mobile">
+            {matrix.rows.map((row, rIdx) => (
+              <div key={rIdx} className="space-y-2.5 rounded-xl border border-border/70 bg-muted/15 p-3.5">
+                <h3 className="text-xs font-semibold text-foreground">{row.dimension}</h3>
+                <div className="space-y-2">
+                  {row.cells.map((cell) => {
+                    const docMeta = matrix.documents.find((d) => d.id === cell.documentId);
+                    return (
+                      <div key={cell.documentId} className="rounded-lg border border-border/60 bg-card p-2.5 text-xs">
+                        <p className="mb-1 flex items-center gap-1 font-semibold text-foreground">
+                          <FileText className="size-3 shrink-0 text-primary" aria-hidden />
+                          <span className="truncate">{docMeta?.title ?? "Tài liệu"}</span>
+                        </p>
+                        <p className={cn("leading-relaxed text-foreground/90", cell.unitIndex === 0 && "italic text-muted-foreground")}>
+                          {cell.content}
+                        </p>
+                        {cell.unitIndex > 0 && (
+                          <Link
+                            href={`/app/documents/${cell.documentId}?u=${cell.unitIndex}`}
+                            className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-primary/20 bg-primary/10 px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-primary"
+                          >
+                            <BookOpen className="size-3" aria-hidden /> Mục/Trang {cell.unitIndex}
+                          </Link>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden overflow-x-auto rounded-xl border border-border/70 md:block">
             <table className="w-full min-w-[640px] border-collapse text-left text-xs sm:text-sm">
               <thead>
                 <tr className="border-b border-border/70 bg-muted/40">

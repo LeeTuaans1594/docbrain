@@ -566,6 +566,24 @@ export interface DocBrainNetDiagnosticReport {
   topHighlights: SalientHighlightItem[];
 }
 
+/**
+ * Deterministic stratified index picker across `[0 .. total - 1]`.
+ * Always includes BOTH the first unit (`0`) and the final tail unit (`total - 1`)
+ * so late-page exam exceptions never get silently truncated on long PDFs.
+ */
+export function selectStratifiedUnitIndices(total: number, maxUnits = 24): number[] {
+  const safeTotal = Math.max(0, Math.floor(total));
+  if (safeTotal === 0) return [];
+  if (safeTotal <= maxUnits) {
+    return Array.from({ length: safeTotal }, (_, i) => i);
+  }
+  const picked = new Set<number>();
+  for (let i = 0; i < maxUnits; i++) {
+    picked.add(Math.round((i * (safeTotal - 1)) / (maxUnits - 1)));
+  }
+  return Array.from(picked).sort((a, b) => a - b);
+}
+
 export function diagnoseDocumentWithDocBrainNet(
   title: string,
   units: ParsedUnit[],
@@ -609,16 +627,19 @@ export function diagnoseDocumentWithDocBrainNet(
   const candidates: SalientHighlightItem[] = [];
   let scanned = 0;
 
-  const step = Math.max(1, Math.floor(units.length / 24));
-  for (let uIdx = 0; uIdx < units.length && scanned < 160; uIdx += step) {
+  const MAX_SCANNED_SENTENCES = 320;
+  const sampledIndices = selectStratifiedUnitIndices(units.length, 24);
+  const perUnitCap = Math.max(4, Math.floor(MAX_SCANNED_SENTENCES / Math.max(1, sampledIndices.length)));
+  for (const uIdx of sampledIndices) {
+    if (scanned >= MAX_SCANNED_SENTENCES) break;
     const unit = units[uIdx]!;
     const sents = unit.text
       .split(/\n+/)
       .flatMap((ln) => splitSentences(ln))
       .map((s) => s.trim())
       .filter((s) => s.length >= 26 && s.length <= 280);
-    for (const sent of sents.slice(0, 10)) {
-      if (scanned >= 160) break;
+    for (const sent of sents.slice(0, perUnitCap)) {
+      if (scanned >= MAX_SCANNED_SENTENCES) break;
       const pred = predictDocBrainSalience(sent);
       counts[pred.role]++;
       scanned++;

@@ -80,8 +80,16 @@ export async function appendStudyNoteAction(
 const PROVENANCE_LABEL: Record<string, string> = {
   source_marked: "Đáp án gốc trong đề",
   ai_verified: "AI giải & kiểm chứng",
+  user_verified: "Đáp án bạn đã tự xác nhận",
   needs_review: "Lưu ý đối chiếu",
 };
+
+function isNewerThan(truthIso: string | undefined, artifactIso: string | undefined): boolean {
+  if (!truthIso || !artifactIso) return false;
+  const t = new Date(truthIso).getTime();
+  const a = new Date(artifactIso).getTime();
+  return Number.isFinite(t) && Number.isFinite(a) && t > a;
+}
 
 /**
  * F20: Compiles all cached AI artifacts, solved uploaded exam, personal notes, weak-spot diagnosis,
@@ -89,7 +97,10 @@ const PROVENANCE_LABEL: Record<string, string> = {
  */
 export async function compileStudyGuideAction(
   documentId: string,
-): Promise<{ ok: true; markdown: string; fileName: string; docTitle: string } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; markdown: string; fileName: string; docTitle: string; hasStaleArtifacts: boolean }
+  | { ok: false; error: string }
+> {
   try {
     const { id: userId } = await requireUser();
     const deps = await getDeps();
@@ -103,6 +114,17 @@ export async function compileStudyGuideAction(
     const catMeta = cls ? resolveCategoryMeta(cls) : null;
     const notes = artifacts[STUDY_NOTES_KEY] as StudyNotesArtifact | undefined;
     const quizHistory = artifacts[QUIZ_HISTORY_KEY] as QuizHistoryArtifact | undefined;
+    const solvedMeta = artifacts[EXAM_SOLVED_KEY] as SolvedExamArtifact | undefined;
+    const sumDetailed = artifacts["summary:detailed"] as SummaryArtifact | undefined;
+    const sumSection = artifacts["summary:section"] as SummaryArtifact | undefined;
+    const sumBrief = artifacts["summary:brief"] as SummaryArtifact | undefined;
+    const fcMeta = artifacts["flashcards"] as FlashcardArtifact | undefined;
+    const truthAt = solvedMeta?.updatedAt;
+    const hasStaleArtifacts =
+      isNewerThan(truthAt, sumDetailed?.generatedAt) ||
+      isNewerThan(truthAt, sumSection?.generatedAt) ||
+      isNewerThan(truthAt, sumBrief?.generatedAt) ||
+      isNewerThan(truthAt, fcMeta?.generatedAt);
 
     const lines: string[] = [
       `# 📘 ĐỀ CƯƠNG ÔN TẬP: ${doc.title}`,
@@ -110,7 +132,10 @@ export async function compileStudyGuideAction(
       `> **Biên soạn tự động bởi DocBrain AI** · Ngày xuất: ${new Date().toLocaleDateString("vi-VN")}`,
       catMeta ? `> **Chủ đề:** ${catMeta.icon} ${catMeta.label}` : `> **Số phần/trang:** ${units.length}`,
       quizHistory
-        ? `> **Mức độ nắm vững hiện tại:** ${quizHistory.masteryPercentage}% (${quizHistory.attempts.length} lượt làm bài)`
+        ? `> **Độ chính xác Quiz:** ${quizHistory.masteryPercentage}% (${quizHistory.attempts.length} lượt làm bài)`
+        : ``,
+      hasStaleArtifacts
+        ? `> ⚠️ **Lưu ý đồng bộ:** Đáp án đề đã được chỉnh sửa thủ công sau khi tạo Tóm tắt/Thẻ nhớ — hãy bấm "Tạo lại" trên tab tương ứng nếu muốn cập nhật 100% đồng bộ.`
         : ``,
       ``,
       `---`,
@@ -302,6 +327,7 @@ export async function compileStudyGuideAction(
       markdown: lines.join("\n"),
       fileName: `De-cuong-${safeSlug || "docbrain"}.md`,
       docTitle: doc.title,
+      hasStaleArtifacts,
     };
   } catch (err) {
     const code = err instanceof Error ? err.message : "unknown";

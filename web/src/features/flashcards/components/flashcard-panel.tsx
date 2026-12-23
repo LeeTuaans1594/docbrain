@@ -21,6 +21,7 @@ import { shortCiteLabel, type Source } from "@/features/chat/citations";
 import {
   isArtifactStaleAfterOverride,
   setWorkspaceManualSplit,
+  shouldIgnoreStudyShortcut,
   useWorkspaceState,
 } from "@/features/study/workspace-state";
 import {
@@ -176,13 +177,32 @@ export function FlashcardPanel({
   const safeIdx = Math.min(index, Math.max(0, cards.length - 1));
   const current = cards[safeIdx];
 
-  // Keyboard shortcuts: Space to flip, ArrowLeft/Right to navigate, 1-4 to rate when flipped
+  // Keyboard shortcuts: Space to flip, ArrowLeft/Right to navigate, 1-4 to rate when flipped (IME-safe)
   useEffect(() => {
     if (!current) return;
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (e.code === "Space") {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const isSpace = e.code === "Space" || e.key === " ";
+      const isNonCardBtn =
+        isSpace &&
+        (tag === "BUTTON" || tag === "A") &&
+        target?.getAttribute("data-testid") !== "flashcard-card";
+      if (
+        shouldIgnoreStudyShortcut({
+          isComposing: e.isComposing,
+          repeat: e.repeat,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          altKey: e.altKey,
+          targetTag: tag,
+          isContentEditable: target?.isContentEditable,
+          isNonCardInteractive: isNonCardBtn,
+        })
+      ) {
+        return;
+      }
+      if (isSpace) {
         e.preventDefault();
         setFlipped((f) => !f);
       } else if (e.key === "ArrowLeft") {
@@ -191,7 +211,7 @@ export function FlashcardPanel({
       } else if (e.key === "ArrowRight") {
         setFlipped(false);
         setIndex((i) => Math.min(cards.length - 1, i + 1));
-      } else if (flipped) {
+      } else if (flipped && !saving) {
         if (e.key === "1") void handleReview(current.id, 1);
         else if (e.key === "2") void handleReview(current.id, 3);
         else if (e.key === "3") void handleReview(current.id, 4);
@@ -201,7 +221,7 @@ export function FlashcardPanel({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current, flipped, cards.length, scheduleMode]);
+  }, [current, flipped, saving, cards.length, scheduleMode]);
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col gap-3.5" data-testid="flashcard-panel">

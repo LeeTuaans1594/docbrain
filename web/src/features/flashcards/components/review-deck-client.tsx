@@ -9,6 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel } from "@/features/chat/citations";
 import { reviewFlashcardAction } from "../actions";
+import { shouldIgnoreStudyShortcut } from "@/features/study/workspace-state";
 import { FLASHCARD_QUALITY_META, type FlashcardQuality, type FlashcardScheduleMode } from "../schema";
 import type { DueFlashcardEntry } from "../service";
 
@@ -35,7 +36,9 @@ export function ReviewDeckClient({
       if (!current || saving) return;
       setSaving(true);
       const entry = current;
-      // Optimistically advance the queue for snappy zero-wait UX
+      const prevQueue = queue;
+      const prevCompleted = completed;
+      // Optimistically advance the queue for snappy zero-wait UX (rollback safely if save fails)
       setFlipped(false);
       if (quality === 1) {
         // Forgot -> re-queue at the end of today's session so student masters it
@@ -53,22 +56,43 @@ export function ReviewDeckClient({
       });
       setSaving(false);
       if (!res.ok) {
+        setQueue(prevQueue);
+        setCompleted(prevCompleted);
         toast.error(res.error);
       }
     },
-    [current, saving, scheduleMode],
+    [current, saving, scheduleMode, queue, completed],
   );
 
-  // Keyboard shortcuts: Space to flip, 1-4 to rate when flipped
+  // Keyboard shortcuts: Space to flip, 1-4 to rate when flipped (IME-safe + focus-guarded)
   useEffect(() => {
     if (viewMode !== "focus" || !current) return;
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (e.code === "Space" || e.key === " ") {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      const isSpace = e.code === "Space" || e.key === " ";
+      const isNonCardBtn =
+        isSpace &&
+        (tag === "BUTTON" || tag === "A") &&
+        target?.getAttribute("data-testid") !== "review-card";
+      if (
+        shouldIgnoreStudyShortcut({
+          isComposing: e.isComposing,
+          repeat: e.repeat,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          altKey: e.altKey,
+          targetTag: tag,
+          isContentEditable: target?.isContentEditable,
+          isNonCardInteractive: isNonCardBtn,
+        })
+      ) {
+        return;
+      }
+      if (isSpace) {
         e.preventDefault();
         setFlipped((f) => !f);
-      } else if (flipped) {
+      } else if (flipped && !saving) {
         if (e.key === "1") void rate(1);
         else if (e.key === "2") void rate(3);
         else if (e.key === "3") void rate(4);
@@ -77,18 +101,18 @@ export function ReviewDeckClient({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [viewMode, current, flipped, rate]);
+  }, [viewMode, current, flipped, saving, rate]);
 
   if (!current) {
     return (
       <div
-        className="mx-auto max-w-xl rounded-2xl border border-emerald-500/25 bg-card p-10 text-center shadow-2xs"
+        className="mx-auto max-w-xl rounded-2xl border border-emerald-500/25 bg-card p-10 text-center studio-card"
         data-testid="review-all-done"
       >
         <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
           <CheckCircle2 className="size-6" aria-hidden />
         </div>
-        <h2 className="text-lg font-bold tracking-tight text-foreground">
+        <h2 className="font-serif text-lg font-semibold tracking-tight text-foreground">
           Xuất sắc! Đã hoàn thành toàn bộ thẻ đến hạn hôm nay
         </h2>
         <p className="mt-1.5 text-sm text-muted-foreground">
@@ -111,7 +135,7 @@ export function ReviewDeckClient({
     <div className="space-y-5" data-testid="review-due-list">
       {/* Top Progress & Mode Switcher */}
       <div className="mx-auto max-w-2xl space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs" aria-live="polite">
           <span className="font-medium text-foreground" data-testid="review-progress-text">
             Đã ôn <span className="font-mono font-semibold text-primary">{completed}</span> /{" "}
             <span className="font-mono">{totalSession}</span> thẻ · Còn{" "}
