@@ -445,7 +445,11 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                         className="space-y-2 rounded-xl border border-primary/20 bg-card p-3"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-foreground">Kết quả đánh giá</span>
+                          <span className="font-semibold text-foreground">
+                            {c.lastFeynman.feedback.includes("0-Token")
+                              ? "Độ phủ thuật ngữ/ý (0-Token)"
+                              : "Kết quả đánh giá"}
+                          </span>
                           <span
                             className={cn(
                               "rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold",

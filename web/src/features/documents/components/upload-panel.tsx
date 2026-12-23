@@ -82,6 +82,7 @@ export function UploadPanel() {
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteTitle, setPasteTitle] = useState("");
   const [pasteBody, setPasteBody] = useState("");
+  const [ocrStartPage, setOcrStartPage] = useState(1);
   const busy = phase.name === "reading" || phase.name === "processing" || phase.name === "ocr_running";
 
   const fail = useCallback(
@@ -209,9 +210,9 @@ export function UploadPanel() {
         setPhase({
           name: "ocr_running",
           file: file.name,
-          note: `Đang chụp ${MAX_VISION_PAGES} trang đầu thành ảnh nén để đọc chữ bằng AI Vision…`,
+          note: `Đang chụp tối đa ${MAX_VISION_PAGES} trang (từ trang ${ocrStartPage}) thành ảnh nén để đọc chữ bằng AI Vision…`,
         });
-        const rendered = await renderScannedPdfPagesToJpegs(file, MAX_VISION_PAGES);
+        const rendered = await renderScannedPdfPagesToJpegs(file, MAX_VISION_PAGES, ocrStartPage);
         const res = await requestVisionOcr(rendered.blobs, rendered.labels);
         if (!res.ok) {
           return fail(res.error, res.retryAfterSec ? `(thử lại sau ${res.retryAfterSec}s)` : undefined);
@@ -224,14 +225,14 @@ export function UploadPanel() {
           units: res.units,
           lowConfidence: res.lowConfidence,
           truncatedNote: rendered.truncated
-            ? `Đã trích xuất ${rendered.blobs.length}/${rendered.totalPages} trang đầu (giới hạn miễn phí 5 trang/lần). Bạn có thể dán thêm phần còn lại nếu cần.`
+            ? `Đã trích xuất trang ${rendered.startPage}–${rendered.endPage} / ${rendered.totalPages} trang (giới hạn miễn phí 5 trang/lần). Bạn có thể quét tiếp khoảng trang khác hoặc dán văn bản.`
             : undefined,
         });
       } catch (err) {
         fail(err instanceof Error ? err.message : "ocr_failed");
       }
     },
-    [fail],
+    [fail, ocrStartPage],
   );
 
   const handleFile = useCallback(
@@ -520,7 +521,20 @@ export function UploadPanel() {
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-card px-2.5 py-1 text-xs text-foreground">
+                <span>Từ trang:</span>
+                <input
+                  id="ocr-start-page"
+                  name="ocrStartPage"
+                  type="number"
+                  min={1}
+                  max={600}
+                  value={ocrStartPage}
+                  onChange={(e) => setOcrStartPage(Math.max(1, Number(e.target.value) || 1))}
+                  className="h-6 w-14 rounded-md bg-muted px-1.5 text-center font-mono text-xs font-semibold outline-none focus:ring-1 focus:ring-primary"
+                />
+              </label>
               <Button
                 type="button"
                 size="sm"
@@ -528,7 +542,7 @@ export function UploadPanel() {
                 onClick={() => void runVisionOnScannedPdf(phase.file)}
                 className="gap-1.5"
               >
-                <ScanText className="size-3.5" aria-hidden /> Trích xuất chữ bằng AI Vision (≤ 5 trang đầu)
+                <ScanText className="size-3.5" aria-hidden /> Quét 5 trang (AI Vision)
               </Button>
               <Button
                 type="button"

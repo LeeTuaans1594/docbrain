@@ -8,7 +8,12 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
 import { appendStudyNoteAction } from "@/features/study/study-guide-actions";
-import { notifyStudyNoteUpdated, setWorkspaceManualSplit } from "@/features/study/workspace-state";
+import {
+  isArtifactStaleAfterOverride,
+  notifyStudyNoteUpdated,
+  setWorkspaceManualSplit,
+  useWorkspaceState,
+} from "@/features/study/workspace-state";
 import { useIsSplitView } from "@/features/study/workspace-shell";
 import { generateSummaryAction } from "../actions";
 import { SUMMARY_LEVEL_LABELS, type SummaryArtifact, type SummaryLevel } from "../schema";
@@ -19,13 +24,16 @@ const LEVELS: SummaryLevel[] = ["brief", "section", "detailed"];
 export function SummaryPanel({
   initialBrief,
   initialSummaries,
+  examTruthUpdatedAt,
 }: {
   initialBrief?: SummaryArtifact;
   initialSummaries?: Partial<Record<SummaryLevel, SummaryArtifact>>;
+  examTruthUpdatedAt?: string;
 }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { isSplit } = useIsSplitView();
+  const { examTruthUpdatedAt: liveTruthAt } = useWorkspaceState();
   const seedBrief = initialSummaries?.brief ?? initialBrief;
   const [level, setLevel] = useState<SummaryLevel>("brief");
   const [levelCache, setLevelCache] = useState<Partial<Record<SummaryLevel, SummaryArtifact>>>(() => ({
@@ -180,6 +188,19 @@ export function SummaryPanel({
       </div>
 
       <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto pr-1" aria-live="polite">
+        {data &&
+          !loading &&
+          isArtifactStaleAfterOverride(data.artifact.generatedAt, liveTruthAt ?? examTruthUpdatedAt) && (
+            <div
+              data-testid="summary-stale-override-banner"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-200"
+            >
+              <span>Đáp án đề vừa được cập nhật thủ công — tạo lại để đồng bộ bản tóm tắt này.</span>
+              <Button type="button" size="xs" variant="outline" onClick={() => void load(level, true)}>
+                Tạo lại ngay
+              </Button>
+            </div>
+          )}
         {loading && (
           <div className="space-y-3.5 py-2" data-testid="summary-loading">
             <div className="h-24 animate-pulse rounded-2xl border border-primary/20 bg-primary/8" />

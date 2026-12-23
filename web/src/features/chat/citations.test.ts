@@ -62,6 +62,7 @@ describe("buildDocumentStarterPrompts", () => {
       highlights: [
         { text: "||{}[]###$$$***&&&!!!", unitLabel: "Trang 1" }, // >30% symbols -> dropped
         { text: "Too short", unitLabel: "Trang 1" }, // <20 chars -> dropped
+        { text: "Câu 3: Theo Luật An ninh mạng, hành vi nào sau đây bị nghiêm cấm tuyệt đối?", unitLabel: "Phần 1" }, // raw MCQ stem -> dropped
         {
           text: "Một quan hệ đạt dạng chuẩn 3NF khi đã đạt 2NF và mọi thuộc tính không khóa không phụ thuộc bắc cầu vào khóa chính.",
           unitLabel: "Mục 1",

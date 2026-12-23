@@ -233,6 +233,7 @@ export async function overrideSolvedExamAnswerAction(input: {
     const cleanIdx = [...new Set(input.correctIndices)].filter((i) => Number.isInteger(i) && i >= 0).sort((a, b) => a - b);
     const updated: SolvedExamArtifact = {
       ...existing,
+      updatedAt: new Date().toISOString(),
       mcqs: existing.mcqs.map((m) =>
         m.id === input.questionId
           ? {

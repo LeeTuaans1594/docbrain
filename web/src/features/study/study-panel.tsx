@@ -136,33 +136,39 @@ export function StudyPanel({
       data-testid="study-panel"
       data-layout-mode={isSplit ? "split" : "full"}
     >
-      {/* Mobile-only switcher (<768px where Left Sidebar is hidden): sleek single-row scrollable pill bar */}
-      <div
-        role="tablist"
-        aria-label="Công cụ học tập (di động)"
-        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/75 bg-muted/45 px-2 py-1.5 md:hidden"
-      >
-        {MOBILE_TABS.map((t) => {
-          const active = safeTab === t.id;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setWorkspaceTab(t.id)}
-              className={cn(
-                "inline-flex min-h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
-                active
-                  ? "bg-card text-primary shadow-2xs ring-1 ring-border/80"
-                  : "text-muted-foreground hover:bg-card/60 hover:text-foreground",
-              )}
-            >
-              <t.icon className="size-3.5 shrink-0" aria-hidden />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
+      {/* Mobile-only switcher (<768px where Left Sidebar is hidden): sleek single-row scrollable pill bar with right fade cue */}
+      <div className="relative shrink-0 border-b border-border/75 bg-muted/45 md:hidden">
+        <div
+          role="tablist"
+          aria-label="Công cụ học tập (di động)"
+          className="flex items-center gap-1 overflow-x-auto px-2 py-1.5 pr-8"
+        >
+          {MOBILE_TABS.map((t) => {
+            const active = safeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setWorkspaceTab(t.id)}
+                className={cn(
+                  "inline-flex min-h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
+                  active
+                    ? "bg-card text-primary shadow-2xs ring-1 ring-border/80"
+                    : "text-muted-foreground hover:bg-card/60 hover:text-foreground",
+                )}
+              >
+                <t.icon className="size-3.5 shrink-0" aria-hidden />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-card/90 to-transparent"
+        />
       </div>
 
       {/* Clean Pane Toolbar with Zoom/Split toggle */}
@@ -194,7 +200,11 @@ export function StudyPanel({
         )}
         {visited.summary && (
           <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "summary" && "hidden")}>
-            <SummaryPanel initialBrief={initialSummaries.brief} initialSummaries={initialSummaries} />
+            <SummaryPanel
+              initialBrief={initialSummaries.brief}
+              initialSummaries={initialSummaries}
+              examTruthUpdatedAt={initialSolvedExam?.updatedAt}
+            />
           </div>
         )}
         {visited.quiz && (
@@ -208,7 +218,11 @@ export function StudyPanel({
         )}
         {visited.flashcards && (
           <div className={cn("flex min-h-0 flex-1 flex-col", safeTab !== "flashcards" && "hidden")}>
-            <FlashcardPanel documentTitle={documentTitle} initialArtifact={initialFlashcards} />
+            <FlashcardPanel
+              documentTitle={documentTitle}
+              initialArtifact={initialFlashcards}
+              examTruthUpdatedAt={initialSolvedExam?.updatedAt}
+            />
           </div>
         )}
         {visited.mindmap && (

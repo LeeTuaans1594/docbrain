@@ -323,14 +323,14 @@ export class AutonomousExtractiveLlm implements LlmPort {
           : [];
 
       const feedback = isEn
-        ? `Local 0-Token evaluation (keyword + semantic coverage ${matched.length}/${Math.max(1, refKeys.length)}, no deep LLM grading): ${
+        ? `Local 0-Token term/semantic coverage (${matched.length}/${Math.max(1, refKeys.length)} — does NOT verify logical correctness or negation; cross-check the source passage): ${
             score >= 75
               ? "Strong coverage of the core reference terms."
               : score >= 50
                 ? "Partial match — add the missing terms above and retry."
                 : "Low overlap with the target concept — re-read the key bullets and explain in your own words."
           }`
-        : `Đánh giá cục bộ 0-Token (độ phủ từ khóa & ngữ nghĩa ${matched.length}/${Math.max(1, refKeys.length)}, chưa dùng AI suy luận sâu): ${
+        : `Độ phủ từ khóa/ngữ nghĩa cục bộ 0-Token (${matched.length}/${Math.max(1, refKeys.length)} — CHƯA kiểm tra đúng/sai logic hay phủ định, hãy đối chiếu đoạn gốc): ${
             score >= 75
               ? "Bạn đã bao quát tốt các từ khóa cốt lõi của khái niệm."
               : score >= 50

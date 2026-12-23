@@ -18,7 +18,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { shortCiteLabel, type Source } from "@/features/chat/citations";
-import { setWorkspaceManualSplit, useWorkspaceState } from "@/features/study/workspace-state";
+import {
+  isArtifactStaleAfterOverride,
+  setWorkspaceManualSplit,
+  useWorkspaceState,
+} from "@/features/study/workspace-state";
 import {
   addCustomFlashcardAction,
   generateFlashcardsAction,
@@ -39,13 +43,15 @@ import {
 export function FlashcardPanel({
   documentTitle,
   initialArtifact,
+  examTruthUpdatedAt,
 }: {
   documentTitle?: string;
   initialArtifact?: FlashcardArtifact;
+  examTruthUpdatedAt?: string;
 }) {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { flashcardsRev } = useWorkspaceState();
+  const { flashcardsRev, examTruthUpdatedAt: liveTruthAt } = useWorkspaceState();
   const [artifact, setArtifact] = useState<FlashcardArtifact | null>(initialArtifact ?? null);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -322,6 +328,19 @@ export function FlashcardPanel({
       )}
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1" aria-live="polite">
+        {artifact &&
+          !loading &&
+          isArtifactStaleAfterOverride(artifact.generatedAt, liveTruthAt ?? examTruthUpdatedAt) && (
+            <div
+              data-testid="flashcards-stale-override-banner"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-950 dark:text-amber-200"
+            >
+              <span>Đáp án đề vừa được cập nhật thủ công — tạo lại để đồng bộ bộ thẻ nhớ này.</span>
+              <Button type="button" size="xs" variant="outline" onClick={() => void load(true)}>
+                Tạo lại ngay
+              </Button>
+            </div>
+          )}
         {loading && (
           <div className="space-y-4 py-2" data-testid="flashcard-loading">
             <div className="h-56 animate-pulse rounded-2xl border border-border/70 bg-muted/45" />

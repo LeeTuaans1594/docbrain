@@ -91,8 +91,13 @@ export function buildDocumentStarterPrompts(opts: {
   const seen = new Set<string>();
 
   for (const h of opts.highlights ?? []) {
-    const raw = (h.text ?? "").replace(/[\r\n|#*`]+/g, " ").replace(/\s+/g, " ").trim();
+    const raw = (h.text ?? "")
+      .replace(/[\r\n|#*`]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     if (raw.length < 20) continue;
+    // Skip raw numbered MCQ stems (e.g. "Câu 3: ...") so starter chips read as cohesive study concepts
+    if (/^(?:câu|cau|question|q)\s*\d+\s*[:.)]/i.test(raw)) continue;
     const letterOrSpace = (raw.match(/[\p{L}\p{N}\s.,;:?()-]/gu) ?? []).length;
     if (letterOrSpace / raw.length < 0.7) continue;
 

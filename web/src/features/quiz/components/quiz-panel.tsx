@@ -31,6 +31,7 @@ import type { ExtractedExamBank } from "@/features/documents/types";
 import {
   askInChat,
   notifyConceptsUpdated,
+  notifyExamTruthUpdated,
   notifyFlashcardsUpdated,
   setWorkspaceManualSplit,
   setWorkspaceTab,
@@ -183,6 +184,7 @@ export function QuizPanel({
     setSavingAnswerId(null);
     if (res.ok) {
       setSolvedExam(res.artifact);
+      if (res.artifact.updatedAt) notifyExamTruthUpdated(res.artifact.updatedAt);
       setEditingAnswerId(null);
       setOverrideDraft([]);
       toast.success("Đã cập nhật đáp án chuẩn và đồng bộ sang các công cụ ôn tập!");
@@ -714,6 +716,11 @@ export function QuizPanel({
                 <span className="font-mono text-primary">
                   ({Math.round((examGrade.score / Math.max(examGrade.total, 1)) * 100)}%)
                 </span>
+                {filteredExamMcqs.length > examGrade.total && (
+                  <span className="ml-1.5 text-xs font-normal text-amber-800 dark:text-amber-300">
+                    · Chấm được {examGrade.total}/{filteredExamMcqs.length} câu có đáp án
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {examGrade.wrongIds.length > 0 && (
@@ -1251,7 +1258,7 @@ export function QuizPanel({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
                     <Target className="size-3.5 text-primary" aria-hidden />
-                    Mức độ nắm vững: <span className="font-mono text-primary">{history.masteryPercentage}%</span> (qua{" "}
+                    Độ chính xác Quiz: <span className="font-mono text-primary">{history.masteryPercentage}%</span> (qua{" "}
                     {history.attempts.length} lần làm đề)
                   </span>
                   <span className="font-mono text-[11px] text-muted-foreground">

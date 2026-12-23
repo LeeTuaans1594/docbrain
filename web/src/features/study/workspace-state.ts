@@ -29,6 +29,7 @@ interface WorkspaceState {
   studyNote: string | null;
   flashcardsRev: number;
   conceptsRev: number;
+  examTruthUpdatedAt: string | null;
 }
 
 let state: WorkspaceState = {
@@ -39,6 +40,7 @@ let state: WorkspaceState = {
   studyNote: null,
   flashcardsRev: 0,
   conceptsRev: 0,
+  examTruthUpdatedAt: null,
 };
 
 let promptSeq = 1;
@@ -71,6 +73,7 @@ export function syncWorkspaceDocument(input: {
     layout: nextTab === "chat" ? "split" : "auto",
     pendingPrompt: docChanged ? null : state.pendingPrompt,
     studyNote: docChanged ? (input.initialNote ?? null) : (state.studyNote ?? nextNote),
+    examTruthUpdatedAt: docChanged ? null : state.examTruthUpdatedAt,
   };
   emit();
 }
@@ -113,6 +116,22 @@ export function notifyFlashcardsUpdated() {
 export function notifyConceptsUpdated() {
   state = { ...state, conceptsRev: state.conceptsRev + 1 };
   emit();
+}
+
+export function notifyExamTruthUpdated(isoTimestamp: string) {
+  state = { ...state, examTruthUpdatedAt: isoTimestamp };
+  emit();
+}
+
+/** True when a manual answer override occurred after a downstream artifact (Summary/Flashcards) was generated. */
+export function isArtifactStaleAfterOverride(
+  artifactGeneratedAt: string | undefined,
+  examTruthUpdatedAt: string | null | undefined,
+): boolean {
+  if (!artifactGeneratedAt || !examTruthUpdatedAt) return false;
+  const artMs = new Date(artifactGeneratedAt).getTime();
+  const truthMs = new Date(examTruthUpdatedAt).getTime();
+  return Number.isFinite(artMs) && Number.isFinite(truthMs) && truthMs > artMs;
 }
 
 export function setWorkspaceLayout(layout: WorkspaceLayoutMode) {

@@ -180,7 +180,7 @@ async function Overview() {
     {
       label: "Độ chính xác Quiz",
       value: avgMastery,
-      hint: masteryCount > 0 ? `Trung bình ${masteryCount} tài liệu (không gồm dài hạn)` : "Chưa có bài kiểm tra",
+      hint: masteryCount > 0 ? `Trung bình ${masteryCount} tài liệu (chỉ tính Quiz)` : "Chưa có bài kiểm tra",
       icon: BookOpenCheck,
       href: "/app/documents",
     },

@@ -132,6 +132,7 @@ export interface SolvedExamArtifact {
   totalMcqCount: number;
   complete: boolean;
   generatedAt: string;
+  updatedAt?: string;
 }
 
 export function gradeExamPractice(

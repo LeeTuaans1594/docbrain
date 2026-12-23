@@ -9,7 +9,22 @@ export interface VisionPagePayload {
   blobs: Blob[];
   labels: string[];
   totalPages: number;
+  startPage: number;
+  endPage: number;
   truncated: boolean;
+}
+
+/** Computes clamped inclusive 1-based OCR page range `[startPage, endPage]` capped at `maxPages`. */
+export function computeOcrPageRange(
+  totalPages: number,
+  maxPages = MAX_VISION_PAGES,
+  requestedStart = 1,
+): { startPage: number; endPage: number; truncated: boolean } {
+  const safeTotal = Math.max(1, Math.floor(totalPages));
+  const safeMax = Math.max(1, Math.floor(maxPages));
+  const startPage = Math.min(safeTotal, Math.max(1, Math.floor(requestedStart || 1)));
+  const endPage = Math.min(safeTotal, startPage + safeMax - 1);
+  return { startPage, endPage, truncated: startPage > 1 || endPage < safeTotal };
 }
 
 /** Compresses a phone photo / image file into a lean JPEG Blob (<=1400px wide) to fit Vercel's 4.5MB limit. */
@@ -44,16 +59,17 @@ export async function compressImageToJpegBlob(file: File): Promise<Blob> {
 export async function renderScannedPdfPagesToJpegs(
   file: File,
   maxPages = MAX_VISION_PAGES,
+  requestedStart = 1,
 ): Promise<VisionPagePayload> {
   const { getDocumentProxy } = await import("unpdf");
   const data = new Uint8Array(await file.arrayBuffer());
   const pdf = await getDocumentProxy(data);
   const totalPages = pdf.numPages;
-  const pageLimit = Math.min(totalPages, maxPages);
+  const { startPage, endPage, truncated } = computeOcrPageRange(totalPages, maxPages, requestedStart);
   const blobs: Blob[] = [];
   const labels: string[] = [];
 
-  for (let i = 1; i <= pageLimit; i++) {
+  for (let i = startPage; i <= endPage; i++) {
     const page = await pdf.getPage(i);
     const baseVp = page.getViewport({ scale: 1 });
     const scale = Math.min(1.8, Math.max(1.0, MAX_IMAGE_WIDTH / Math.max(1, baseVp.width)));
@@ -79,7 +95,9 @@ export async function renderScannedPdfPagesToJpegs(
     blobs,
     labels,
     totalPages,
-    truncated: totalPages > pageLimit,
+    startPage,
+    endPage,
+    truncated,
   };
 }
 
