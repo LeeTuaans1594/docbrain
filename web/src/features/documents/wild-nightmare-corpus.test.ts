@@ -180,4 +180,42 @@ describe("Wild & Nightmare Real-World Document Corpus Stress Tests", () => {
     const modern = "Trường Đại học Công nghệ Thông tin và Truyền thông Việt - Hàn (VKU)";
     expect(convertLegacyTcvn3IfDetected(modern)).toBe(modern);
   });
+
+  it("5. Combined Red #EE0000 Multi-Select Đúng–Sai + `<m:oMath>` + Embedded Diagram Placeholder DOCX", async () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+            xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+  <w:body>
+    <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>II. CÂU HỎI ĐÚNG - SAI</w:t></w:r></w:p>
+    <w:p>
+      <w:r><w:t>Câu 1: Cho đồ thị hàm số như </w:t></w:r>
+      <w:r><w:drawing><w:inline/></w:drawing></w:r>
+      <w:r><w:t> và biểu thức </w:t></w:r>
+      <m:oMath><m:r><m:t>f(x) = </m:t></m:r><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath>
+    </w:p>
+    <w:p><w:r><w:rPr><w:color w:val="EE0000"/></w:rPr><w:t>A. Hàm số đồng biến trên (0, +∞)</w:t></w:r></w:p>
+    <w:p><w:r><w:t>B. Hàm số có giá trị nhỏ nhất bằng -1</w:t></w:r></w:p>
+    <w:p><w:r><w:rPr><w:color w:val="EE0000"/></w:rPr><w:t>C. Đồ thị nhận trục Oy làm trục đối xứng</w:t></w:r></w:p>
+    <w:p><w:r><w:t>D. Hàm số lẻ</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Câu 2: Giao thức HTTP sử dụng cổng mặc định nào?</w:t></w:r></w:p>
+    <w:p><w:r><w:rPr><w:color w:val="EE0000"/></w:rPr><w:t>A. 80</w:t></w:r></w:p>
+    <w:p><w:r><w:t>B. 21</w:t></w:r></w:p>
+    <w:p><w:r><w:t>C. 25</w:t></w:r></w:p>
+    <w:p><w:r><w:t>D. 110</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Câu 3: Trong CSDL, hai tính chất của giao dịch ACID gồm?</w:t></w:r></w:p>
+    <w:p><w:r><w:rPr><w:color w:val="EE0000"/></w:rPr><w:t>A. Nguyên tử (Atomicity)</w:t></w:r></w:p>
+    <w:p><w:r><w:t>B. Đa hình (Polymorphism)</w:t></w:r></w:p>
+    <w:p><w:r><w:rPr><w:color w:val="EE0000"/></w:rPr><w:t>C. Bền vững (Durability)</w:t></w:r></w:p>
+    <w:p><w:r><w:t>D. Kế thừa (Inheritance)</w:t></w:r></w:p>
+  </w:body>
+</w:document>`;
+    const buf = await makeDocxBuffer(xml);
+    const parsed = await parseDocx(buf, "mixed_true_false_math.docx");
+    expect(parsed.examBank?.mcqs).toHaveLength(3);
+    const q = parsed.examBank!.mcqs[0]!;
+    expect(q.sourceCorrectIndices).toEqual([0, 2]);
+    expect(q.question).toContain("[Hình/Công thức]");
+    expect(q.question).toContain("f(x) = x^2");
+    expect(parsed.examBank!.mcqs[2]!.sourceCorrectIndices).toEqual([0, 2]);
+  });
 });

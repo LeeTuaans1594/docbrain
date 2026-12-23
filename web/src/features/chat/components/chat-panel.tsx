@@ -6,6 +6,7 @@ import { BookCheck, BookmarkPlus, Check, Copy, Lightbulb, Loader2, Send, Trash2 
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { buildDocumentStarterPrompts } from "../prompts";
 import { isNotFoundAnswer, plainifyAnswer, shortCiteLabel, splitCitations, type Source } from "../citations";
 import {
   clearChatHistoryAction,
@@ -102,12 +103,14 @@ export function ChatPanel({
   documentTitle,
   initialHistory,
   initialClassification,
+  initialHighlights,
   hasExamBank = false,
   examQuestionCount = 0,
 }: {
   documentTitle?: string;
   initialHistory?: StoredChatMessage[];
   initialClassification?: DocumentClassification | null;
+  initialHighlights?: { text: string; unitLabel: string }[];
   hasExamBank?: boolean;
   examQuestionCount?: number;
 }) {
@@ -276,10 +279,18 @@ export function ChatPanel({
 
   const catMeta = clsInfo ? resolveCategoryMeta(clsInfo.classification) : null;
   const canTogglePeerScope = Boolean(clsInfo && !clsInfo.classification.isNoise && clsInfo.peerCount > 1);
-  const starterPrompts = getStarterPrompts({
+  const fallbackStarterPrompts = getStarterPrompts({
     hasExamBank,
     category: clsInfo?.classification.category,
     docTitle: documentTitle,
+  });
+  const isEnglishTitle =
+    /\b(toeic|ielts|english|typescript|react|machine learning|neural)\b/i.test(documentTitle ?? "") &&
+    !/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(documentTitle ?? "");
+  const starterPrompts = buildDocumentStarterPrompts({
+    highlights: initialHighlights,
+    isEnglish: isEnglishTitle,
+    fallbacks: fallbackStarterPrompts,
   });
 
   return (
@@ -420,6 +431,9 @@ export function ChatPanel({
                 </button>
               ))}
             </div>
+            <p className="mx-auto max-w-md text-center text-[11px] text-muted-foreground">
+              Gợi ý bắt đầu từ điểm nổi bật của tài liệu (0 token) — chưa bao gồm toàn bộ nội dung thi.
+            </p>
           </div>
         )}
         {messages.map((m) => (

@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryDocumentRepo } from "@/server/adapters/mock/memory-repo";
 import { MockLlm } from "@/server/adapters/mock/mock-llm";
 import { createDocument, ingestBatch, ValidationError, type Deps } from "@/features/documents/service";
-import { prepareAnswer } from "./service";
+import { MAX_PEER_DOCS, prepareAnswer } from "./service";
 import { NOT_FOUND } from "./prompts";
 
 const user = { id: "u1", email: "" };
@@ -104,6 +104,38 @@ describe("prepareAnswer", () => {
     expect(answer).toContain("Newton-Leibniz");
     expect(sources.some((s) => s.documentId === mathB.id)).toBe(true);
     expect(sources.some((s) => s.documentId === noiseDoc.id)).toBe(false);
+  });
+
+  it("caps category-scope RAG peer search fanout to MAX_PEER_DOCS (Defect D regression)", async () => {
+    const mathIds: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const d = await createDocument(deps, user, { title: `Đại số ${i + 1}`, kind: "pdf", sizeBytes: 10, unitCount: 1 });
+      await ingestBatch(deps, user, d.id, {
+        final: true,
+        units: [
+          {
+            index: 1,
+            label: "Trang 1",
+            text: `Giải tích toán học đạo hàm tích phân ma trận định thức phần ${i + 1}.`,
+          },
+        ],
+      });
+      await deps.repo.saveArtifact(user.id, d.id, "classification", {
+        version: 2,
+        category: "toan",
+        label: "Toán học",
+        shortLabel: "Toán",
+        icon: "📐",
+        confidence: 0.95,
+        isNoise: false,
+      });
+      mathIds.push(d.id);
+    }
+
+    const searchSpy = vi.spyOn(deps.repo, "searchChunks");
+    await prepareAnswer(deps, user, mathIds[0]!, { question: "ma trận định thức là gì?", scope: "category" });
+    // Current doc + at most MAX_PEER_DOCS peers (1 + 4 = 5)
+    expect(searchSpy.mock.calls.length).toBeLessThanOrEqual(1 + MAX_PEER_DOCS);
   });
 });
 

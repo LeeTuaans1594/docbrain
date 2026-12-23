@@ -201,5 +201,43 @@ describe("Autonomous Self-Trained ML Models (M1 Domain, M2 Reranker, M3 Salience
     expect(diag.topHighlights.length).toBeGreaterThanOrEqual(1);
     expect(diag.topHighlights[0]?.unitIndex).toBe(1);
   });
+
+  it("Defect B1: AutonomousExtractiveLlm Feynman grader honestly distinguishes gibberish vs partial vs accurate answers", async () => {
+    const auto = new AutonomousExtractiveLlm("autonomous-local");
+    const feynmanSchema = z.object({
+      score: z.number(),
+      strengths: z.array(z.string()),
+      missingGaps: z.array(z.string()),
+      feedback: z.string(),
+    });
+    const basePrompt = [
+      "YÊU CẦU CHẤM FEYNMAN:",
+      "KHÁI NIỆM: Dạng chuẩn 3NF",
+      "TÓM TẮT CHUẨN: Quan hệ đạt dạng chuẩn 3NF khi đã đạt 2NF và mọi thuộc tính không khóa không phụ thuộc bắc cầu vào khóa chính.",
+      "CÁC Ý CHI TIẾT:",
+      "- Loại bỏ phụ thuộc hàm bắc cầu giữa các thuộc tính không khóa.",
+      "ĐOẠN TÀI LIỆU GỐC (Mục 1): Một quan hệ đạt dạng chuẩn 3NF khi đã đạt 2NF và mọi thuộc tính không khóa không phụ thuộc bắc cầu vào khóa chính.",
+      "",
+      "LỜI GIẢNG LẠI CỦA SINH VIÊN:",
+    ].join("\n");
+
+    const gibberish = await auto.generateJson(
+      { system: "Feynman", prompt: `${basePrompt}\nasdfghjkl qwerty zxcvb 12345` },
+      feynmanSchema,
+    );
+    const accurate = await auto.generateJson(
+      {
+        system: "Feynman",
+        prompt: `${basePrompt}\nMột quan hệ đạt dạng chuẩn 3NF khi đã đạt 2NF và loại bỏ phụ thuộc hàm bắc cầu để mọi thuộc tính không khóa không phụ thuộc bắc cầu vào khóa chính.`,
+      },
+      feynmanSchema,
+    );
+
+    expect(gibberish.score).toBeLessThan(35);
+    expect(gibberish.missingGaps.length).toBeGreaterThanOrEqual(1);
+    expect(gibberish.feedback).toContain("0-Token");
+    expect(accurate.score).toBeGreaterThanOrEqual(75);
+    expect(accurate.score).toBeGreaterThan(gibberish.score + 40);
+  });
 });
 

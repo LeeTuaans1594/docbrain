@@ -29,6 +29,10 @@ export async function buildVerifiedExamContext(
 
   if (solved && solved.mcqs.length > 0) {
     for (const q of solved.mcqs) {
+      if (q.correctIndices.length === 0) {
+        unansweredWithoutKey++;
+        continue;
+      }
       const correctText = q.correctIndices
         .map((idx) => `${String.fromCharCode(65 + idx)}. ${q.options[idx] ?? ""}`.trim())
         .join("; ");

@@ -169,19 +169,22 @@ export function QuizPanel({
   const [examOnlyUnanswered, setExamOnlyUnanswered] = useState(false);
   const [pushingCards, setPushingCards] = useState(false);
   const [editingAnswerId, setEditingAnswerId] = useState<number | null>(null);
+  const [overrideDraft, setOverrideDraft] = useState<number[]>([]);
   const [savingAnswerId, setSavingAnswerId] = useState<number | null>(null);
 
-  async function handleOverrideExamAnswer(questionId: number, optionIndex: number) {
+  async function handleOverrideExamAnswer(questionId: number, indices: number[]) {
+    if (indices.length === 0) return;
     setSavingAnswerId(questionId);
     const res = await overrideSolvedExamAnswerAction({
       documentId: id,
       questionId,
-      correctIndices: [optionIndex],
+      correctIndices: indices,
     });
     setSavingAnswerId(null);
     if (res.ok) {
       setSolvedExam(res.artifact);
       setEditingAnswerId(null);
+      setOverrideDraft([]);
       toast.success("Đã cập nhật đáp án chuẩn và đồng bộ sang các công cụ ôn tập!");
     } else {
       toast.error(res.error);
@@ -422,14 +425,14 @@ export function QuizPanel({
   }
 
   // --- Standard AI Quiz & Targeted Weak-Spot Drill Handlers ---
-  async function startQuiz(force = false, focusUnitIndices?: number[]) {
+  async function startQuiz(force = false, focusUnitIndices?: number[], overrideCount?: number) {
     const drillMode = Boolean(focusUnitIndices && focusUnitIndices.length > 0);
     if (drillMode) setTopTab("ai");
     setLoading(true);
     setError(null);
     const res = await generateQuizAction({
       documentId: id,
-      count: drillMode ? 5 : count,
+      count: overrideCount ?? (drillMode ? 5 : count),
       difficulty: drillMode ? "medium" : difficulty,
       force: force || drillMode,
       focusUnitIndices,
@@ -924,7 +927,15 @@ export function QuizPanel({
                       <button
                         type="button"
                         data-testid={`exam-override-btn-${q.id}`}
-                        onClick={() => setEditingAnswerId((cur) => (cur === q.id ? null : q.id))}
+                        onClick={() => {
+                          if (editingAnswerId === q.id) {
+                            setEditingAnswerId(null);
+                            setOverrideDraft([]);
+                          } else {
+                            setEditingAnswerId(q.id);
+                            setOverrideDraft([...q.correctIndices]);
+                          }
+                        }}
                         title="Chỉnh lại đáp án chuẩn cho câu này (tự động đồng bộ sang Tóm tắt & Hỏi đáp)"
                         className={cn(
                           "inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
@@ -970,15 +981,21 @@ export function QuizPanel({
                     data-testid={`exam-override-picker-${q.id}`}
                     className="flex flex-wrap items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/[0.05] px-3 py-2 text-xs"
                   >
-                    <span className="font-medium text-foreground">Chọn đáp án chuẩn:</span>
+                    <span className="font-medium text-foreground">Chọn đáp án chuẩn (chọn được nhiều ý):</span>
                     {q.options.map((_, optIdx) => {
-                      const active = q.correctIndices.includes(optIdx);
+                      const active = overrideDraft.includes(optIdx);
                       return (
                         <button
                           key={optIdx}
                           type="button"
                           disabled={savingAnswerId === q.id}
-                          onClick={() => void handleOverrideExamAnswer(q.id, optIdx)}
+                          onClick={() =>
+                            setOverrideDraft((prev) =>
+                              prev.includes(optIdx)
+                                ? prev.filter((x) => x !== optIdx)
+                                : [...prev, optIdx].sort((a, b) => a - b),
+                            )
+                          }
                           className={cn(
                             "min-w-8 cursor-pointer rounded-lg border px-2.5 py-1 font-mono text-xs font-semibold transition-colors",
                             active
@@ -990,6 +1007,28 @@ export function QuizPanel({
                         </button>
                       );
                     })}
+                    <Button
+                      type="button"
+                      size="xs"
+                      data-testid={`exam-override-save-${q.id}`}
+                      disabled={savingAnswerId === q.id || overrideDraft.length === 0}
+                      onClick={() => void handleOverrideExamAnswer(q.id, overrideDraft)}
+                      className="ml-1"
+                    >
+                      Lưu đáp án
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      disabled={savingAnswerId === q.id}
+                      onClick={() => {
+                        setEditingAnswerId(null);
+                        setOverrideDraft([]);
+                      }}
+                    >
+                      Hủy
+                    </Button>
                   </div>
                 )}
 
@@ -1000,12 +1039,13 @@ export function QuizPanel({
                     examViewMode === "practice" ? examShuffleSeed : 0,
                   ).map((origIdx, displayIdx) => {
                     const opt = q.options[origIdx] ?? "";
-                    const isRight = q.correctIndices.includes(origIdx);
+                    const hasKey = q.correctIndices.length > 0;
+                    const isRight = hasKey && q.correctIndices.includes(origIdx);
                     const isSelected = userPicked.includes(origIdx);
                     const showRight = revealAnswers && isRight;
-                    const showWrong = examViewMode === "practice" && examSubmitted && isSelected && !isRight;
+                    const showWrong = examViewMode === "practice" && examSubmitted && hasKey && isSelected && !isRight;
                     const showMissedRight =
-                      examViewMode === "practice" && examSubmitted && isRight && !isSelected;
+                      examViewMode === "practice" && examSubmitted && hasKey && isRight && !isSelected;
 
                     return (
                       <button
@@ -1050,6 +1090,11 @@ export function QuizPanel({
                       </p>
                     )}
                     <p className="leading-relaxed text-muted-foreground">{q.explanation}</p>
+                    {q.correctIndices.length === 0 && (
+                      <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                        Chưa có đáp án chuẩn — bấm &ldquo;Chỉnh đáp án&rdquo; để tự xác nhận hoặc chuyển sang chế độ Hybrid AI.
+                      </p>
+                    )}
                     {q.reviewNote && (
                       <div className="mt-1.5 flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/12 p-2.5 text-amber-950 dark:text-amber-200">
                         <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -1336,7 +1381,7 @@ export function QuizPanel({
                   </label>
                 </div>
 
-                <div className="mt-5">
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                   <Button
                     type="button"
                     size="lg"
@@ -1346,7 +1391,22 @@ export function QuizPanel({
                   >
                     <HelpCircle className="size-4" aria-hidden /> Bắt đầu làm bài ({count} câu)
                   </Button>
+                  {(!history || history.attempts.length === 0) && count !== 5 && (
+                    <Button
+                      type="button"
+                      size="lg"
+                      variant="outline"
+                      data-testid="quiz-quick-diagnostic"
+                      onClick={() => void startQuiz(false, undefined, 5)}
+                      className="gap-2"
+                    >
+                      <Target className="size-4 text-primary" aria-hidden /> Chẩn đoán nhanh 5 câu
+                    </Button>
+                  )}
                 </div>
+                <p className="mt-2.5 text-[11px] text-muted-foreground">
+                  Kết quả bài ngắn chỉ là ảnh chụp ban đầu giúp định vị lỗ hổng — chưa phải điểm nắm vững dài hạn.
+                </p>
               </div>
             )}
             {!loading && artifact && (

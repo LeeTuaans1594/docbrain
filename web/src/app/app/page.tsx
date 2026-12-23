@@ -127,6 +127,48 @@ async function Overview() {
   globalWeakSpots.sort((a, b) => b.missCount - a.missCount);
   const avgMastery = masteryCount > 0 ? `${Math.round(masterySum / masteryCount)}%` : "—";
 
+  // Deterministic Daily Next-Action Engine (0 tokens, 0 extra DB queries): guides students straight to highest-impact task
+  const readyItems = items.filter((item) => item.doc.status === "ready");
+  const untestedDoc = readyItems.find((item) => {
+    const qh = item.doc.progress.artifacts?.[QUIZ_HISTORY_KEY] as QuizHistoryArtifact | undefined;
+    return !qh || qh.attempts.length === 0;
+  });
+  const topWeakSpot = globalWeakSpots[0];
+  const nextAction =
+    due.length > 0
+      ? {
+          badge: "Ưu tiên #1 · Spaced Repetition",
+          title: `Ôn ngay ${due.length} thẻ nhớ đang đến hạn`,
+          detail: "Giữ trí nhớ bền vững trước khi quên theo chu kỳ lặp lại ngắt quãng.",
+          cta: "Ôn thẻ ngay",
+          href: "/app/review",
+        }
+      : topWeakSpot
+        ? {
+            badge: "Ưu tiên #1 · Lỗ hổng kiến thức",
+            title: `Luyện lại ${shortCiteLabel(topWeakSpot.label, topWeakSpot.unitStart)} — ${topWeakSpot.docTitle}`,
+            detail: `Bạn đã làm sai ${topWeakSpot.missCount} lần ở mục này. Thử xoáy sâu trước khi sang bài mới.`,
+            cta: "Luyện vùng yếu",
+            href: `/app/documents/${topWeakSpot.docId}?u=${topWeakSpot.unitStart}&q=${encodeURIComponent(topWeakSpot.snippet)}&tab=quiz`,
+          }
+        : untestedDoc
+          ? {
+              badge: "Gợi ý hôm nay · Kiểm tra nhanh",
+              title: `Tự kiểm tra 5 câu với "${untestedDoc.doc.title}"`,
+              detail: "Đừng chỉ đọc tóm tắt — tự làm Quiz ngắn giúp phát hiện sớm phần chưa vững.",
+              cta: "Làm Quiz ngay",
+              href: `/app/documents/${untestedDoc.doc.id}?tab=quiz`,
+            }
+          : readyItems[0]
+            ? {
+                badge: "Tiếp tục học",
+                title: `Ôn lại trọng tâm "${readyItems[0].doc.title}"`,
+                detail: "Củng cố các ý cốt lõi và tự giảng lại bằng phương pháp Feynman.",
+                cta: "Mở tài liệu",
+                href: `/app/documents/${readyItems[0].doc.id}?tab=concepts`,
+              }
+            : null;
+
   const stats = [
     {
       label: "Tài liệu sẵn sàng",
@@ -136,9 +178,9 @@ async function Overview() {
       href: "/app/documents",
     },
     {
-      label: "Điểm nắm vững Quiz",
+      label: "Độ chính xác Quiz",
       value: avgMastery,
-      hint: masteryCount > 0 ? `Từ ${masteryCount} tài liệu đã thi` : "Chưa có bài kiểm tra",
+      hint: masteryCount > 0 ? `Trung bình ${masteryCount} tài liệu (không gồm dài hạn)` : "Chưa có bài kiểm tra",
       icon: BookOpenCheck,
       href: "/app/documents",
     },
@@ -160,6 +202,25 @@ async function Overview() {
 
   return (
     <div className="space-y-6">
+      {/* 1. Deterministic Daily Next-Action Card (cuts onboarding decision paralysis) */}
+      {nextAction && (
+        <section
+          data-testid="dashboard-next-action"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/[0.06] px-4 py-3.5 sm:px-5"
+        >
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p className="text-[11px] font-semibold tracking-wide text-primary">{nextAction.badge}</p>
+            <h2 className="truncate text-sm font-semibold text-foreground sm:text-base">{nextAction.title}</h2>
+            <p className="text-xs text-muted-foreground">{nextAction.detail}</p>
+          </div>
+          <Button asChild size="sm" className="w-full shrink-0 gap-1.5 sm:w-auto">
+            <Link href={nextAction.href}>
+              {nextAction.cta} <ArrowUpRight className="size-3.5" aria-hidden />
+            </Link>
+          </Button>
+        </section>
+      )}
+
       {/* 4 Real, Meaningful Student KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map((s) => (
@@ -270,7 +331,7 @@ async function Overview() {
                         {classification && <CategoryBadge classification={classification} compact />}
                         {cStats && (
                           <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-primary/25 bg-primary/8 px-2 py-0.5 font-mono text-[11px] font-medium text-primary">
-                            Nắm {cStats.mastered}/{cStats.total} ý
+                            Kiểm chứng {cStats.mastered}/{cStats.total} ý
                           </span>
                         )}
                         {qh && qh.attempts.length > 0 && (
@@ -278,7 +339,7 @@ async function Overview() {
                             className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
                             data-testid="doc-mastery-badge"
                           >
-                            Đạt {qh.masteryPercentage}% ({qh.attempts.length} đề)
+                            Quiz {qh.masteryPercentage}% ({qh.attempts.length} đề)
                           </span>
                         )}
                       </div>

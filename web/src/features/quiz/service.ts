@@ -187,11 +187,18 @@ function makeExamItemSource(item: { unitIndex: number; question?: string; prompt
   };
 }
 
+function hasVisualPlaceholder(m: ExtractedMcqItem): boolean {
+  return /\[(?:Hình|Công thức|Ảnh)[^\]]*\]/i.test(`${m.question} ${m.options.join(" ")}`);
+}
+
 function isHighRiskUnansweredStem(m: ExtractedMcqItem): boolean {
   const s = `${m.section ?? ""} ${m.question}`;
-  // Negative stems ("KHÔNG", "ngoại trừ", "NOT", "EXCEPT"), multi-choice ("Đúng - Sai"), or statutory numbers/ages
-  return /\b(không|ngoại\s*trừ|sai|đúng\s*[-–]\s*sai|bao\s*nhiêu\s*(?:tuổi|mét|năm|phần\s*trăm)|cm3|điều\s*\d+|not|except|false)\b/i.test(
-    s,
+  // Negative stems ("KHÔNG", "ngoại trừ", "NOT", "EXCEPT"), multi-choice, numbers/ages, or missing image/formula placeholders
+  return (
+    hasVisualPlaceholder(m) ||
+    /\b(không|ngoại\s*trừ|sai|đúng\s*[-–]\s*sai|bao\s*nhiêu\s*(?:tuổi|mét|năm|phần\s*trăm)|cm3|điều\s*\d+|not|except|false)\b/i.test(
+      s,
+    )
   );
 }
 
@@ -229,7 +236,7 @@ async function explainSourceMarkedBatch(
         system:
           lang === "en"
             ? "You are an exam tutor. Each question below ALREADY has its official answer marked in the source exam. Write a concise 1–2 sentence `domainBasis` + `explanation` in ENGLISH explaining the rule/concept behind the marked answer. Leave `conflictNote` empty unless the marked answer is an obvious 100% factual typo (e.g., 2+2=5 or two definitions literally swapped verbatim)."
-            : "Bạn là giảng viên giải thích đề cương ôn tập. Mỗi câu dưới đây ĐÃ CÓ ĐÁP ÁN CHÍNH THỨC đánh dấu trong đề gốc. Hãy viết `domainBasis` (căn cứ SGK/điều luật/công thức) và `explanation` (1–2 câu súc tích, dễ nhớ bằng TIẾNG VIỆT) giải thích đáp án đó. LƯU Ý QUAN TRỌNG: Theo Điều 5 Luật Xử lý VPHC, người từ đủ 16 tuổi trở lên chịu trách nhiệm về mọi vi phạm hành chính. Chỉ điền `conflictIndices` và `conflictNote` khi đáp án gốc chắc chắn bị đánh nhầm rõ ràng giữa hai khái niệm (ví dụ nhầm định nghĩa Mạng và Không gian mạng); còn lại để trống.",
+            : "Bạn là giảng viên giải thích đề cương ôn tập. Mỗi câu dưới đây ĐÃ CÓ ĐÁP ÁN CHÍNH THỨC đánh dấu trong đề gốc. Hãy viết `domainBasis` (căn cứ tài liệu/điều khoản/công thức/quy tắc chuẩn của chính môn học đang xét) và `explanation` (1–2 câu súc tích, dễ nhớ bằng TIẾNG VIỆT) giải thích đáp án đó. Chỉ điền `conflictIndices` và `conflictNote` khi đáp án gốc chắc chắn bị đánh nhầm rõ ràng về mặt sự thật hoặc khái niệm; còn lại để trống.",
         prompt: `EXAM_MARKED_EXPLAIN (${docTitle}):\n\n${promptItems}`,
         temperature: 0.1,
         maxOutputTokens: 3072,
@@ -319,6 +326,34 @@ async function solveUnansweredBatch(
 ): Promise<SolvedExamMcq[]> {
   if (batch.length === 0) return [];
 
+  // Honest 0-Token abstention: an extractive local engine cannot reliably solve blind MCQs that lack
+  // source-marked answers, so NEVER run the double-stub agreement loop that stamps fake `ai_verified`.
+  if (llm.name === "autonomous-local") {
+    return batch.map((m) => ({
+      id: m.id,
+      questionNumber: m.questionNumber,
+      displayLabel: m.displayLabel,
+      section: m.section,
+      question: m.question,
+      options: m.options,
+      correctIndices: [],
+      provenance: "needs_review",
+      domainBasis:
+        lang === "en"
+          ? "Local 0-Token mode (no generative AI verification)"
+          : "Chế độ cục bộ 0-Token (chưa gọi AI suy luận)",
+      explanation:
+        lang === "en"
+          ? "This question has no marked answer key in the source document. Local 0-Token mode refuses to guess blindly."
+          : "Câu hỏi này chưa có đáp án đánh dấu gốc trong đề. Chế độ 0-Token từ chối đoán mò để tránh sai lệch kiến thức.",
+      reviewNote:
+        lang === "en"
+          ? "Switch to Hybrid AI mode or click Edit Answer to verify and save the correct key."
+          : "Hãy bật Chế độ Tự động Thông minh (Hybrid) hoặc bấm \"Chỉnh đáp án\" để tự xác nhận đáp án đúng.",
+      source: makeExamItemSource(m, units),
+    }));
+  }
+
   const solverSystem =
     lang === "en"
       ? [
@@ -329,10 +364,10 @@ async function solveUnansweredBatch(
           "3. Return 0-based `correctIndices` (usually 1 index `[i]`; multiple indices only for True-False / multi-select items), a clear 1–2 sentence `explanation` in ENGLISH, and honest `confidence` ('high' | 'medium' | 'low').",
         ].join("\n")
       : [
-          "Bạn là hội đồng chuyên gia giải đề thi chuẩn xác cao (SGK GDPT 2018, văn bản Luật Việt Nam hiện hành, Đại học).",
+          "Bạn là hội đồng chuyên gia giải đề thi chuẩn xác cao (bám sát kiến thức chuẩn của môn học trong đề: giáo trình, định nghĩa, công thức, văn bản quy phạm hiện hành).",
           "QUY TRÌNH SUY LUẬN BẮT BUỘC TRƯỚC KHI CHỌN ĐÁP ÁN:",
-          "1. Xác định `domainBasis` TRƯỚC TIÊN: nêu chính xác quy định pháp luật / định nghĩa SGK / công thức chuẩn (ví dụ: Điều 5 Luật Xử lý VPHC quy định người từ đủ 16 tuổi trở lên chịu trách nhiệm về mọi vi phạm hành chính; đủ 16 tuổi lái xe gắn máy dưới 50 cm3; đủ 18 tuổi lái mô tô từ 50 cm3 trở lên).",
-          "2. Đọc kỹ từ khóa phủ định ('KHÔNG', 'ngoại trừ', 'sai') và phân biệt kỹ các mốc số liệu gần nhau.",
+          "1. Xác định `domainBasis` TRƯỚC TIÊN: nêu chính xác căn cứ của chính môn học đang xét (định nghĩa, định lý, công thức, quy tắc ngữ pháp hoặc điều khoản pháp lý liên quan trực tiếp tới câu hỏi).",
+          "2. Đọc kỹ từ khóa phủ định ('KHÔNG', 'ngoại trừ', 'sai') và phân biệt kỹ các mốc số liệu hoặc thuật ngữ dễ nhầm.",
           "3. Trả về `correctIndices` (chỉ số 0-based: câu trắc nghiệm thường có 1 đáp án `[i]`; câu Đúng–Sai hoặc chọn nhiều phương án mới trả về nhiều chỉ số), `explanation` súc tích 1–2 câu bằng TIẾNG VIỆT, và `confidence` trung thực ('high' | 'medium' | 'low').",
         ].join("\n");
 
@@ -390,6 +425,13 @@ async function solveUnansweredBatch(
     };
 
     const pIdx = clamp(p?.correctIndices);
+    const visualFlag = hasVisualPlaceholder(m);
+    const visualNote = visualFlag
+      ? lang === "en"
+        ? "Contains an image/equation placeholder that could not be parsed directly — verify against the original file."
+        : "Câu hỏi có chứa hình vẽ hoặc công thức ảnh không đọc được trực tiếp — vui lòng đối chiếu lại file gốc trước khi học thuộc."
+      : undefined;
+
     if (!v) {
       return {
         id: m.id,
@@ -399,9 +441,10 @@ async function solveUnansweredBatch(
         question: m.question,
         options: m.options,
         correctIndices: pIdx,
-        provenance: p?.confidence === "low" ? "needs_review" : "ai_verified",
+        provenance: visualFlag || p?.confidence === "low" ? "needs_review" : "ai_verified",
         explanation: p?.explanation?.trim() || "Đã phân tích theo kiến thức chuẩn của môn học.",
         domainBasis: p?.domainBasis?.trim(),
+        reviewNote: visualNote,
         source: makeExamItemSource(m, units),
       };
     }
@@ -417,15 +460,20 @@ async function solveUnansweredBatch(
         question: m.question,
         options: m.options,
         correctIndices: pIdx,
-        provenance: "ai_verified",
+        provenance: visualFlag ? "needs_review" : "ai_verified",
         explanation: p?.explanation?.trim() || v.explanation.trim(),
         domainBasis: p?.domainBasis?.trim() || v.basis.trim(),
+        reviewNote: visualNote,
         source: makeExamItemSource(m, units),
       };
     }
 
     const pLetters = pIdx.map((i) => String.fromCharCode(65 + i)).join(", ");
     const vLetters = vIdx.map((i) => String.fromCharCode(65 + i)).join(", ");
+    const conflictText =
+      lang === "en"
+        ? `Cross-check note: Model A suggested ${pLetters} while Model B suggested ${vLetters}. Please verify against your lecture notes.`
+        : `Lưu ý đối chiếu: Hai mô hình kiểm chứng có góc nhìn khác nhau (${pLetters} và ${vLetters}) — bạn nên đối chiếu lại câu này với giáo trình/giáo viên.`;
     return {
       id: m.id,
       questionNumber: m.questionNumber,
@@ -437,10 +485,7 @@ async function solveUnansweredBatch(
       provenance: "needs_review",
       explanation: p?.explanation?.trim() || v.explanation.trim(),
       domainBasis: p?.domainBasis?.trim() || v.basis.trim(),
-      reviewNote:
-        lang === "en"
-          ? `Cross-check note: Model A suggested ${pLetters} while Model B suggested ${vLetters}. Please verify against your lecture notes.`
-          : `Lưu ý đối chiếu: Hai mô hình kiểm chứng có góc nhìn khác nhau (${pLetters} và ${vLetters}) — bạn nên đối chiếu lại câu này với giáo trình/giáo viên.`,
+      reviewNote: visualNote ? `${conflictText} ${visualNote}` : conflictText,
       source: makeExamItemSource(m, units),
     };
   });

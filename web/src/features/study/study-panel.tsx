@@ -55,6 +55,7 @@ export function StudyPanel({
   initialTab,
   initialNote,
   initialClassification,
+  initialHighlights,
   initialArtifacts = {},
 }: {
   documentId?: string;
@@ -62,6 +63,7 @@ export function StudyPanel({
   initialTab?: WorkspaceTab;
   initialNote?: string;
   initialClassification?: DocumentClassification | null;
+  initialHighlights?: { text: string; unitLabel: string }[];
   initialArtifacts?: Record<string, unknown>;
 }) {
   const searchParams = useSearchParams();
@@ -184,6 +186,7 @@ export function StudyPanel({
               documentTitle={documentTitle}
               initialHistory={initialChatHistory}
               initialClassification={initialClassification}
+              initialHighlights={initialHighlights}
               hasExamBank={hasExamBank}
               examQuestionCount={examQuestionCount}
             />

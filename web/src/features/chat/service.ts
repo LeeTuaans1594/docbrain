@@ -29,6 +29,8 @@ export const askInput = z.object({
     .optional(),
 });
 export const TOP_K = 6;
+/** Hard cap on same-subject peer docs queried in Category-scope RAG (prevents fanout latency / timeouts). */
+export const MAX_PEER_DOCS = 4;
 
 export interface PreparedAnswer {
   sources: Source[];
@@ -95,22 +97,44 @@ export async function prepareAnswer(
       ? cachedCurrent
       : await getOrClassifyDocument(deps.repo, user.id, doc.id);
     if (currentCls && currentCls.category && currentCls.category !== "khac" && !currentCls.isNoise) {
-      const readyDocs = allDocs.filter((d) => d.status === "ready");
-      const peerChecks = await Promise.all(
-        readyDocs.map(async (d) => {
-          const cached = d.progress?.artifacts?.["classification"] as
-            | { category?: string; isNoise?: boolean }
-            | undefined;
-          const cls = cached?.category ? cached : await getOrClassifyDocument(deps.repo, user.id, d.id);
-          return { doc: d, cls };
-        }),
-      );
-      const matching = peerChecks
-        .filter((p) => p.cls && p.cls.category === currentCls.category && !p.cls.isNoise)
-        .map((p) => p.doc);
-      if (matching.length > 0) {
-        targetDocs = matching;
+      const peerCandidates = allDocs
+        .filter((d) => d.status === "ready" && d.id !== documentId)
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      // Prioritize already-classified matching peers first so we never burn redundant classification calls;
+      // fall back to classifying up to 4 newest unclassified peers so freshly uploaded docs still link.
+      const matchedPeers: DocumentRecord[] = [];
+      const unclassifiedCandidates: DocumentRecord[] = [];
+      for (const d of peerCandidates) {
+        const cached = d.progress?.artifacts?.["classification"] as
+          | { category?: string; isNoise?: boolean }
+          | undefined;
+        if (cached?.category) {
+          if (cached.category === currentCls.category && !cached.isNoise) {
+            matchedPeers.push(d);
+            if (matchedPeers.length >= MAX_PEER_DOCS) break;
+          }
+        } else if (unclassifiedCandidates.length < MAX_PEER_DOCS) {
+          unclassifiedCandidates.push(d);
+        }
       }
+
+      if (matchedPeers.length < MAX_PEER_DOCS && unclassifiedCandidates.length > 0) {
+        const checked = await Promise.all(
+          unclassifiedCandidates.map(async (d) => ({
+            doc: d,
+            cls: await getOrClassifyDocument(deps.repo, user.id, d.id),
+          })),
+        );
+        for (const p of checked) {
+          if (p.cls && p.cls.category === currentCls.category && !p.cls.isNoise) {
+            matchedPeers.push(p.doc);
+            if (matchedPeers.length >= MAX_PEER_DOCS) break;
+          }
+        }
+      }
+
+      targetDocs = [doc, ...matchedPeers.slice(0, MAX_PEER_DOCS)];
     }
   }
 

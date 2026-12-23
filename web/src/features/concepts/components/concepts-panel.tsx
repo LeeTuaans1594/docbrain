@@ -161,10 +161,11 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
                 {artifact?.coverageStats && (
                   <span
                     data-testid="concepts-coverage-badge"
+                    title="Độ phủ tài liệu cho biết mức độ trích xuất đủ ý từ đề cương — khác với mức độ bạn đã tự nhớ và giải thích đúng."
                     className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-800 dark:text-emerald-300"
                   >
                     <ShieldCheck className="size-3" aria-hidden />
-                    Phủ {artifact.coverageStats.coveredCount}/{artifact.coverageStats.totalCount} câu ({artifact.coverageStats.percentage}%)
+                    Độ phủ tài liệu: {artifact.coverageStats.coveredCount}/{artifact.coverageStats.totalCount} câu ({artifact.coverageStats.percentage}%)
                   </span>
                 )}
                 {cached && (
@@ -201,7 +202,7 @@ export function ConceptsPanel({ initialArtifact }: { initialArtifact?: ConceptsA
           <div className="mt-3.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-medium text-foreground" data-testid="concepts-mastery-summary">
-                Tiến độ nắm vững:{" "}
+                Đã tự kiểm chứng nắm vững:{" "}
                 <span className="font-mono font-semibold text-primary">
                   {stats.mastered}/{stats.total} ({stats.percent}%)
                 </span>

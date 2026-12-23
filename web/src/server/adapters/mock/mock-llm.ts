@@ -30,6 +30,18 @@ export class MockLlm implements LlmPort {
   }
 
   async generateJson<T>(req: TextGenRequest, schema: z.ZodType<T>): Promise<T> {
+    if (req.prompt.startsWith("EXAM_SOLVE_BATCH")) {
+      const ids = [...req.prompt.matchAll(/ID=(\d+)/g)].map((m) => Number(m[1]));
+      return schema.parse({
+        items: ids.map((id) => ({
+          id,
+          domainBasis: "Mock LLM solver deterministic test fixture.",
+          correctIndices: [0],
+          explanation: "Mock solver response for unit/E2E tests (not used in production 0-Token mode).",
+          confidence: "medium",
+        })),
+      });
+    }
     return this.engine.generateJson(req, schema);
   }
 }

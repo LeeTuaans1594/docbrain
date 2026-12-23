@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { citedSids, makeSnippet, shortCiteLabel, splitCitations, unitLabel } from "./citations";
-import { buildQaPrompt, parseQaPrompt } from "./prompts";
+import { buildDocumentStarterPrompts, buildQaPrompt, parseQaPrompt } from "./prompts";
 
 describe("splitCitations", () => {
   it("splits text and keeps only valid citations", () => {
@@ -53,6 +53,28 @@ describe("prompt round-trip", () => {
       { sid: 1, label: "Trang 2", content: "MSE là sai số.\n\nDòng hai." },
       { sid: 2, label: "Trang 3", content: "Mạng nơ-ron." },
     ]);
+  });
+});
+
+describe("buildDocumentStarterPrompts", () => {
+  it("sanitizes DocBrain-ML highlights, skips noisy rows, truncates cleanly, and pads to 3 prompts", () => {
+    const prompts = buildDocumentStarterPrompts({
+      highlights: [
+        { text: "||{}[]###$$$***&&&!!!", unitLabel: "Trang 1" }, // >30% symbols -> dropped
+        { text: "Too short", unitLabel: "Trang 1" }, // <20 chars -> dropped
+        {
+          text: "Một quan hệ đạt dạng chuẩn 3NF khi đã đạt 2NF và mọi thuộc tính không khóa không phụ thuộc bắc cầu vào khóa chính.",
+          unitLabel: "Mục 1",
+        },
+      ],
+      isEnglish: false,
+      fallbacks: ["Tóm tắt 3 ý chính dễ ra thi.", "Liệt kê các công thức trọng tâm."],
+    });
+    expect(prompts).toHaveLength(3);
+    expect(prompts[0]).toContain("Mục 1");
+    expect(prompts[0]).toContain("3NF");
+    expect(prompts[0]).toContain("…");
+    expect(prompts[1]).toBe("Tóm tắt 3 ý chính dễ ra thi.");
   });
 });
 

@@ -78,3 +78,46 @@ export function parseQaPrompt(prompt: string): { question: string; passages: Pro
   return { question, passages };
 }
 
+/**
+ * Pure 0-token helper turning local DocBrain-ML `topHighlights` into crisp, sanitized starter questions.
+ * Filters out table rows, code noise, and overly short/symbolic fragments; caps at 90 chars word-boundary.
+ */
+export function buildDocumentStarterPrompts(opts: {
+  highlights?: { text: string; unitLabel: string }[];
+  isEnglish: boolean;
+  fallbacks: string[];
+}): string[] {
+  const cleaned: string[] = [];
+  const seen = new Set<string>();
+
+  for (const h of opts.highlights ?? []) {
+    const raw = (h.text ?? "").replace(/[\r\n|#*`]+/g, " ").replace(/\s+/g, " ").trim();
+    if (raw.length < 20) continue;
+    const letterOrSpace = (raw.match(/[\p{L}\p{N}\s.,;:?()-]/gu) ?? []).length;
+    if (letterOrSpace / raw.length < 0.7) continue;
+
+    let snippet = raw;
+    if (snippet.length > 76) {
+      const cut = snippet.slice(0, 76);
+      const lastSpace = cut.lastIndexOf(" ");
+      snippet = (lastSpace >= 36 ? cut.slice(0, lastSpace) : cut).trim() + "…";
+    }
+    const key = snippet.toLowerCase().slice(0, 32);
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    cleaned.push(
+      opts.isEnglish
+        ? `Explain clearly based on ${h.unitLabel}: "${snippet}"`
+        : `Giải thích dễ hiểu ý trọng tâm tại ${h.unitLabel}: "${snippet}"`,
+    );
+    if (cleaned.length >= 2) break;
+  }
+
+  for (const fb of opts.fallbacks) {
+    if (cleaned.length >= 3) break;
+    if (!cleaned.includes(fb)) cleaned.push(fb);
+  }
+  return cleaned.slice(0, 3);
+}
+

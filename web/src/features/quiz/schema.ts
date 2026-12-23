@@ -140,15 +140,18 @@ export function gradeExamPractice(
 ): QuizGrade {
   const wrongIds: number[] = [];
   let score = 0;
+  let gradableTotal = 0;
   for (const q of mcqs) {
-    const picked = [...new Set(userSelections[q.id] ?? [])].sort((a, b) => a - b);
     const expected = [...new Set(q.correctIndices)].sort((a, b) => a - b);
+    if (expected.length === 0) continue; // Skip unkeyed offline questions rather than penalizing students
+    gradableTotal++;
+    const picked = [...new Set(userSelections[q.id] ?? [])].sort((a, b) => a - b);
     const exactMatch =
       picked.length === expected.length && picked.every((val, idx) => val === expected[idx]);
     if (exactMatch) score++;
     else wrongIds.push(q.id);
   }
-  return { score, total: mcqs.length, wrongIds };
+  return { score, total: gradableTotal, wrongIds };
 }
 
 // --- History & Weak-Spot Tracking ---

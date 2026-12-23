@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { MemoryDocumentRepo } from "@/server/adapters/mock/memory-repo";
 import { MockLlm } from "@/server/adapters/mock/mock-llm";
+import { AutonomousExtractiveLlm } from "@/server/adapters/autonomous/extractive-llm";
 import { gradeExamPractice, gradeQuiz, recordQuizAttempt } from "./schema";
 import { getOrGenerateQuiz, getOrSolveUploadedExam } from "./service";
 
@@ -143,6 +144,114 @@ describe("F06 getOrGenerateQuiz & gradeQuiz", () => {
       3: [0],
     });
     expect(grade).toEqual({ score: 2, total: 3, wrongIds: [2] });
+  });
+
+  it("never leaks hardcoded QP10 legal facts into generic exam prompts (Defect A regression)", async () => {
+    const repo = MemoryDocumentRepo.fresh();
+    const llm = new MockLlm();
+    const spy = vi.spyOn(llm, "generateJson");
+    const doc = await seedReadyDoc(repo);
+    await repo.saveArtifact("u1", doc.id, "exam_bank", {
+      mcqs: [
+        {
+          id: 1,
+          questionNumber: 1,
+          displayLabel: "Câu 1",
+          unitIndex: 1,
+          question: "Độ phức tạp tìm kiếm của B+ Tree là gì?",
+          options: ["O(1)", "O(log N)", "O(N)", "O(N^2)"],
+          sourceCorrectIndices: [1],
+          sourceSignal: "bold",
+        },
+        {
+          id: 2,
+          questionNumber: 2,
+          displayLabel: "Câu 2",
+          unitIndex: 2,
+          question: "Chuẩn 3NF loại bỏ loại phụ thuộc hàm nào?",
+          options: ["Toàn phần", "Bắc cầu", "Tầm thường", "Đa trị"],
+        },
+      ],
+      essays: [],
+      answeredCount: 1,
+      unansweredCount: 1,
+    });
+
+    await getOrSolveUploadedExam({ repo, llm }, { userId: "u1", documentId: doc.id, solveAll: true });
+    expect(spy.mock.calls.length).toBeGreaterThanOrEqual(2);
+    for (const call of spy.mock.calls) {
+      const sys = call[0].system ?? "";
+      expect(sys).not.toMatch(/Luật Xử lý VPHC|16 tuổi|50 cm3/i);
+    }
+  });
+
+  it("honestly abstains on blind MCQs in 0-Token autonomous-local mode and excludes unkeyed items from grading (Defect B2)", async () => {
+    const repo = MemoryDocumentRepo.fresh();
+    const autoLlm = new AutonomousExtractiveLlm("autonomous-local");
+    const doc = await seedReadyDoc(repo);
+    await repo.saveArtifact("u1", doc.id, "exam_bank", {
+      mcqs: [
+        {
+          id: 1,
+          questionNumber: 1,
+          displayLabel: "Câu 1",
+          unitIndex: 1,
+          question: "Câu đã đánh dấu gốc?",
+          options: ["A", "B", "C", "D"],
+          sourceCorrectIndices: [1],
+          sourceSignal: "bold",
+        },
+        {
+          id: 2,
+          questionNumber: 2,
+          displayLabel: "Câu 2",
+          unitIndex: 2,
+          question: "Câu mù chưa có đáp án gốc?",
+          options: ["A", "B", "C", "D"],
+        },
+      ],
+      essays: [],
+      answeredCount: 1,
+      unansweredCount: 1,
+    });
+
+    const solved = await getOrSolveUploadedExam({ repo, llm: autoLlm }, { userId: "u1", documentId: doc.id, solveAll: true });
+    const q1 = solved.artifact!.mcqs.find((m) => m.id === 1)!;
+    const q2 = solved.artifact!.mcqs.find((m) => m.id === 2)!;
+    expect(q1.provenance).toBe("source_marked");
+    expect(q1.correctIndices).toEqual([1]);
+    expect(q2.provenance).toBe("needs_review");
+    expect(q2.correctIndices).toEqual([]);
+    expect(q2.reviewNote).toBeTruthy();
+
+    // Unkeyed q2 must NOT penalize student or inflate total
+    const grade = gradeExamPractice(solved.artifact!.mcqs, { 1: [1], 2: [0] });
+    expect(grade).toEqual({ score: 1, total: 1, wrongIds: [] });
+  });
+
+  it("forces provenance=needs_review on unanswered MCQs containing [Hình/Công thức] even when LLM answers (Wave 2 Spec 2.2)", async () => {
+    const repo = MemoryDocumentRepo.fresh();
+    const llm = new MockLlm();
+    const doc = await seedReadyDoc(repo);
+    await repo.saveArtifact("u1", doc.id, "exam_bank", {
+      mcqs: [
+        {
+          id: 1,
+          questionNumber: 1,
+          displayLabel: "Câu 1",
+          unitIndex: 1,
+          question: "Cho mạch điện như [Hình/Công thức]. Tính cường độ dòng điện I?",
+          options: ["1A", "2A", "3A", "4A"],
+        },
+      ],
+      essays: [],
+      answeredCount: 0,
+      unansweredCount: 1,
+    });
+
+    const solved = await getOrSolveUploadedExam({ repo, llm }, { userId: "u1", documentId: doc.id, solveAll: true });
+    expect(solved.artifact!.mcqs[0]!.provenance).toBe("needs_review");
+    expect(solved.artifact!.mcqs[0]!.reviewNote).toMatch(/hình vẽ|công thức ảnh/i);
   });
 });
 

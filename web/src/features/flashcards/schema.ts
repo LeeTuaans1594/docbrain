@@ -142,10 +142,9 @@ export function reviewFlashcardSchedule(
     return sm2Review(card, quality, now);
   }
   const sprintMinutes = quality === 1 ? 10 : quality === 3 ? 60 : quality === 4 ? 360 : 1_440;
+  // Keep long-term SM-2 `reps`, `intervalDays`, and `easeFactor` intact so pre-exam cramming never pollutes semester schedules
   return {
     ...card,
-    reps: quality < 3 ? 0 : card.reps + 1,
-    intervalDays: quality === 5 ? 1 : 0,
     dueAt: new Date(now.getTime() + sprintMinutes * MIN_MS).toISOString(),
     lastReviewedAt: now.toISOString(),
   };

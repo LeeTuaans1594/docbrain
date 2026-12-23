@@ -3,7 +3,16 @@
 import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Loader2, Sparkles, UploadCloud } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardPaste,
+  ImagePlus,
+  Loader2,
+  ScanText,
+  Sparkles,
+  UploadCloud,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
@@ -11,22 +20,45 @@ import { cn } from "@/lib/utils";
 import { createDocumentAction, markDocumentFailedAction } from "../actions";
 import { makeBatches } from "../batching";
 import { isBrowserSupported, parseInWorker } from "../parsing/client";
-import { LIMITS, validateFile } from "../types";
+import {
+  compressImageToJpegBlob,
+  MAX_VISION_PAGES,
+  renderScannedPdfPagesToJpegs,
+  requestVisionOcr,
+} from "../parsing/vision-ocr-client";
+import { LIMITS, validateFile, type ParsedUnit } from "../types";
 
 type Phase =
   | { name: "idle" }
   | { name: "reading"; file: string; percent: number }
+  | { name: "ocr_running"; file: string; note: string }
+  | { name: "scanned_pdf"; file: File; message: string }
+  | {
+      name: "ocr_review";
+      title: string;
+      sourceName: string;
+      sizeBytes: number;
+      units: ParsedUnit[];
+      lowConfidence: boolean;
+      truncatedNote?: string;
+    }
   | { name: "processing"; file: string; percent: number }
   | { name: "done"; file: string; docId: string; units: number; label: string }
   | { name: "error"; message: string };
 
 const MESSAGES: Record<string, string> = {
-  unsupported: "Chỉ hỗ trợ file PDF (.pdf), Word (.docx), PowerPoint (.pptx), Markdown (.md) và Văn bản (.txt).",
-  too_large: `File quá lớn (tối đa ${LIMITS.maxFileBytes / 1024 / 1024} MB).`,
+  unsupported:
+    "Chỉ hỗ trợ PDF (.pdf), Word (.docx), PowerPoint (.pptx), Markdown (.md), Văn bản (.txt) và ảnh chụp (.jpg, .png, .webp).",
+  too_large: `File quá lớn (tối đa ${LIMITS.maxFileBytes / 1024 / 1024} MB; ảnh/OCR tối đa 3.2 MB tổng).`,
   empty: "File rỗng.",
   old_browser: "Trình duyệt quá cũ để đọc tài liệu. Hãy cập nhật Chrome/Edge/Firefox/Safari bản mới.",
-  no_text:
-    "Không tìm thấy chữ trong tài liệu (có thể là PDF scan/ảnh chụp). Hiện DocBrain chỉ hỗ trợ PDF có chữ.",
+  no_text: "PDF này không có lớp văn bản (PDF scan/ảnh chụp).",
+  no_text_detected: "Không đọc rõ chữ trong ảnh/PDF. Hãy thử chụp sáng hơn hoặc dán văn bản trực tiếp.",
+  autonomous_mode_no_vision:
+    "Bạn đang bật chế độ Cục bộ 0-Token nên AI Vision bị tắt. Hãy chuyển sang Hybrid AI ở Cài đặt hoặc dán văn bản trực tiếp.",
+  ocr_cooldown: "Vui lòng đợi vài giây trước khi quét OCR lại để bảo vệ hạn mức miễn phí chung.",
+  ocr_timeout: "Quá thời gian đọc ảnh (45s). Hãy thử giảm số ảnh (1–3 ảnh/lần).",
+  quota_429: "Hạn mức AI miễn phí tạm quá tải (HTTP 429). Thử lại sau hoặc dán văn bản trực tiếp.",
   too_many_units: `Tài liệu quá dài (tối đa ${LIMITS.maxUnits} trang/mục).`,
   invalid_input: "Dữ liệu tài liệu không hợp lệ.",
   unauthorized: "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.",
@@ -34,49 +66,59 @@ const MESSAGES: Record<string, string> = {
   server_error: "Máy chủ gặp lỗi, hãy thử lại sau.",
 };
 
+function stripFileExt(name: string): string {
+  return name.replace(/\.(pdf|docx|pptx|md|markdown|txt|jpg|jpeg|png|webp)$/i, "").trim() || "Tài liệu mới";
+}
+
+function isImageFile(file: File): boolean {
+  return /^image\/(jpeg|png|webp)$/i.test(file.type) || /\.(jpe?g|png|webp)$/i.test(file.name);
+}
+
 export function UploadPanel() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [phase, setPhase] = useState<Phase>({ name: "idle" });
   const [dragOver, setDragOver] = useState(false);
-  const busy = phase.name === "reading" || phase.name === "processing";
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteTitle, setPasteTitle] = useState("");
+  const [pasteBody, setPasteBody] = useState("");
+  const busy = phase.name === "reading" || phase.name === "processing" || phase.name === "ocr_running";
 
-  const handleFile = useCallback(
-    async (file: File) => {
-      const fail = (code: string) => {
-        setPhase({ name: "error", message: MESSAGES[code] ?? `Có lỗi xảy ra (${code}).` });
-        toast.error(MESSAGES[code] ?? "Có lỗi xảy ra");
-        if (code === "unauthorized") router.push("/login");
-      };
-      const check = validateFile(file);
-      if (!check.ok) return fail(check.error);
-      const { kind, format } = check;
-      if (!isBrowserSupported()) return fail("old_browser");
+  const fail = useCallback(
+    (code: string, extra?: string) => {
+      const base = MESSAGES[code] ?? `Có lỗi xảy ra (${code}).`;
+      const msg = extra ? `${base} ${extra}` : base;
+      setPhase({ name: "error", message: msg });
+      toast.error(msg);
+      if (code === "unauthorized") router.push("/login");
+    },
+    [router],
+  );
 
+  const ingestUnits = useCallback(
+    async (opts: {
+      title: string;
+      kind: "pdf" | "docx";
+      format: "pdf" | "docx" | "pptx" | "md" | "txt";
+      sizeBytes: number;
+      units: ParsedUnit[];
+      sourceName: string;
+      examBank?: unknown;
+    }) => {
       let docId: string | null = null;
       try {
-        setPhase({ name: "reading", file: file.name, percent: 0 });
-        const parsed = await parseInWorker(file, kind, (done, total) =>
-          setPhase({ name: "reading", file: file.name, percent: Math.round((done / total) * 100) }),
-        );
-        if (parsed.warnings.includes("no_text")) return fail("no_text");
-        if (parsed.units.length > LIMITS.maxUnits) return fail("too_many_units");
-        if (parsed.warnings.includes("some_pages_empty")) {
-          toast.warning("Một số trang không có chữ (có thể là hình ảnh) và sẽ bị bỏ qua.");
-        }
-
-        setPhase({ name: "processing", file: file.name, percent: 0 });
+        setPhase({ name: "processing", file: opts.sourceName, percent: 0 });
         const created = await createDocumentAction({
-          title: parsed.title,
-          kind,
-          sourceFormat: format,
-          sizeBytes: file.size,
-          unitCount: parsed.units.length,
+          title: opts.title,
+          kind: opts.kind,
+          sourceFormat: opts.format,
+          sizeBytes: opts.sizeBytes,
+          unitCount: opts.units.length,
         });
         if (!created.ok) return fail(created.error);
         docId = created.data.id;
 
-        const batches = makeBatches(parsed.units);
+        const batches = makeBatches(opts.units);
         for (let i = 0; i < batches.length; i++) {
           const isFinal = i === batches.length - 1;
           let res: Response;
@@ -87,7 +129,7 @@ export function UploadPanel() {
               body: JSON.stringify({
                 units: batches[i],
                 final: isFinal,
-                ...(isFinal && parsed.examBank ? { examBank: parsed.examBank } : {}),
+                ...(isFinal && opts.examBank ? { examBank: opts.examBank } : {}),
               }),
             });
           } catch {
@@ -97,38 +139,190 @@ export function UploadPanel() {
             const body = (await res.json().catch(() => ({}))) as { error?: string };
             throw new Error(body.error ?? `http_${res.status}`);
           }
-          setPhase({ name: "processing", file: file.name, percent: Math.round(((i + 1) / batches.length) * 100) });
+          setPhase({
+            name: "processing",
+            file: opts.sourceName,
+            percent: Math.round(((i + 1) / batches.length) * 100),
+          });
         }
 
         setPhase({
           name: "done",
-          file: file.name,
+          file: opts.sourceName,
           docId,
-          units: parsed.units.length,
-          label: format === "pdf" ? "trang" : format === "pptx" ? "slide" : "mục",
+          units: opts.units.length,
+          label: opts.format === "pdf" ? "trang" : opts.format === "pptx" ? "slide" : "mục",
         });
-        toast.success(`Đã xử lý xong "${parsed.title}"`);
+        toast.success(`Đã xử lý xong "${opts.title}"`);
         router.refresh();
       } catch (err) {
         console.error("[upload]", err);
         const code = err instanceof Error ? err.message || err.name : "unknown_error";
-        if (docId) await markDocumentFailedAction(docId, code).catch(() => undefined); // don't leave it stuck
+        if (docId) await markDocumentFailedAction(docId, code).catch(() => undefined);
         fail(code);
         router.refresh();
       }
     },
-    [router],
+    [fail, router],
   );
 
-  const onFiles = (files: FileList | null) => {
-    const f = files?.[0];
-    if (f && !busy) void handleFile(f);
+  const runVisionOnImages = useCallback(
+    async (files: File[]) => {
+      const picked = files.slice(0, MAX_VISION_PAGES);
+      if (files.length > MAX_VISION_PAGES) {
+        toast.warning(`Mỗi lần quét tối đa ${MAX_VISION_PAGES} ảnh đầu tiên.`);
+      }
+      try {
+        setPhase({
+          name: "ocr_running",
+          file: `${picked.length} ảnh chụp`,
+          note: "Đang nén ảnh và trích xuất chữ bằng AI Vision…",
+        });
+        const blobs = await Promise.all(picked.map((f) => compressImageToJpegBlob(f)));
+        const labels = picked.map((f, idx) => `Trang ${idx + 1}: ${stripFileExt(f.name).slice(0, 32)}`);
+        const res = await requestVisionOcr(blobs, labels);
+        if (!res.ok) {
+          return fail(res.error, res.retryAfterSec ? `(thử lại sau ${res.retryAfterSec}s)` : undefined);
+        }
+        setPhase({
+          name: "ocr_review",
+          title: stripFileExt(picked[0]!.name),
+          sourceName: `${picked.length} ảnh chụp`,
+          sizeBytes: blobs.reduce((s, b) => s + b.size, 0),
+          units: res.units,
+          lowConfidence: res.lowConfidence,
+          truncatedNote:
+            files.length > MAX_VISION_PAGES
+              ? `Đã quét ${MAX_VISION_PAGES}/${files.length} ảnh đầu — phần còn lại bạn có thể dán thêm bên dưới.`
+              : undefined,
+        });
+      } catch (err) {
+        fail(err instanceof Error ? err.message : "ocr_failed");
+      }
+    },
+    [fail],
+  );
+
+  const runVisionOnScannedPdf = useCallback(
+    async (file: File) => {
+      try {
+        setPhase({
+          name: "ocr_running",
+          file: file.name,
+          note: `Đang chụp ${MAX_VISION_PAGES} trang đầu thành ảnh nén để đọc chữ bằng AI Vision…`,
+        });
+        const rendered = await renderScannedPdfPagesToJpegs(file, MAX_VISION_PAGES);
+        const res = await requestVisionOcr(rendered.blobs, rendered.labels);
+        if (!res.ok) {
+          return fail(res.error, res.retryAfterSec ? `(thử lại sau ${res.retryAfterSec}s)` : undefined);
+        }
+        setPhase({
+          name: "ocr_review",
+          title: stripFileExt(file.name),
+          sourceName: file.name,
+          sizeBytes: file.size,
+          units: res.units,
+          lowConfidence: res.lowConfidence,
+          truncatedNote: rendered.truncated
+            ? `Đã trích xuất ${rendered.blobs.length}/${rendered.totalPages} trang đầu (giới hạn miễn phí 5 trang/lần). Bạn có thể dán thêm phần còn lại nếu cần.`
+            : undefined,
+        });
+      } catch (err) {
+        fail(err instanceof Error ? err.message : "ocr_failed");
+      }
+    },
+    [fail],
+  );
+
+  const handleFile = useCallback(
+    async (file: File) => {
+      const check = validateFile(file);
+      if (!check.ok) return fail(check.error);
+      const { kind, format } = check;
+      if (!isBrowserSupported()) return fail("old_browser");
+
+      try {
+        setPhase({ name: "reading", file: file.name, percent: 0 });
+        const parsed = await parseInWorker(file, kind, (done, total) =>
+          setPhase({ name: "reading", file: file.name, percent: Math.round((done / total) * 100) }),
+        );
+        if (parsed.warnings.includes("no_text")) {
+          if (format === "pdf") {
+            setPhase({
+              name: "scanned_pdf",
+              file,
+              message: "PDF này là dạng ảnh chụp / scan chưa có lớp chữ.",
+            });
+            return;
+          }
+          return fail("no_text");
+        }
+        if (parsed.units.length > LIMITS.maxUnits) return fail("too_many_units");
+        if (parsed.warnings.includes("some_pages_empty")) {
+          toast.warning("Một số trang không có chữ (có thể là hình ảnh) và sẽ bị bỏ qua.");
+        }
+        await ingestUnits({
+          title: parsed.title,
+          kind,
+          format,
+          sizeBytes: file.size,
+          units: parsed.units,
+          sourceName: file.name,
+          examBank: parsed.examBank,
+        });
+      } catch (err) {
+        fail(err instanceof Error ? err.message : "server_error");
+      }
+    },
+    [fail, ingestUnits],
+  );
+
+  const onFiles = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0 || busy) return;
+    const files = Array.from(fileList);
+    if (files.every(isImageFile)) {
+      void runVisionOnImages(files);
+      return;
+    }
+    void handleFile(files[0]!);
   };
 
   const loadSampleFile = (name: string, mime: string, content: string) => {
     if (busy) return;
-    const f = new File([content], name, { type: mime });
-    void handleFile(f);
+    void handleFile(new File([content], name, { type: mime }));
+  };
+
+  const handleConfirmOcr = async () => {
+    if (phase.name !== "ocr_review") return;
+    const cleanUnits = phase.units
+      .map((u, idx) => ({ index: idx + 1, label: u.label, text: u.text.trim() }))
+      .filter((u) => u.text.length > 0);
+    if (cleanUnits.length === 0) {
+      toast.error("Không còn nội dung để lưu.");
+      return;
+    }
+    await ingestUnits({
+      title: phase.title.trim() || "Tài liệu quét ảnh",
+      kind: "pdf",
+      format: "pdf",
+      sizeBytes: phase.sizeBytes,
+      units: cleanUnits,
+      sourceName: phase.sourceName,
+    });
+  };
+
+  const handlePasteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const content = pasteBody.trim();
+    if (content.length < 20) {
+      toast.error("Hãy dán ít nhất 20 ký tự nội dung học tập.");
+      return;
+    }
+    const title = pasteTitle.trim() || "Văn bản dán trực tiếp";
+    setPasteOpen(false);
+    setPasteTitle("");
+    setPasteBody("");
+    await handleFile(new File([content], `${title}.txt`, { type: "text/plain" }));
   };
 
   return (
@@ -136,7 +330,7 @@ export function UploadPanel() {
       <div
         role="button"
         tabIndex={0}
-        aria-label="Chọn hoặc kéo thả tài liệu PDF/DOCX/PPTX/MD/TXT"
+        aria-label="Chọn hoặc kéo thả tài liệu PDF/DOCX/PPTX/MD/TXT hoặc ảnh chụp"
         data-testid="dropzone"
         onClick={() => !busy && inputRef.current?.click()}
         onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && !busy && inputRef.current?.click()}
@@ -152,9 +346,7 @@ export function UploadPanel() {
         }}
         className={cn(
           "flex cursor-pointer flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed bg-card px-4 py-3.5 transition-colors sm:px-5",
-          dragOver
-            ? "border-primary bg-primary/5"
-            : "border-border hover:border-primary/50 hover:bg-muted/30",
+          dragOver ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/30",
           busy && "pointer-events-none opacity-60",
         )}
       >
@@ -167,7 +359,7 @@ export function UploadPanel() {
               Kéo thả tài liệu vào đây hoặc bấm để tải lên
             </p>
             <p className="truncate text-xs text-muted-foreground">
-              PDF (.pdf) · Word (.docx) · PowerPoint (.pptx) · Markdown (.md) · Text (.txt) — tối đa 50 MB
+              PDF · Word (.docx) · Slide (.pptx) · MD/TXT · Ảnh chụp (.jpg/.png ≤ 5 ảnh)
             </p>
           </div>
         </div>
@@ -177,7 +369,8 @@ export function UploadPanel() {
         <input
           ref={inputRef}
           type="file"
-          accept=".pdf,.docx,.pptx,.md,.markdown,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/markdown,text/plain"
+          multiple
+          accept=".pdf,.docx,.pptx,.md,.markdown,.txt,.jpg,.jpeg,.png,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/markdown,text/plain,image/jpeg,image/png,image/webp"
           className="hidden"
           data-testid="file-input"
           onChange={(e) => {
@@ -190,7 +383,7 @@ export function UploadPanel() {
       <div className="flex flex-wrap items-center gap-1.5 px-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1 font-medium text-foreground/80">
           <Sparkles className="size-3.5 text-primary" aria-hidden />
-          Chưa có sẵn file trên máy? Nạp thử nhanh:
+          Thử nhanh:
         </span>
         <button
           type="button"
@@ -208,15 +401,12 @@ export function UploadPanel() {
                 "# Chương 2: Chỉ mục B+ Tree & Giao dịch ACID",
                 "Chỉ mục B+ Tree lưu khóa ở nút lá liên kết đôi giúp truy vấn theo khoảng đạt độ phức tạp O(log N).",
                 "Bốn tính chất giao dịch ACID gồm: Tính nguyên tử (Atomicity), Nhất quán (Consistency), Cô lập (Isolation) và Bền vững (Durability).",
-                "",
-                "# Chương 3: Phòng chống SQL Injection",
-                "Luôn sử dụng truy vấn tham số hóa Prepared Statements thay vì nối chuỗi trực tiếp dữ liệu người dùng vào câu lệnh SQL.",
               ].join("\n"),
             )
           }
           className="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/8 hover:text-primary disabled:opacity-50"
         >
-          + Bài giảng Cơ sở dữ liệu
+          + Bài giảng CSDL
         </button>
         <button
           type="button"
@@ -229,31 +419,70 @@ export function UploadPanel() {
               [
                 "CHƯƠNG 1. GIAO THỨC MẠNG MÁY TÍNH & AN TOÀN THÔNG TIN",
                 "",
-                "Câu 1: Giao thức nào ở tầng Giao vận (Transport Layer) đảm bảo truyền dữ liệu tin cậy, có bắt tay 3 bước?",
+                "Câu 1: Giao thức nào ở tầng Giao vận đảm bảo truyền dữ liệu tin cậy, có bắt tay 3 bước?",
                 "A. UDP",
                 "*B. TCP",
                 "C. ICMP",
                 "D. ARP",
                 "",
-                "Câu 2: Cổng mặc định (default port) của giao thức HTTPS mã hóa TLS là bao nhiêu?",
+                "Câu 2: Cổng mặc định của giao thức HTTPS mã hóa TLS là bao nhiêu?",
                 "A. 80",
                 "B. 21",
                 "*C. 443",
                 "D. 3306",
-                "",
-                "Câu 3: Theo Luật An ninh mạng, hành vi nào sau đây bị nghiêm cấm tuyệt đối trên không gian mạng?",
-                "*A. Phát tán mã độc xâm nhập trái phép hệ thống thông tin quan trọng quốc gia",
-                "B. Sao lưu dữ liệu định kỳ",
-                "C. Cập nhật bản vá bảo mật máy chủ",
-                "D. Xác thực đa yếu tố",
               ].join("\n"),
             )
           }
           className="cursor-pointer rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/8 hover:text-primary disabled:opacity-50"
         >
-          + Đề cương Trắc nghiệm mẫu
+          + Đề cương mẫu
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          data-testid="toggle-paste-text"
+          onClick={() => setPasteOpen((v) => !v)}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/8 hover:text-primary disabled:opacity-50"
+        >
+          <ClipboardPaste className="size-3" aria-hidden /> Dán văn bản (0 token)
         </button>
       </div>
+
+      {pasteOpen && (
+        <form
+          onSubmit={(e) => void handlePasteSubmit(e)}
+          data-testid="paste-text-form"
+          className="space-y-2.5 rounded-2xl border border-primary/25 bg-card p-4 text-xs"
+        >
+          <input
+            type="text"
+            id="paste-doc-title"
+            name="pasteTitle"
+            value={pasteTitle}
+            onChange={(e) => setPasteTitle(e.target.value)}
+            placeholder="Tên tài liệu (ví dụ: Đề cương giữa kỳ Mạng máy tính)"
+            className="h-9 w-full rounded-xl border border-input bg-background px-3 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          <textarea
+            id="paste-doc-body"
+            name="pasteBody"
+            rows={5}
+            required
+            value={pasteBody}
+            onChange={(e) => setPasteBody(e.target.value)}
+            placeholder="Dán nội dung giáo trình, ghi chú hoặc câu hỏi ôn tập vào đây…"
+            className="w-full resize-y rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" size="xs" onClick={() => setPasteOpen(false)}>
+              Đóng
+            </Button>
+            <Button type="submit" size="xs" disabled={busy}>
+              Nạp tài liệu ngay
+            </Button>
+          </div>
+        </form>
+      )}
 
       <div aria-live="polite" data-testid="upload-status">
         {(phase.name === "reading" || phase.name === "processing") && (
@@ -266,6 +495,116 @@ export function UploadPanel() {
             <Progress value={phase.percent} />
           </div>
         )}
+
+        {phase.name === "ocr_running" && (
+          <div className="flex items-center gap-2.5 rounded-2xl border border-primary/25 bg-primary/[0.06] p-4 text-xs text-foreground">
+            <Loader2 className="size-4 shrink-0 animate-spin text-primary" aria-hidden />
+            <span>
+              <b>{phase.file}:</b> {phase.note}
+            </span>
+          </div>
+        )}
+
+        {phase.name === "scanned_pdf" && (
+          <div
+            data-testid="scanned-pdf-escape-hatch"
+            className="space-y-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs"
+          >
+            <div className="flex items-start gap-2 text-amber-950 dark:text-amber-200">
+              <ImagePlus className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <div className="space-y-0.5">
+                <p className="font-semibold">{phase.message}</p>
+                <p className="text-muted-foreground">
+                  Bạn có thể quét chữ miễn phí tối đa <b>5 trang đầu</b> bằng AI Vision (nén ảnh trên trình duyệt, không
+                  cần cài WASM nặng) hoặc dán văn bản trực tiếp.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                data-testid="run-vision-ocr-btn"
+                onClick={() => void runVisionOnScannedPdf(phase.file)}
+                className="gap-1.5"
+              >
+                <ScanText className="size-3.5" aria-hidden /> Trích xuất chữ bằng AI Vision (≤ 5 trang đầu)
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setPasteTitle(stripFileExt(phase.file.name));
+                  setPasteOpen(true);
+                  setPhase({ name: "idle" });
+                }}
+              >
+                <ClipboardPaste className="size-3.5" aria-hidden /> Dán văn bản (0 token)
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {phase.name === "ocr_review" && (
+          <div
+            data-testid="ocr-editable-preview"
+            className="space-y-3 rounded-2xl border border-primary/30 bg-card p-4 text-xs"
+          >
+            <div className="space-y-1">
+              <p className="font-semibold text-foreground">
+                Kiểm tra nhanh chữ vừa trích xuất trước khi lưu
+              </p>
+              <p className="text-muted-foreground">
+                Công thức, bảng biểu, dấu tiếng Việt hoặc chữ viết tay có thể bị đọc lệch — hãy sửa nhanh nếu thấy chỗ
+                chưa chuẩn rồi bấm <b>Xác nhận &amp; Lưu tài liệu</b>.
+              </p>
+              {(phase.lowConfidence || phase.truncatedNote) && (
+                <p className="flex items-start gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-amber-950 dark:text-amber-200">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                  <span>
+                    {phase.lowConfidence
+                      ? "Một số vùng chữ hơi mờ hoặc có ký hiệu [Không đọc rõ] — vui lòng đối chiếu ảnh gốc. "
+                      : ""}
+                    {phase.truncatedNote ?? ""}
+                  </span>
+                </p>
+              )}
+            </div>
+            <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+              {phase.units.map((u, idx) => (
+                <label key={u.index} className="block space-y-1">
+                  <span className="font-mono text-[11px] font-semibold text-muted-foreground">{u.label}</span>
+                  <textarea
+                    rows={4}
+                    value={u.text}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPhase((prev) =>
+                        prev.name === "ocr_review"
+                          ? {
+                              ...prev,
+                              units: prev.units.map((it, i) => (i === idx ? { ...it, text: val } : it)),
+                            }
+                          : prev,
+                      );
+                    }}
+                    className="w-full rounded-xl border border-input bg-background px-3 py-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setPhase({ name: "idle" })}>
+                Hủy
+              </Button>
+              <Button type="button" size="sm" data-testid="ocr-confirm-save-btn" onClick={() => void handleConfirmOcr()}>
+                Xác nhận &amp; Lưu tài liệu
+              </Button>
+            </div>
+          </div>
+        )}
+
         {phase.name === "done" && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/8 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
             <span className="flex items-center gap-2">
@@ -290,4 +629,3 @@ export function UploadPanel() {
     </div>
   );
 }
-

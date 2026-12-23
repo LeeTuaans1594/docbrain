@@ -52,6 +52,13 @@ describe("SM-2 algorithm & Anki CSV export (F08)", () => {
 
     const easy = reviewFlashcardSchedule(sampleCard, 5, t0, "sprint");
     expect(new Date(easy.dueAt).getTime() - t0.getTime()).toBe(1440 * 60_000);
+
+    // Verify sprint mode never pollutes long-term SM-2 reps, intervalDays, or easeFactor
+    const matureCard: FlashcardItem = { ...sampleCard, reps: 3, intervalDays: 15, easeFactor: 2.6 };
+    const crammed = reviewFlashcardSchedule(matureCard, 1, t0, "sprint");
+    expect(crammed.reps).toBe(3);
+    expect(crammed.intervalDays).toBe(15);
+    expect(crammed.easeFactor).toBe(2.6);
   });
 
   it("resets reps and intervalDays to 0 when quality < 3 (Quên)", () => {

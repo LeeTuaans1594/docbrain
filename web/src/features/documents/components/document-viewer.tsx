@@ -165,6 +165,13 @@ export async function DocumentStudyGuard({
   const requestedTab = rawTab && SERVER_VALID_TABS.has(rawTab) ? (rawTab as WorkspaceTab) : undefined;
   const initialNote =
     (doc.progress.artifacts?.study_notes as { content?: string } | undefined)?.content ?? "";
+  const initialHighlights =
+    units.length > 0
+      ? diagnoseDocumentWithDocBrainNet(doc.title, units, classification).topHighlights.map((h) => ({
+          text: h.text,
+          unitLabel: h.unitLabel,
+        }))
+      : [];
 
   return (
     <StudyPanel
@@ -173,6 +180,7 @@ export async function DocumentStudyGuard({
       initialTab={requestedTab}
       initialNote={initialNote}
       initialClassification={classification}
+      initialHighlights={initialHighlights}
       initialArtifacts={doc.progress.artifacts ?? {}}
     />
   );

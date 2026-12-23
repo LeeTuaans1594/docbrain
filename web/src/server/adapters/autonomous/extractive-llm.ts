@@ -226,23 +226,123 @@ export class AutonomousExtractiveLlm implements LlmPort {
       });
     }
 
-    // 3. Feynman Self-Explanation Grading
+    // 3. Honest Local Feynman Coverage Grading (0-Token deterministic term + semantic coverage, NEVER hardcoded 82)
     if (req.prompt.includes("YÊU CẦU CHẤM FEYNMAN") || req.prompt.includes("FEYNMAN EVALUATION REQUEST")) {
+      const refMatch = req.prompt.match(
+        /(?:TÓM TẮT CHUẨN|REFERENCE TAKEAWAY):\s*([\s\S]*?)(?:\n(?:ĐOẠN TÀI LIỆU GỐC|SOURCE PASSAGE)|\n\n(?:LỜI GIẢNG LẠI|STUDENT EXPLANATION)|$)/,
+      );
+      const studentMatch = req.prompt.match(/(?:LỜI GIẢNG LẠI CỦA SINH VIÊN|STUDENT EXPLANATION):\s*([\s\S]*)$/);
+      const referenceText = (refMatch?.[1] ?? "").replace(/^(?:CÁC Ý CHI TIẾT|KEY DETAILS):/gm, " ").trim();
+      const studentText = (studentMatch?.[1] ?? "").trim();
+
+      const FEYNMAN_STOP = new Set([
+        "cua", "nhung", "duoc", "trong", "khong", "nhu", "the", "mot", "cac", "nay", "cho", "voi", "khi",
+        "theo", "tren", "duoi", "den", "tu", "la", "va", "hay", "hoac", "nham", "giup", "co", "rat", "sau",
+        "de", "bao", "gom", "nhieu", "hieu", "bieu", "that", "tai", "lieu", "goc", "phan",
+        "and", "the", "that", "this", "with", "from", "into", "for", "are", "was", "were", "have", "has",
+        "will", "would", "could", "should", "about", "which", "when", "where", "they", "them", "their",
+      ]);
+
+      const extractKeywords = (txt: string): string[] => {
+        const folded = txt
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/đ/g, "d");
+        const rawWords = folded.match(/[a-z0-9]{2,}/g) ?? [];
+        const unique: string[] = [];
+        const seen = new Set<string>();
+        for (const w of rawWords) {
+          if (FEYNMAN_STOP.has(w) || seen.has(w)) continue;
+          seen.add(w);
+          unique.push(w);
+        }
+        return unique;
+      };
+
+      const displayTerms = (txt: string): Map<string, string> => {
+        const map = new Map<string, string>();
+        for (const token of txt.match(/[\p{L}\p{N}]+/gu) ?? []) {
+          const k = token
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/đ/g, "d");
+          if (k.length >= 2 && !FEYNMAN_STOP.has(k) && !map.has(k)) {
+            map.set(k, token);
+          }
+        }
+        return map;
+      };
+
+      const refDisplay = displayTerms(referenceText);
+      const refKeys = extractKeywords(referenceText).slice(0, 18);
+      const studentKeys = new Set(extractKeywords(studentText));
+      const semSim =
+        referenceText && studentText
+          ? Math.max(
+              0,
+              cosine(
+                distilledSemanticEmbed(referenceText, EMBEDDING_DIM),
+                distilledSemanticEmbed(studentText, EMBEDDING_DIM),
+              ),
+            )
+          : 0;
+
+      const matched = refKeys.filter((k) => studentKeys.has(k));
+      const missing = refKeys.filter((k) => !studentKeys.has(k));
+      const tokenRecall = refKeys.length > 0 ? matched.length / refKeys.length : 0;
+      const tooShort = studentKeys.size < 3;
+
+      let score = Math.round(Math.min(1, tokenRecall * 1.15) * 68 + Math.min(1, semSim * 1.1) * 32);
+      if (tooShort) score = Math.min(score, 20);
+      else if (matched.length === 0 && semSim < 0.25) score = Math.min(score, 18);
+      else if (matched.length <= 1 && tokenRecall < 0.2 && semSim < 0.35) score = Math.min(score, 32);
+      score = Math.max(0, Math.min(100, score));
+
+      const formatTerm = (k: string) => refDisplay.get(k) ?? k;
+      const strengths =
+        matched.length > 0
+          ? matched.slice(0, 3).map((k) =>
+              isEn
+                ? `Mentioned key term: "${formatTerm(k)}"`
+                : `Đã nhắc đúng từ khóa trọng tâm: "${formatTerm(k)}"`,
+            )
+          : [
+              isEn
+                ? "Attempted a self-explanation before checking the answer."
+                : "Đã chủ động tự diễn đạt trước khi xem lại đáp án chuẩn.",
+            ];
+      const missingGaps =
+        missing.length > 0
+          ? missing.slice(0, 3).map((k) =>
+              isEn
+                ? `Missing key concept term: "${formatTerm(k)}"`
+                : `Chưa đề cập từ khóa: "${formatTerm(k)}"`,
+            )
+          : [];
+
+      const feedback = isEn
+        ? `Local 0-Token evaluation (keyword + semantic coverage ${matched.length}/${Math.max(1, refKeys.length)}, no deep LLM grading): ${
+            score >= 75
+              ? "Strong coverage of the core reference terms."
+              : score >= 50
+                ? "Partial match — add the missing terms above and retry."
+                : "Low overlap with the target concept — re-read the key bullets and explain in your own words."
+          }`
+        : `Đánh giá cục bộ 0-Token (độ phủ từ khóa & ngữ nghĩa ${matched.length}/${Math.max(1, refKeys.length)}, chưa dùng AI suy luận sâu): ${
+            score >= 75
+              ? "Bạn đã bao quát tốt các từ khóa cốt lõi của khái niệm."
+              : score >= 50
+                ? "Hiểu một phần — hãy bổ sung thêm các từ khóa còn thiếu rồi thử lại."
+                : "Độ khớp với nội dung trọng tâm còn thấp — hãy xem lại các ý chính và tự diễn đạt cụ thể hơn."
+          }`;
+
       return schema.parse({
-        score: 82,
-        strengths: [
-          isEn
-            ? "Captured the primary core concept grounded in the source passage."
-            : "Nêu đúng bản chất cốt lõi của khái niệm bám sát đoạn trích gốc.",
-        ],
-        missingGaps: [
-          isEn
-            ? "Include concrete boundary conditions or a practical example to solidify recall."
-            : "Bổ sung thêm điều kiện áp dụng hoặc ví dụ thực tế để nhớ sâu hơn.",
-        ],
-        feedback: isEn
-          ? "Solid grasp of the core idea — review the cited passage once more for edge-case details!"
-          : "Bạn đã nắm vững ý cốt lõi, đối chiếu lại trang nguồn để bổ sung chi tiết ngoại lệ nhé!",
+        score,
+        strengths,
+        missingGaps,
+        feedback,
       });
     }
 
@@ -267,13 +367,13 @@ export class AutonomousExtractiveLlm implements LlmPort {
         items: ids.map((id) => ({
           id,
           domainBasis: isEn
-            ? "Local extractive mode — please cross-check external statutory details."
-            : "Chế độ tự chủ cục bộ — lưu ý đối chiếu thêm tài liệu lý thuyết gốc.",
+            ? "Local 0-Token mode — cannot verify blind questions without generative AI."
+            : "Chế độ cục bộ 0-Token — không đủ khả năng giải chắc câu chưa có đáp án gốc.",
           correctIndices: [0],
           explanation: isEn
-            ? "Selected by local autonomous fallback; cross-reference with source textbook."
-            : "Được chọn bởi chế độ dự phòng tự chủ cục bộ; khuyến nghị đối chiếu giáo trình gốc.",
-          confidence: "medium",
+            ? "Unverified offline placeholder; enable Hybrid AI mode or manually select the answer."
+            : "Chưa được kiểm chứng ngoại tuyến; hãy bật chế độ Hybrid AI hoặc tự chọn đáp án chuẩn.",
+          confidence: "low",
         })),
       });
     }

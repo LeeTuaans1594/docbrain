@@ -90,6 +90,10 @@ function findMatchingSnippet(text: string, foldedQuery: string): string | null {
   return `${start > 0 ? "…" : ""}${clean.slice(start, end).trim()}${end < clean.length ? "…" : ""}`;
 }
 
+const WINDOW_RADIUS_BEFORE = 10;
+const WINDOW_RADIUS_AFTER = 14;
+const LONG_DOC_THRESHOLD = 30;
+
 export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
   const { id: documentId } = useParams<{ id: string }>();
   const clampedInitial = units.some((u) => u.index === initialUnit)
@@ -103,6 +107,7 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
   const [localHighlight, setLocalHighlight] = useState<{ unitIndex: number; term: string } | null>(null);
   const [selectionBar, setSelectionBar] = useState<{ text: string; top: number; left: number } | null>(null);
   const [creatingCard, setCreatingCard] = useState(false);
+  const [showAllUnits, setShowAllUnits] = useState(false);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const tocRef = useRef<HTMLDivElement>(null);
@@ -221,9 +226,15 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
   }, []);
 
   const activePos = units.findIndex((u) => u.index === activeUnit);
-  const activeUnitObj = activePos >= 0 ? units[activePos] : units[0];
-  const prevUnit = activePos > 0 ? units[activePos - 1] : null;
-  const nextUnit = activePos >= 0 && activePos < units.length - 1 ? units[activePos + 1] : null;
+  const safeActivePos = activePos >= 0 ? activePos : 0;
+  const activeUnitObj = units[safeActivePos];
+  const prevUnit = safeActivePos > 0 ? units[safeActivePos - 1] : null;
+  const nextUnit = safeActivePos < units.length - 1 ? units[safeActivePos + 1] : null;
+
+  const isWindowed = units.length > LONG_DOC_THRESHOLD && !showAllUnits;
+  const winStart = isWindowed ? Math.max(0, safeActivePos - WINDOW_RADIUS_BEFORE) : 0;
+  const winEnd = isWindowed ? Math.min(units.length, safeActivePos + WINDOW_RADIUS_AFTER + 1) : units.length;
+  const renderedUnits = useMemo(() => units.slice(winStart, winEnd), [units, winStart, winEnd]);
 
   return (
     <ViewerReadingContainer>
@@ -492,7 +503,37 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
               </button>
             </div>
           )}
-          {units.map((u) => {
+          {isWindowed && (
+            <div
+              data-testid="reader-window-bar"
+              className="mx-auto flex max-w-[70ch] flex-wrap items-center justify-between gap-2 rounded-xl border border-border/75 bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+            >
+              <span>
+                Đang hiển thị mục <b className="font-mono text-foreground">{winStart + 1}–{winEnd}</b> /{" "}
+                <span className="font-mono">{units.length}</span> (tối ưu bộ nhớ di động)
+              </span>
+              <div className="flex items-center gap-1.5">
+                {winStart > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => scrollToUnit(units[Math.max(0, winStart - 5)]!.index)}
+                    className="rounded-md border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-muted"
+                  >
+                    ↑ Trang trước
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="reader-show-all-btn"
+                  onClick={() => setShowAllUnits(true)}
+                  className="rounded-md border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary hover:bg-primary/20"
+                >
+                  Hiện tất cả
+                </button>
+              </div>
+            </div>
+          )}
+          {renderedUnits.map((u) => {
             const isActive = u.index === activeUnit;
             const body = stripDuplicateLeadingHeading(u.label, u.text);
             const activeHighlightTerm =
@@ -587,6 +628,17 @@ export function DocumentReaderClient({ units, initialUnit, quote }: Props) {
               </section>
             );
           })}
+          {isWindowed && winEnd < units.length && (
+            <div className="mx-auto flex max-w-[70ch] justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => scrollToUnit(units[Math.min(units.length - 1, winEnd + 4)]!.index)}
+                className="rounded-xl border border-border bg-card px-4 py-2 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
+              >
+                Tải thêm trang tiếp ({units.length - winEnd} mục còn lại)
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </ViewerReadingContainer>
